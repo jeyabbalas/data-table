@@ -94,12 +94,25 @@ async function mount(options: Partial<CreateDataTableOptions> = {}): Promise<Dat
   return table;
 }
 
-const slot = (table: DataTable, column: string): string | null | undefined =>
+const slotElement = (table: DataTable, column: string): Element | null =>
   table.container
     .getElement()
-    .querySelector(`.dt-col-header[data-column="${column}"] .dt-col-stats`)?.textContent;
+    .querySelector(`.dt-col-header[data-column="${column}"] .dt-col-stats`);
+
+const slot = (table: DataTable, column: string): string | null | undefined =>
+  slotElement(table, column)?.textContent;
 
 describe('visualizations: false', () => {
+  it('writes the count as plain text, with no element more for each column', async () => {
+    const table = await mount();
+    expect(slot(table, 'id')).toBe('2,000 rows');
+    expect(slotElement(table, 'id')!.childElementCount).toBe(0);
+
+    table.actions.addFilter({ type: 'point', column: 'grp', value: 'g4' });
+    await vi.waitFor(() => expect(slot(table, 'id')).toBe('200 / 2,000 rows'));
+    expect(slotElement(table, 'id')!.childElementCount).toBe(0);
+  });
+
   it.each([
     ['more', 'id', 5, 'id // 100', 500],
     ['fewer', 'id // 100', 500, 'id', 5],

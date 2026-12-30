@@ -851,16 +851,22 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
 
   // Table-wide line 1 for stats slots with no per-column stats: columns
   // without a visualization, and viz columns before their first fetch lands.
+  const tableWideLine1 = (): string => {
+    const tr = state.totalRows.get();
+    return state.filters.get().length > 0
+      ? messages.statistics.filteredRowCount(state.filteredRows.get(), tr)
+      : messages.statistics.rowCount(tr);
+  };
   // escapeHtml: messages.* are consumer-overridable functions whose return
   // value lands in innerHTML.
-  const tableWideLine1Html = (): string => {
-    const prefix = opts.classPrefix ?? 'dt';
-    const tr = state.totalRows.get();
-    const text =
-      state.filters.get().length > 0
-        ? messages.statistics.filteredRowCount(state.filteredRows.get(), tr)
-        : messages.statistics.rowCount(tr);
-    return `<span class="${prefix}-stats-line1">${escapeHtml(text)}</span>`;
+  const tableWideLine1Html = (): string =>
+    `<span class="${opts.classPrefix ?? 'dt'}-stats-line1">${escapeHtml(tableWideLine1())}</span>`;
+  // With `visualizations: false` a header keeps the plain text it was made
+  // with: line 1 is all it has, and an element for it would be one more for
+  // each column of a wide table.
+  const showTableWideLine1 = (statsEl: HTMLElement): void => {
+    if (opts.visualizations === false) statsEl.textContent = tableWideLine1();
+    else statsEl.innerHTML = tableWideLine1Html();
   };
 
   if (opts.visualizations !== false) {
@@ -1164,7 +1170,7 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
   const resetStatsSlot = (header: ColumnHeader): void => {
     const renderChartStats = chartStatsRenderers.get(header.getColumn().name);
     if (renderChartStats) renderChartStats();
-    else header.getStatsElement().innerHTML = tableWideLine1Html();
+    else showTableWideLine1(header.getStatsElement());
   };
 
   /**
@@ -1314,7 +1320,7 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
       // A header that carried over has its slot as it was: its chart's, its
       // panel's, or the table-wide count `refreshNonVizStats` keeps current.
       // Otherwise the table-wide count, until the column's chart exists.
-      if (!hasPanel && !carriedOver) header.getStatsElement().innerHTML = tableWideLine1Html();
+      if (!hasPanel && !carriedOver) showTableWideLine1(header.getStatsElement());
     }
 
     // Destroys the charts that do not carry over, then creates the ones in
@@ -1611,7 +1617,7 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
         if (!panel.isDestroyed()) continue;
         activeStatsPanels.delete(column.name);
       }
-      header.getStatsElement().innerHTML = tableWideLine1Html();
+      showTableWideLine1(header.getStatsElement());
     }
   };
   // `filters` and `filteredRows` both change in one filter cycle, in the

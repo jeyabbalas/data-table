@@ -784,6 +784,57 @@ describe('onBodyResize', () => {
   });
 });
 
+describe('a scroll of the table’s own, right after a filter change', () => {
+  /** A filter change at 500, which holds the table there for a second. */
+  function filterAt500(): void {
+    bodyScroll.scrollLeft = 500;
+    actions.addFilter({ type: 'range', column: 'a', min: 0, max: 1 });
+  }
+
+  it('stays at the column it brought into view', () => {
+    filterAt500();
+    expect(controller.revealColumn('a')).toBe(true);
+    vi.advanceTimersByTime(100);
+    expect(bodyScroll.scrollLeft).toBe(0);
+  });
+
+  it('stays at the header control it brought into view', () => {
+    filterAt500();
+    const header = document.createElement('div');
+    header.dataset.column = 'i';
+    const control = document.createElement('button');
+    control.getBoundingClientRect = () => ({ left: 290, right: 317, width: 27 }) as DOMRect;
+    header.appendChild(control);
+    headerScroll.appendChild(header);
+    viewport(headerScroll, 300);
+
+    expect(controller.revealHeaderElement(control)).toBe(true);
+    vi.advanceTimersByTime(100);
+    expect(bodyScroll.scrollLeft).toBe(520);
+  });
+
+  it('goes on to the end, where a new column lands', () => {
+    bodyScroll.scrollTo = vi.fn() as unknown as typeof bodyScroll.scrollTo;
+    filterAt500();
+    controller.scrollToEnd();
+    vi.advanceTimersToNextFrame();
+    vi.advanceTimersToNextFrame();
+    expect(bodyScroll.scrollTo).toHaveBeenCalled();
+    // The first frame of the smooth scroll.
+    bodyScroll.scrollLeft = 560;
+    vi.advanceTimersByTime(100);
+    expect(bodyScroll.scrollLeft).toBe(560);
+  });
+
+  it('leaves the hold on when it does not scroll', () => {
+    filterAt500();
+    expect(controller.revealColumn('g')).toBe(false);
+    bodyScroll.scrollLeft = 0;
+    vi.advanceTimersByTime(100);
+    expect(bodyScroll.scrollLeft).toBe(500);
+  });
+});
+
 describe('revealing a header element', () => {
   /** An element in `column`'s header at `[left, right)` of the header viewport, on screen. */
   function element(column: string, left: number, right: number): HTMLElement {

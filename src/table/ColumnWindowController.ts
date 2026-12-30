@@ -404,6 +404,7 @@ export class ColumnWindowController {
       this.bodyScroll.clientWidth,
     );
     if (target === null) return false;
+    this.releaseFilterHold?.();
     this.scrollBodyTo(target);
     return true;
   }
@@ -436,6 +437,7 @@ export class ColumnWindowController {
     if (right > this.headerScroll.clientWidth) delta = right - this.headerScroll.clientWidth;
     else if (left < layout.pinnedWidth) delta = left - layout.pinnedWidth;
     if (delta === 0) return false;
+    this.releaseFilterHold?.();
     this.scrollBodyTo(this.bodyScroll.scrollLeft + delta);
     return true;
   }
@@ -479,6 +481,7 @@ export class ColumnWindowController {
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         if (this.destroyed) return;
+        this.releaseFilterHold?.();
         this.bodyScroll.scrollTo({ left: this.bodyScroll.scrollWidth, behavior: 'smooth' });
       });
     });
@@ -496,7 +499,9 @@ export class ColumnWindowController {
    * The first wheel, key, pointer press or touch in the table ends it early.
    * A scroll the user makes in that second, or the keyboard makes for them, is
    * not drift: undoing it snapped a sideways wheel after a chart brush
-   * straight back, and left a cursor moved with End out of view. A second
+   * straight back, and left a cursor moved with End out of view. Nor is one the
+   * table makes to show a column ({@link revealColumn}, {@link
+   * revealHeaderElement}, {@link scrollToEnd}), which ends it as well. A second
    * filter change ends it too, and starts its own from where the table is
    * then.
    */

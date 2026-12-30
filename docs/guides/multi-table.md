@@ -95,7 +95,8 @@ bridge keep their tables and continue working.
   behind by name when it next loads or is destroyed.
 - **Derived columns are already namespaced per table.** The VIEW is
   `__dt_view_<tableName>__`
-  ([`src/derived/DerivedColumnManager.ts:126`](../../src/derived/DerivedColumnManager.ts)),
+  (`DerivedColumnManager` in
+  [`src/derived/DerivedColumnManager.ts`](../../src/derived/DerivedColumnManager.ts)),
   and each table's vector columns get helper tables of their own, so adding,
   editing or removing a derived column on one table leaves the other's alone,
   even when both have a vector column of the same name.

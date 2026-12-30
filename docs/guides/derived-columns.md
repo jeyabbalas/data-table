@@ -167,6 +167,22 @@ await table.actions.addDerivedColumn({
 `ArrayLike<boolean>` whose length equals the row count of the base table. A
 shorter or longer array is a validation error.
 
+How values are stored:
+
+- **Missing values.** `NaN` is stored as `NULL`, so a `Float64Array` can say
+  that a value is missing.
+- **`±Infinity`** stays in a `float` column. The `integer` and `decimal` types
+  have no such value and store `NULL`.
+- **Fractions** in an `integer` column are rounded, `1.5` to 2: use `float` to
+  keep them. A `decimal` column is a `DECIMAL(18,6)`, and rounds to six
+  decimals.
+- **Integers past 2^53** lose digits as JavaScript numbers. Give them as text,
+  `'9007199254740993'`, which keeps every digit.
+- **A `timestamp` with a UTC offset** is converted to UTC, as cells show
+  times: `'2024-01-02T03:04:05+05:30'` is stored as `2024-01-01 21:34:05`.
+  Text without an offset is stored as written. A `date` or a `time` drops the
+  offset and keeps the day, or the time of day, as written.
+
 Vector values are stored in a DuckDB helper table,
 `__dt_vec_<m>_<name>_<n>__`, whose two numbers keep apart the helper tables
 of every table on one bridge, and persist across page reloads when session
@@ -555,4 +571,4 @@ if (!existing.includes('revenue_per_user')) {
 - State model: [Concepts → State model](../concepts/state-model.md) for snapshot shape and reconciliation timing
 - Events: [Events guide — `derivedChange`](./events.md)
 - API reference: [Derived columns](../api-reference.md#derived-columns)
-- Source: `src/derived/types.ts:1-58`, `src/derived/DerivedColumnManager.ts`, `src/core/Actions.ts` (`addDerivedColumn` … `removeDerivedColumn`)
+- Source: `src/derived/types.ts`, `src/derived/DerivedColumnManager.ts`, `src/core/Actions.ts` (`addDerivedColumn` … `removeDerivedColumn`)

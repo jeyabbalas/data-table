@@ -184,7 +184,7 @@ await table.actions.addDerivedColumn({
 });
 ```
 
-Vector length MUST equal `state.totalRows.get()`, or `VECTOR_LENGTH_MISMATCH` is emitted.
+Vector length MUST equal `state.totalRows.get()`, or `VECTOR_LENGTH_MISMATCH` is emitted. `NaN` is stored as `NULL`, `±Infinity` stays in a `'float'` column, and a `'timestamp'` text with an offset is stored in UTC ([`docs/guides/derived-columns.md`](./docs/guides/derived-columns.md)).
 
 ### (e) Event wiring
 

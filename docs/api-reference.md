@@ -1323,6 +1323,8 @@ await table.actions.addDerivedColumn({
 
 Vector columns materialize a helper table in DuckDB; the main table becomes a VIEW so existing queries transparently see the new column.
 
+`NaN` is stored as `NULL`, a missing value; `±Infinity` stays in a `float` column. A fraction in an `integer` column is rounded, and integers past 2^53 keep every digit when given as text. A `timestamp` text with a UTC offset is stored in UTC. See [Vector columns](./guides/derived-columns.md#vector-columns).
+
 ---
 
 ## Stats panels

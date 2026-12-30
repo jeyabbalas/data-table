@@ -48,7 +48,7 @@ Use the **Feature request** issue template. Before proposing:
    - `npm run format:check`
    - `npm run typecheck`
    - `npm run build`
-   - `npm run test:coverage` (after the build: four tests read `dist/`)
+   - `npm run test:coverage` (after the build: five tests read `dist/`)
    - `npm run size` (bundle-size budgets — fails on > 5 % regression)
    - `npm run docs:api:check` (typedoc dry-run; fails on any warning, such as a
      broken JSDoc reference or a type a public signature uses but no entry
@@ -56,6 +56,8 @@ Use the **Feature request** issue template. Before proposing:
    - `npm run test:browser` (Playwright accessibility suite, after the build:
      `tests/browser/self-hosted-bundles.spec.ts` serves `dist/`; first run
      needs `npx playwright install chromium`)
+   - `npm run check:apps` (after the build, with a network: installs the packed
+     library in Vite 5, Vite 8, Next.js and Nuxt apps, and opens them)
 
    `npm run lint:fix` and `npm run format` can fix most mechanical issues.
 

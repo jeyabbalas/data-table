@@ -326,7 +326,8 @@ release commits included, to these rules:
 - It lands through a pull request: a direct push to `main` is refused.
 - The PR merges only once CI's five checks pass: Supply-chain audit;
   Lint, typecheck, format, docs; Test (Node 22); Browser accessibility
-  suite; and Bundle size budgets.
+  suite; and Bundle size budgets. A sixth, Installed in real apps, runs
+  beside them and is not required.
 - No approving review is needed, and the PR's branch need not be up to
   date with `main`.
 - Force pushes to `main`, and deleting it, are blocked.

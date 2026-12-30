@@ -119,9 +119,47 @@ function failChunkPut(
     const request = put.call(this, value, key);
     const tx = this.transaction;
     if (how === 'abort') tx.abort();
-    else queueMicrotask(() => tx.abort());
+    else {
+      // The browser ends the transaction, whatever the page asked of it.
+      vi.spyOn(tx, 'commit').mockImplementation(() => undefined);
+      queueMicrotask(() => tx.abort());
+    }
     return request;
   });
+}
+
+/**
+ * Watch the transactions of the pages open now. `goes()` is the page torn
+ * down, in the task it is called in: the browser aborts every transaction
+ * not committed yet, finishes the others, and runs nothing of the page again.
+ */
+function watchPage(): { goes: () => void } {
+  const uncommitted = new Set<IDBTransaction>();
+  const gone = new WeakSet<IDBDatabase>();
+  const transaction = IDBDatabase.prototype.transaction;
+  vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
+    this: IDBDatabase,
+    ...args: Parameters<IDBDatabase['transaction']>
+  ) {
+    if (gone.has(this)) throw new DOMException('The page is gone.', 'InvalidStateError');
+    const tx = transaction.apply(this, args);
+    uncommitted.add(tx);
+    tx.addEventListener('complete', () => uncommitted.delete(tx));
+    return tx;
+  });
+  const commit = IDBTransaction.prototype.commit;
+  vi.spyOn(IDBTransaction.prototype, 'commit').mockImplementation(function (this: IDBTransaction) {
+    commit.call(this);
+    uncommitted.delete(this);
+  });
+  return {
+    goes: () => {
+      for (const tx of uncommitted) {
+        gone.add(tx.db);
+        tx.abort();
+      }
+    },
+  };
 }
 
 /** The chunk puts made so far, through the spy `failChunkPut` set. */
@@ -524,6 +562,76 @@ describe('saveSync', () => {
   });
 });
 
+describe('a page that goes in the task of its synchronous save', () => {
+  const asc = [{ column: 'id', direction: 'asc' as const }];
+
+  it('has its session saved', async () => {
+    const page = newPage();
+    await page.save();
+    page.state.sortColumns.set(asc);
+    const watch = watchPage();
+    page.saveSync();
+    watch.goes();
+    expect((await rawSession())?.['sortColumns']).toEqual(asc);
+  });
+
+  it('has its session saved with the annotations it had', async () => {
+    const page = newPage();
+    annotate(page.annotations, 3);
+    await page.save();
+    page.state.sortColumns.set(asc);
+    const watch = watchPage();
+    page.saveSync();
+    watch.goes();
+    const next = await reload();
+    expect(next.snapshot?.sortColumns).toEqual(asc);
+    expect(ids(next.annotations)).toEqual(range(3));
+    expect(next.issues).toEqual([]);
+    next.store.close();
+  });
+
+  it('has its new annotations saved with it', async () => {
+    const page = newPage();
+    annotate(page.annotations, 3);
+    await page.save();
+    annotate(page.annotations, 25_000, 3);
+    page.state.sortColumns.set(asc);
+    const watch = watchPage();
+    page.saveSync();
+    watch.goes();
+    const next = await reload();
+    expect(next.snapshot?.sortColumns).toEqual(asc);
+    expect(next.annotations.count()).toBe(25_003);
+    expect(next.issues).toEqual([]);
+    next.store.close();
+  });
+
+  it('has its session saved while its annotations are being written, which come back as they were', async () => {
+    const page = newPage();
+    annotate(page.annotations, 3);
+    await page.save();
+    annotate(page.annotations, 25_000, 3);
+    page.state.sortColumns.set(asc);
+    const watch = watchPage();
+    await new Promise<void>((resolve) => {
+      failChunkPut(null, 'abort', {
+        at: 1,
+        run: () => {
+          page.saveSync();
+          queueMicrotask(resolve);
+        },
+      });
+      void page.save().catch(() => undefined);
+    });
+    watch.goes();
+    const next = await reload();
+    expect(next.snapshot?.sortColumns).toEqual(asc);
+    expect(ids(next.annotations)).toEqual(range(3));
+    expect(next.issues).toEqual([]);
+    next.store.close();
+  });
+});
+
 describe('delete', () => {
   it('stops the saves asked for before it, which would write what it deletes', async () => {
     const page = newPage();
@@ -607,6 +715,27 @@ describe('two tabs on one table', () => {
       expect((await rawSession())?.['sortColumns']).toEqual([{ column: 'id', direction: 'asc' }]),
     );
     const next = await reload(tabA);
+    expect(ids(next.annotations)).toEqual(range(3));
+    expect(next.issues).toEqual([]);
+    tabB.store.close();
+    next.store.close();
+  });
+
+  it('keeps the last of two synchronous saves of a stale tab, with the other tab’s annotations', async () => {
+    const tabA = newPage();
+    annotate(tabA.annotations, 2);
+    await tabA.save();
+    const tabB = await reload();
+    annotate(tabB.annotations, 1, 2);
+    await tabB.save();
+
+    // Hidden, then unloaded, with a change in between.
+    tabA.state.sortColumns.set([{ column: 'id', direction: 'asc' }]);
+    tabA.saveSync();
+    tabA.state.sortColumns.set([{ column: 'name', direction: 'desc' }]);
+    tabA.saveSync();
+    const next = await reload(tabA);
+    expect(next.snapshot?.sortColumns).toEqual([{ column: 'name', direction: 'desc' }]);
     expect(ids(next.annotations)).toEqual(range(3));
     expect(next.issues).toEqual([]);
     tabB.store.close();
@@ -783,6 +912,30 @@ describe('a record this version could not attach', () => {
     const next = await reload(older);
     expect(ids(next.annotations)).toEqual(['a5']);
     next.store.close();
+  });
+
+  it('stays, named, through a synchronous save, which reads the marker before it writes', async () => {
+    const page = newPage();
+    annotate(page.annotations, 2);
+    await page.save();
+    page.store.close();
+    const head = (await rawAnnotations())!;
+    await plant('dt-annotations', { ...head, format: 2 }, 't');
+    const marker = (await rawSession())?.['__annotations'];
+
+    const older = await reload();
+    older.state.sortColumns.set([{ column: 'id', direction: 'asc' }]);
+    older.saveSync();
+    const stored = await rawSession();
+    expect(stored?.['sortColumns']).toEqual([{ column: 'id', direction: 'asc' }]);
+    expect(stored?.['__annotations']).toEqual(marker);
+
+    // A page that goes before the read comes back leaves the session whole.
+    older.state.sortColumns.set([{ column: 'name', direction: 'asc' }]);
+    const watch = watchPage();
+    older.saveSync();
+    watch.goes();
+    expect(await rawSession()).toEqual(stored);
   });
 
   it('stays when the annotations database could not be read, and attaches once it can', async () => {

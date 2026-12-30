@@ -175,10 +175,10 @@ write saves the session record naming the annotations it named before.
 - A save after the annotations change takes 0.43–0.51 s at a million in
   Chromium, 100 chunks, with no task over 16 ms.
 - `saveSync()`, which runs only from `destroy()` and when the page is hidden
-  or unloaded, enqueues all of it at once: the chunks and the head, keeping
-  every record the stored head describes and deleting none, and the session
-  record naming them, which reads the stored one in the same transaction and,
-  when another tab has written the table's annotations since, takes that
+  or unloaded, enqueues and commits all of it at once: the chunks and the
+  head, keeping every record the stored head describes and deleting none, and
+  the session record naming them. When another tab has written the table's
+  annotations since, a second transaction has the session record take that
   tab's record as its fallback. One task of 0.32 s for a changed million. It
   covers a save under way too: when that save is writing the same
   annotations, `saveSync()` names its write rather than writing them again,
@@ -359,7 +359,9 @@ The library saves by itself:
 
 - half a second after the last change (a debounce),
 - when the tab is hidden and when the page unloads
-  (`visibilitychange`, `beforeunload`), if a save is pending,
+  (`visibilitychange`, `beforeunload`), if a save is pending: the write is
+  committed at once, so a reload or a link followed right after a change
+  keeps that change,
 - in `table.destroy()`.
 
 No method saves a running table at once. `await table.destroy()` is the only

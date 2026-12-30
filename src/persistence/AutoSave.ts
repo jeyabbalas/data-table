@@ -214,8 +214,8 @@ export class AutoSave {
     }
 
     // Flush pending saves on page hide / unload so refreshes don't lose state.
-    // The IDB transaction is enqueued synchronously inside saveSync(); browsers
-    // preserve in-flight IDB transactions across lifecycle events.
+    // A browser aborts the IDB transactions a page leaves uncommitted, so
+    // saveSync() enqueues its writes and commits them in the same call.
     this.boundOnVisibilityChange = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
         this.flushPendingSave();

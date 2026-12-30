@@ -42,6 +42,8 @@ type ValueRange = Pick<IntervalHistogramData, 'minSeconds' | 'maxSeconds'>;
 export class IntervalHistogram extends SharedHistogramBase<IntervalHistogramData> {
   /** Cached initial (unfiltered) data for ghost background */
   private initialData: IntervalHistogramData | null = null;
+  /** The bridge's `dataVersion` as `initialData` was asked for */
+  private initialDataVersion: number | undefined;
   /** In-flight promise for initial data fetch (prevents duplicate concurrent fetches) */
   private initialDataPromise: Promise<void> | null = null;
 
@@ -63,11 +65,13 @@ export class IntervalHistogram extends SharedHistogramBase<IntervalHistogramData
     if (!this.initialDataPromise) {
       const maxBins = this.options.maxBins ?? 15;
       const { tableName, bridge } = this.options;
+      const version = bridge.dataVersion;
       const col = this.column.name;
 
       this.initialDataPromise = fetchIntervalHistogramData(tableName, col, [], bridge, maxBins)
         .then((data) => {
           this.initialData = data;
+          this.initialDataVersion = version;
         })
         .finally(() => {
           this.initialDataPromise = null;
@@ -163,19 +167,23 @@ export class IntervalHistogram extends SharedHistogramBase<IntervalHistogramData
         this.data = foreground.data;
         rows = foreground.rows;
       } else {
-        // Branch A: no filters → simple fetch, cache initial
+        // Branch A: no filters → draw the unfiltered data held from before
+        // them, or simple fetch, cache initial
         const maxBins = this.options.maxBins ?? 15;
-        const fetched = await fetchIntervalHistogramData(
-          this.options.tableName,
-          this.column.name,
-          allFilters,
-          this.options.bridge,
-          maxBins,
-        );
+        const version = this.options.bridge.dataVersion;
+        const fetched = await (this.heldData(this.initialData, this.initialDataVersion) ??
+          fetchIntervalHistogramData(
+            this.options.tableName,
+            this.column.name,
+            allFilters,
+            this.options.bridge,
+            maxBins,
+          ));
         if (seq !== this.fetchSequence || this.destroyed) return;
         this.data = fetched;
         this.backgroundData = null;
         this.initialData = this.data;
+        this.initialDataVersion = version;
       }
 
       // Emit column stats for default stats display

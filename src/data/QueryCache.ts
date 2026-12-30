@@ -138,11 +138,26 @@ export class QueryCache {
 }
 
 /**
+ * Empty a bridge's cache for a change the library makes itself. An app says
+ * with `clearQueryCache()` that it changed a table, and the header charts
+ * then read it again (see `WorkerBridge.dataVersion`): nothing here changes
+ * the rows of a table that is on screen.
+ *
+ * @internal
+ */
+export function emptyQueryCache(
+  bridge: Pick<WorkerBridge, 'clearQueryCache'> & Partial<Pick<WorkerBridge, 'invalidateQueries'>>,
+): void {
+  if (typeof bridge.invalidateQueries === 'function') bridge.invalidateQueries(() => true);
+  else bridge.clearQueryCache();
+}
+
+/**
  * Subscribe to state signals that should invalidate the query cache.
  * Returns an unsubscribe function to tear down all subscriptions.
  */
 export function attachCacheInvalidation(bridge: WorkerBridge, state: TableState): () => void {
-  const clear = () => bridge.clearQueryCache();
+  const clear = () => emptyQueryCache(bridge);
 
   const unsubs = [
     state.filters.subscribe(clear),

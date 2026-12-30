@@ -251,6 +251,8 @@ export class ValueCounts extends BaseVisualization {
 
   /** Cached initial (unfiltered) data for ghost background */
   private initialData: ValueCountsData | null = null;
+  /** The bridge's `dataVersion` as `initialData` was asked for */
+  private initialDataVersion: number | undefined;
 
   // Palette resolved from CSS custom properties at the top of each render().
   private colors!: ValueCountsColors;
@@ -292,6 +294,7 @@ export class ValueCounts extends BaseVisualization {
     try {
       const allFilters = this.options.filters;
       const hasAnyFilter = allFilters.length > 0;
+      const version = this.options.bridge.dataVersion;
 
       if (hasAnyFilter) {
         // Ensure initial data is cached
@@ -309,6 +312,7 @@ export class ValueCounts extends BaseVisualization {
             .map((s) => s.value);
           this.initialHasOther = unfilteredData.segments.some((s) => s.isOther);
           this.initialData = unfilteredData;
+          this.initialDataVersion = version;
         }
 
         // Fetch foreground aligned to initial order
@@ -326,14 +330,16 @@ export class ValueCounts extends BaseVisualization {
         // Any filter active → ghost = initial data
         this.backgroundData = this.initialData;
       } else {
-        // Branch A: no filters → simple fetch, cache initial
-        const fetched = await fetchValueCountsData(
-          this.options.tableName,
-          this.column.name,
-          allFilters,
-          this.options.bridge,
-          MAX_CATEGORIES,
-        );
+        // Branch A: no filters → draw the unfiltered data held from before
+        // them, or simple fetch, cache initial
+        const fetched = await (this.heldData(this.initialData, this.initialDataVersion) ??
+          fetchValueCountsData(
+            this.options.tableName,
+            this.column.name,
+            allFilters,
+            this.options.bridge,
+            MAX_CATEGORIES,
+          ));
         if (seq !== this.fetchSequence || this.destroyed) return;
         this.data = fetched;
         this.backgroundData = null;
@@ -346,6 +352,7 @@ export class ValueCounts extends BaseVisualization {
           this.initialHasOther = this.data.segments.some((s) => s.isOther);
         }
         this.initialData = this.data;
+        this.initialDataVersion = version;
       }
     } catch (error) {
       if (seq !== this.fetchSequence || this.destroyed) return;

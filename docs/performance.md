@@ -178,12 +178,21 @@ in 0.41 s where they took 1.11 s, and a 128-row grid block of 30 columns in
 ### Query cache
 
 `WorkerBridge` has an LRU query cache, default size 100 entries. Cached
-queries return instantly. The cache is invalidated automatically on any
-mutation (filter / sort / derived column) that changes the result set.
+queries return instantly. The table empties it whenever its filters, its
+sort, its derived columns, its row count or its data change.
 
-**Implication:** filter-change → visualization-refresh loops stay fast
-because repeated "unchanged" viz queries hit the cache. Tuning the cache
-size can help if you have many visualizations and a lot of histogramming.
+**Implication:** a chart that is built again while none of these changed,
+as when its column scrolls back into view, finds its results there. After a
+filter change every chart in view asks DuckDB again.
+
+Taking the last filter off is the exception. Each built-in chart keeps the
+unfiltered data it drew before the first filter, for the faded bars behind
+the filtered ones, and draws that again without a query. **If you change a
+table that is on screen with SQL of your own, call
+`table.bridge.clearQueryCache()` afterwards:** the charts then read the
+table again when the last filter goes. They also do after an `INSERT`,
+`UPDATE`, `DELETE` or other statement that changes rows and goes through
+`bridge.query()`.
 
 Viewport row fetches deliberately bypass this cache (`cache: false` on
 `WorkerBridge.query` — see `QueryOptions`,

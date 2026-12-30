@@ -60,6 +60,7 @@ import { sameTableName } from './core/tableNames';
 import type { ColumnSchema, Filter, SortColumn } from './core/types';
 import { UndoManager } from './core/UndoManager';
 import type { DataFormat } from './data/DataLoader';
+import { emptyQueryCache } from './data/QueryCache';
 import { validateSourceOptions, type SourceOptions } from './data/sourceOptions';
 import { WorkerBridge, type WorkerBridgeOptions } from './data/WorkerBridge';
 import type { ExpressionEditorFactory } from './derived/ExpressionEditorTypes';
@@ -1685,7 +1686,7 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
       // re-populates them from the new dataset's snapshot if one exists.
       // Bridge query cache is invalidated to avoid stale plans bound to the
       // previous dataset's columns.
-      bridge.clearQueryCache();
+      emptyQueryCache(bridge);
       const loadPresetManager = loadOpts?.presetManager ?? presetManager ?? undefined;
       const mergedOpts: LoadDataOptions = {
         ...(loadOpts ?? {}),
@@ -1979,7 +1980,7 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
       // (multi-table dashboards) outlives any single table's session.
       const cleared = await actions.clearData();
       if (sessionStore && cleared && cleared !== key) await sessionStore.delete(cleared);
-      bridge.clearQueryCache();
+      emptyQueryCache(bridge);
       // The emptied table stays queryable until the next load or destroy()
       // drops it, with the table of its annotated rows: `actions` reported
       // it as stranded.

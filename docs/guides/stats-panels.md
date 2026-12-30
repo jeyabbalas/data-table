@@ -256,7 +256,7 @@ painted will overwrite the new render with stale numbers. The library
 guards the **broadcast** side — `StatsPanelCoordinator` stamps a
 monotonically-increasing `filterSequence` on each broadcast and
 short-circuits superseded `updateFilters()` invocations
-(`src/visualizations/StatsPanelCoordinator.ts:57-66`) — but a panel that
+(`src/visualizations/StatsPanelCoordinator.ts`) — but a panel that
 runs its own per-call awaits still needs a **local** counter to drop
 stale responses after they come back.
 

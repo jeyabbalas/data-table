@@ -90,8 +90,9 @@ To disable visualizations entirely:
 await createDataTable({ container, source, visualizations: false });
 ```
 
-With visualizations off, column headers still show column stats but no
-chart.
+With visualizations off, a column header has no chart and no summary of its
+values. It still shows the row count, `892 / 1,234 rows` while a filter is
+active, and a [custom stats panel](./stats-panels.md) if you register one.
 
 ## Charts on wide tables
 

@@ -80,10 +80,10 @@ Five tests read `dist/`: `tests/api-surface.private-paths.test.ts`,
 `api-surface.cjs-routing.test.ts` and `api-surface.error-names.test.ts`,
 `tests/dist.worker-chunk.test.ts`, which checks that the built worker imports
 nothing, and `tests/dist.bundler-forms.test.ts`, which checks two expressions
-that other bundlers read by their form. Locally they skip until `npm run build` has run; in CI, which builds
-first, a missing `dist/` fails them. The browser spec
-`tests/browser/self-hosted-bundles.spec.ts` serves the built `dist/` too, so
-build before `npm run test:browser`.
+that other bundlers read by their form. Locally they skip until
+`npm run build` has run; in CI, which builds first, a missing `dist/` fails
+them. The browser spec `tests/browser/self-hosted-bundles.spec.ts` serves the
+built `dist/` too, so build before `npm run test:browser`.
 
 Run a single test file:
 

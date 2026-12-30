@@ -186,14 +186,14 @@ The live region says the panel could not be loaded, and the table keeps
 working. The next open asks for the chunk again, but Chrome answers with the
 same failure until the page reloads. The panels and dialogs are:
 
-| `error.details.panel` | What did not open                                      |
-| --------------------- | ------------------------------------------------------ |
-| `'sqlFilterModal'`    | The filter bar's Expression button, or a filter's chip |
-| `'presetPanel'`       | The filter bar's Presets button                        |
-| `'derivedModal'`      | The "+" button that adds a derived column              |
-| `'derivedEditPanel'`  | The edit button on a derived column's header           |
-| `'extractPanel'`      | The extract button on a nested or JSON column's header |
-| `'valueInspector'`    | The value inspector                                    |
+| `error.details.panel` | What did not open                                                 |
+| --------------------- | ----------------------------------------------------------------- |
+| `'sqlFilterModal'`    | The SQL filter dialog (the Expression button, or a filter's chip) |
+| `'presetPanel'`       | The preset panel (the Presets button)                             |
+| `'derivedModal'`      | The dialog that adds a derived column (the "+" button)            |
+| `'derivedEditPanel'`  | The panel that edits a derived column                             |
+| `'extractPanel'`      | The extract panel of a nested or JSON column                      |
+| `'valueInspector'`    | The value inspector                                               |
 
 A DuckDB worker that fails is reported once per table, as it happens: an
 `error` event whose `error.code` is `WORKER_CRASHED`, with `source: 'query'`.

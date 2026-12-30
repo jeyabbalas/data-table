@@ -211,9 +211,14 @@ and the funnel indicator still reflect them:
   as their own segment and rolls the rest into Other, whose total it knows
   but whose membership it does not — so `IN`/`=` on a folded value would
   undercount, and `NOT IN` would overcount by exactly that value's rows.
-  Rather than state a wrong number, the detail is omitted. Filters built
-  by the chart's own gestures are always countable, including the
-  `NOT IN` that clicking Other emits.
+  Rather than state a wrong number, the detail is omitted. The filter a
+  click makes is always countable, including the `NOT IN` that clicking
+  Other emits.
+
+On a categorical column, `Ctrl`/`Cmd`-click adds a segment to the column's
+filter, or takes it off. It starts from the filter in force, however that
+was made: a value in it that is folded into Other, or excluded by it, stays
+so. A pattern has no values to add to, so there it is a plain click.
 
 A continuous histogram can only draw bin-aligned brushes, so a range
 filter created through the panel or API snaps its drawn brush (and the

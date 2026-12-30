@@ -114,7 +114,8 @@ The DuckDB-side cleanup is symmetric:
   table is dropped from the worker after the new one is live. Same-
   `tableName` reloads skip the drop — the loader's
   `CREATE OR REPLACE TABLE` handles the catalog conflict atomically.
-  A failed load leaves the previous data queryable as a fallback.
+  After a failed load the grid is empty, but the previous table stays in
+  the worker: `bridge.query` can still read it by its name.
 
 Practical consequence: in a single-table app, saving a filter preset on
 dataset A then loading dataset B starts B with no presets. Refreshing the

@@ -153,14 +153,17 @@ export class LoadError extends DataTableError {
 }
 
 /**
- * SQL expression failed user-facing validation (raw-SQL filter modal etc.).
+ * A raw-SQL filter that is empty, or an identifier that cannot be quoted.
+ * Thrown to the caller, not emitted as an `error` event. SQL that DuckDB
+ * refuses is not one of these: `actions.validateSQLFilter` resolves
+ * `{ valid: false, error }` for it.
  *
  * @example
- * table.on('error', ({ error, source }) => {
- *   if (source === 'sql-validation' && error instanceof SQLValidationError) {
- *     showInlineErrorInEditor(error.message);
- *   }
- * });
+ * try { table.actions.addRawSQLFilter(input.value); }
+ * catch (err) {
+ *   if (err instanceof SQLValidationError) showInlineErrorInEditor(err.message);
+ *   else throw err;
+ * }
  */
 export class SQLValidationError extends DataTableError {
   constructor(message: string, options: DataTableErrorOptions = {}) {
@@ -232,13 +235,16 @@ export class AnnotationError extends DataTableError {
 /**
  * Export-pipeline failure (CSV / JSON / Parquet / clipboard).
  *
+ * The export helpers of `/advanced` reject with it, or with a `QueryError`
+ * when reading the rows fails. No `error` event fires, and the export dialog
+ * shows its own failures.
+ *
  * @example
- * table.on('error', ({ error, source }) => {
- *   if (source === 'export' && error instanceof ExportError) {
- *     if (error.code === 'CLIPBOARD_UNAVAILABLE') toast('Clipboard blocked by browser.');
- *     else toast(`Export failed: ${error.message}`);
- *   }
- * });
+ * try { download(await exportFromState(table.state, table.bridge)); }
+ * catch (err) {
+ *   if (err instanceof ExportError && err.code === 'NO_TABLE_LOADED') toast('Load a file first.');
+ *   else toast(`Export failed: ${(err as Error).message}`);
+ * }
  */
 export class ExportError extends DataTableError {
   constructor(message: string, options: DataTableErrorOptions = {}) {

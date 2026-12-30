@@ -235,8 +235,9 @@ names that don't exist in the new data are dropped on session restore.
 The previous DuckDB base table is reclaimed automatically:
 
 - If the new load uses a **different** `tableName`, the previous base
-  table is dropped from the worker after the new load resolves. A
-  failed load leaves the previous data queryable as a fallback.
+  table is dropped from the worker after the new load resolves. After a
+  failed load the grid is empty, but the previous table stays in the
+  worker: `bridge.query` can still read it by its name.
 - If the new load reuses the **same** `tableName`, the loader's
   `CREATE OR REPLACE TABLE` swaps the contents atomically — no
   separate drop is needed.

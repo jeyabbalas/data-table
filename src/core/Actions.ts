@@ -2562,7 +2562,9 @@ export class StateActions {
    * (`ColumnSchema.originalType`), since DuckDB casts their values to it: a
    * VARCHAR made JSON would read a filter's `'active'` as malformed JSON.
    * An integer of another width, or a DECIMAL of another precision or scale,
-   * keeps them: DuckDB compares numbers with those by value.
+   * keeps them: DuckDB compares numbers with those by value. The columns that
+   * read the column get their new types too, and the filters on them are
+   * dropped by the same rule.
    *
    * Runs in its turn, as {@link addDerivedColumn} does: a rename to a name an
    * add ahead of it takes gets `already exists`.
@@ -2621,7 +2623,16 @@ export class StateActions {
       // Push to undo stack AFTER DuckDB success, BEFORE state mutation
       this.pushDerivedUndo();
 
-      const typeChanged = derivedTypeChanged(oldEntry, info);
+      const newSchemaEntry: ColumnSchema = {
+        name: def.name,
+        type: info.detectedType,
+        nullable: true,
+        originalType: info.detectedOriginalType,
+        isDerived: true,
+        expression: def.kind === 'expression' ? def.expression : undefined,
+      };
+      const readers = retypedReaders(currentSchema, oldName, manager.getColumns());
+      const typeChanged = derivedTypeChanged(oldEntry, newSchemaEntry);
 
       batch(() => {
         // Update derivedColumns list
@@ -2629,16 +2640,11 @@ export class StateActions {
           this.state.derivedColumns.get().map((d) => (d.name === oldName ? def : d)),
         );
 
-        // Update schema entry
-        const newSchemaEntry: ColumnSchema = {
-          name: def.name,
-          type: info.detectedType,
-          nullable: true,
-          originalType: info.detectedOriginalType,
-          isDerived: true,
-          expression: def.kind === 'expression' ? def.expression : undefined,
-        };
-        this.state.schema.set(currentSchema.map((c) => (c.name === oldName ? newSchemaEntry : c)));
+        // Update schema entries
+        this.state.schema.set(
+          currentSchema.map((c) => (c.name === oldName ? newSchemaEntry : (readers.get(c) ?? c))),
+        );
+        this.dropMisfitFilters(readers);
 
         if (isRename) {
           // Update all state references
@@ -2744,8 +2750,9 @@ export class StateActions {
    * fails, the column reverts to its prior definition.
    *
    * The new expression is checked as {@link addDerivedColumn} checks one,
-   * and the filters on the column are dropped as {@link updateDerivedColumn}
-   * drops them, when its DuckDB type changes.
+   * and the filters on the column, and on the columns that read it, are
+   * dropped as {@link updateDerivedColumn} drops them, when their DuckDB
+   * types change.
    *
    * @example
    * const result = await table.actions.replaceDerivedColumn('tip_pct', {
@@ -2812,9 +2819,11 @@ export class StateActions {
     }
 
     let info: DerivedColumnInfo;
+    let columns: DerivedColumnInfo[];
     try {
       const manager = this.ensureDerivedManager();
       info = await this.changeRelation(() => manager.replaceColumn(name, newDef));
+      columns = manager.getColumns();
     } catch (err) {
       return { success: false, error: toDerivedColumnError(err) };
     }
@@ -2832,22 +2841,26 @@ export class StateActions {
     // Push to undo stack AFTER DuckDB success, BEFORE state mutation.
     this.pushDerivedUndo();
 
-    const typeChanged = derivedTypeChanged(oldEntry, info);
+    const newSchemaEntry: ColumnSchema = {
+      name: newDef.name,
+      type: info.detectedType,
+      nullable: true,
+      originalType: info.detectedOriginalType,
+      isDerived: true,
+      expression: newDef.kind === 'expression' ? newDef.expression : undefined,
+    };
+    const readers = retypedReaders(currentSchema, name, columns);
+    const typeChanged = derivedTypeChanged(oldEntry, newSchemaEntry);
 
     batch(() => {
       this.state.derivedColumns.set(
         this.state.derivedColumns.get().map((d) => (d.name === name ? newDef : d)),
       );
 
-      const newSchemaEntry: ColumnSchema = {
-        name: newDef.name,
-        type: info.detectedType,
-        nullable: true,
-        originalType: info.detectedOriginalType,
-        isDerived: true,
-        expression: newDef.kind === 'expression' ? newDef.expression : undefined,
-      };
-      this.state.schema.set(currentSchema.map((c) => (c.name === name ? newSchemaEntry : c)));
+      this.state.schema.set(
+        currentSchema.map((c) => (c.name === name ? newSchemaEntry : (readers.get(c) ?? c))),
+      );
+      this.dropMisfitFilters(readers);
 
       if (typeChanged) {
         const filters = this.state.filters.get();
@@ -2861,6 +2874,21 @@ export class StateActions {
     this.emitDerivedChange('replaced', name);
 
     return { success: true, info };
+  }
+
+  /**
+   * Drop the filters on the columns that read an edited one and no longer
+   * fit their new types, as an edit drops those on the edited column.
+   * `readers` is {@link retypedReaders}' answer.
+   */
+  private dropMisfitFilters(readers: ReadonlyMap<ColumnSchema, ColumnSchema>): void {
+    for (const [before, after] of readers) {
+      if (!derivedTypeChanged(before, after)) continue;
+      const filters = this.state.filters.get();
+      if (!filters.some((f) => f.column === before.name)) continue;
+      this.state.filters.set(filters.filter((f) => f.column !== before.name));
+      this.onFilterRemoveCallback?.(before.name);
+    }
   }
 
   /**
@@ -3772,10 +3800,34 @@ function newColumnNameError(name: string, others: readonly string[]): string | n
  * charts make on them hold numbers. So an INTEGER made BIGINT keeps its
  * filters.
  */
-function derivedTypeChanged(before: ColumnSchema, after: DerivedColumnInfo): boolean {
-  if (before.type !== after.detectedType) return true;
+function derivedTypeChanged(
+  before: ColumnSchema,
+  after: Pick<ColumnSchema, 'type' | 'originalType'>,
+): boolean {
+  if (before.type !== after.type) return true;
   if (before.type === 'integer' || before.type === 'decimal') return false;
-  return before.originalType !== after.detectedOriginalType;
+  return before.originalType !== after.originalType;
+}
+
+/**
+ * The derived columns that an edit of `edited` gave another DuckDB type,
+ * since they read it: the entry of each in `schema`, with the one it gets.
+ * `columns` are the manager's after the edit.
+ */
+function retypedReaders(
+  schema: readonly ColumnSchema[],
+  edited: string,
+  columns: readonly DerivedColumnInfo[],
+): Map<ColumnSchema, ColumnSchema> {
+  const infos = new Map(columns.map((info) => [info.def.name, info]));
+  const readers = new Map<ColumnSchema, ColumnSchema>();
+  for (const entry of schema) {
+    const info = entry.isDerived && entry.name !== edited ? infos.get(entry.name) : undefined;
+    if (!info || info.detectedOriginalType === entry.originalType) continue;
+    const type = info.detectedType;
+    readers.set(entry, { ...entry, type, originalType: info.detectedOriginalType });
+  }
+  return readers;
 }
 
 // ---------------------------------------------------------------------------

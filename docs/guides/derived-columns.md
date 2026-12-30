@@ -347,6 +347,12 @@ number with an integer of any width, or a DECIMAL of any precision and
 scale, by value, so `INTEGER` made `BIGINT`, or `DECIMAL(12,3)` made
 `DECIMAL(13,4)`, keeps them. `replaceDerivedColumn` drops them the same way.
 
+The columns that read the edited one, directly or through others, can change
+type with it: with `due_copy = due`, a `due` made a `DATE` makes `due_copy` a
+`DATE`. Their entries in `state.schema`, their headers, charts and exports
+follow, and the filters on them are dropped by the same rule. One undo brings
+back the old types and the filters.
+
 ## Replacing a derived column (same-name + dependent re-validation)
 
 When an end-user _edits_ an existing expression, you usually want a

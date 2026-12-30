@@ -280,7 +280,8 @@ export class DerivedColumnManager {
    * Update a derived column's expression/name/values.
    * Validates, recreates VIEW (and helper table if vector). Returns updated info.
    * All or nothing: when any step fails, the column keeps its definition, and a
-   * vector column its helper table.
+   * vector column its helper table. Once it has landed, {@link getColumns} has
+   * the types it gave the columns that read this one.
    */
   async updateColumn(oldName: string, def: DerivedColumnDef): Promise<DerivedColumnInfo> {
     const oldIndex = this.columns.findIndex((c) => c.def.name === oldName);
@@ -337,6 +338,7 @@ export class DerivedColumnManager {
     const columns = [...this.columns];
     columns[oldIndex] = newInfo;
     await this.commitColumns(columns);
+    await this.redetectTypesBeside(newInfo);
 
     return newInfo;
   }
@@ -433,6 +435,7 @@ export class DerivedColumnManager {
     const columns = [...this.columns];
     columns[oldIndex] = newInfo;
     await this.commitColumns(columns);
+    await this.redetectTypesBeside(newInfo);
 
     return newInfo;
   }
@@ -985,6 +988,31 @@ export class DerivedColumnManager {
       throw selfReadError(err, names) ?? err;
     }
     await this.dropUnusedHelperTables();
+  }
+
+  /**
+   * Read the types of the expression columns besides `edited` again, once
+   * the VIEW has its new definition: one that reads it, directly or through
+   * others, can have another type now. {@link getColumns} then has an info
+   * of its own for each that does. All of them are read, in one DESCRIBE,
+   * since the text does not tell every reader (`COLUMNS('…')`).
+   */
+  private async redetectTypesBeside(edited: DerivedColumnInfo): Promise<void> {
+    if (!this.columns.some((c) => c !== edited && c.def.kind === 'expression')) return;
+    try {
+      const rows = await this.bridge.query<{ column_name: string; column_type: string }>(
+        `DESCRIBE ${quoteIdentifier(this.viewName)}`,
+      );
+      const types = new Map(rows.map((row) => [row.column_name, row.column_type]));
+      this.columns = this.columns.map((info) => {
+        const type = types.get(info.def.name);
+        if (info === edited || info.def.kind === 'vector') return info;
+        if (type === undefined || type === info.detectedOriginalType) return info;
+        return { ...info, detectedType: mapDuckDBType(type), detectedOriginalType: type };
+      });
+    } catch {
+      // The edit itself has landed: the types stay as they were.
+    }
   }
 
   /**

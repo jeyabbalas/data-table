@@ -701,12 +701,12 @@ table.actions.addFilter({ type: 'pattern', column: 'name', pattern: 'smith', mod
 
 ### Column order / pin / width
 
-| Method             | Signature                                 | Notes                                                       |
-| ------------------ | ----------------------------------------- | ----------------------------------------------------------- |
-| `setColumnOrder`   | `(columns: string[]) => void`             | Pinned columns are kept first. A repeated name counts once. |
-| `toggleColumnPin`  | `(column: string) => void`                | Moves to / from the pinned group.                           |
-| `setColumnWidth`   | `(column: string, width: number) => void` | Padding and border included; drawn at 50 px at least.       |
-| `resetColumnWidth` | `(column: string) => void`                |                                                             |
+| Method             | Signature                                 | Notes                                                                                                      |
+| ------------------ | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `setColumnOrder`   | `(columns: string[]) => void`             | Pinned columns are kept first. A repeated name counts once, and a name the table does not have is ignored. |
+| `toggleColumnPin`  | `(column: string) => void`                | Moves to / from the pinned group.                                                                          |
+| `setColumnWidth`   | `(column: string, width: number) => void` | Padding and border included; drawn at 50 px at least.                                                      |
+| `resetColumnWidth` | `(column: string) => void`                |                                                                                                            |
 
 ### Derived columns
 

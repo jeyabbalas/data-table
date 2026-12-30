@@ -1940,17 +1940,20 @@ export class StateActions {
    * `pinnedColumns` takes the block's new order, so a pinned column hidden
    * and shown again goes back to its place in it. A name given twice counts
    * once, at its first place: the table has one header and one place for
-   * it.
+   * it. A name the table does not have is ignored: an order saved earlier may
+   * name a column the data has since lost.
    */
   setColumnOrder(columns: string[]): void {
     this.throwIfDestroyed('setColumnOrder');
     this.captureForUndo();
     const pinned = this.state.pinnedColumns.get();
+    const order = this.state.columnOrder.get();
+    // The header row leaves out a name the table does not have, and the rows
+    // do not: once shown, it would move the cells after it off their headers.
+    const known = new Set(order);
+    const given = [...new Set(columns)].filter((c) => known.has(c));
     // Hidden columns go back at their relative positions.
-    const newOrder = pinnedColumnsFirst(
-      mergeMissingColumns([...new Set(columns)], this.state.columnOrder.get()),
-      pinned,
-    );
+    const newOrder = pinnedColumnsFirst(mergeMissingColumns(given, order), pinned);
     const pinnedSet = new Set(pinned);
     const newPinned = [
       ...newOrder.filter((c) => pinnedSet.has(c)),

@@ -404,6 +404,21 @@ describe('StateActions', () => {
       expect(state.visibleColumns.get()).toEqual(['email', 'age', 'name', 'id']);
     });
 
+    it('setColumnOrder() ignores a name the table does not have', () => {
+      // An order saved when the data still had a column "dropped".
+      actions.setColumnOrder(['email', 'dropped', 'age', 'name', 'id']);
+
+      expect(state.columnOrder.get()).toEqual(['email', 'age', 'name', 'id']);
+      expect(state.visibleColumns.get()).toEqual(['email', 'age', 'name', 'id']);
+
+      // With only such names, the order stays.
+      actions.setColumnOrder(['dropped', 'gone']);
+      actions.showAllColumns();
+
+      expect(state.columnOrder.get()).toEqual(['email', 'age', 'name', 'id']);
+      expect(state.visibleColumns.get()).toEqual(['email', 'age', 'name', 'id']);
+    });
+
     it('setColumnOrder() should maintain hidden columns as hidden', () => {
       state.visibleColumns.set(['id', 'age']);
 

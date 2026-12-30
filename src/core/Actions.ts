@@ -1554,10 +1554,10 @@ export class StateActions {
    * given `valueType: 'time'`, so that it compares the time of day its
    * column's chart shows rather than the instant; and a range filter's
    * `valueType: 'time'` on a column that is not TIME or TIME WITH TIME ZONE,
-   * where the cast would fail every query, goes. Digits given as text that
-   * their column cannot hold are a number, for the same reason. An annotated
-   * filter keeps the annotated rows of this table, whichever table it was
-   * saved on.
+   * where the cast would fail every query, goes. A number given as text
+   * that is out of its column's range is a `number`, for the same reason. An
+   * annotated filter keeps the annotated rows of this table, whichever table
+   * it was saved on.
    *
    * Columns the preset does not carry forward have lost their filter, so they
    * are notified — outside the suppression window, since the callback may
@@ -3041,8 +3041,8 @@ export class StateActions {
 
   /**
    * Make the kept filters fit the schema an edit of a derived column left: a
-   * long id held as text is a number on a column that cannot hold it any
-   * more, where the text would fail every query.
+   * long id held as text is a number on a column whose range it is out of
+   * now, where the text would fail every query.
    */
   private fitNumberFilters(): void {
     const filters = this.state.filters.get();

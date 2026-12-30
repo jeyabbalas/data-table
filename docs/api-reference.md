@@ -1166,7 +1166,7 @@ A `number` keeps 15 to 17 significant digits: `1790000000000000350` is `17900000
 table.actions.addFilter({ type: 'point', column: 'order_id', value: '1790000000000000350' });
 ```
 
-As text, a number the column cannot hold (`'99999999999999999999'` on a `BIGINT`) is a Conversion Error in every query, so the panel gives such a number as a `number`, which matches no row. A session restore, `loadFilterPreset`, and an edit of a derived column that narrows its type turn text that no longer fits into a `number`; `addFilter` changes nothing (`src/filters/typedNumbers.ts`).
+As text, a number the column cannot hold (`'99999999999999999999'` on a `BIGINT`) is a Conversion Error in every query, so the panel gives such a number as a `number`, which matches no row. A session restore, `loadFilterPreset`, and an edit of a derived column that narrows its type turn text out of the column's range into a `number`; `addFilter` changes nothing (`src/filters/typedNumbers.ts`).
 
 #### `valueType: 'text'`
 

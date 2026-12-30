@@ -43,13 +43,14 @@ function readDigits(text: string): Digits | null {
 }
 
 /**
- * Whether a column of `originalType` can hold the number exactly. Undefined
- * for a type this cannot tell of: one that is no integer or DECIMAL type.
+ * What DuckDB makes of the number, given as text, on a column of
+ * `originalType`: that number, one rounded to the type's scale, or a
+ * Conversion Error. Undefined for a type that is no integer or DECIMAL type.
  */
-function canHold(
+function readAs(
   { negative, whole, fraction }: Digits,
   originalType: string | undefined,
-): boolean | undefined {
+): 'exact' | 'rounded' | 'error' | undefined {
   // `originalType` is required by the type, but a schema built by hand in
   // JavaScript may leave it out.
   const node = parseDuckDBType(originalType ?? '');
@@ -57,12 +58,14 @@ function canHold(
   if (node.dataType === 'decimal') {
     // DuckDB's DECIMAL without arguments is a DECIMAL(18,3).
     const [width = 18, scale = 3] = node.args.map(Number);
-    return whole.length <= width - scale && fraction.length <= scale;
+    if (whole.length > width - scale) return 'error';
+    return fraction.length > scale ? 'rounded' : 'exact';
   }
   const range = INTEGER_RANGES.get(node.name);
   if (!range) return undefined;
   const value = BigInt(whole) * (negative ? -1n : 1n);
-  return fraction === '' && value >= range[0] && value <= range[1];
+  if (value < range[0] || value > range[1]) return 'error';
+  return fraction === '' ? 'exact' : 'rounded';
 }
 
 /**
@@ -90,15 +93,16 @@ export function readTypedNumber(text: string, originalType: string | undefined):
   if ((whole + fraction).replace(/^0+/, '').length <= 15) return number;
   const exact = `${negative ? '-' : ''}${whole || '0'}${fraction && `.${fraction}`}`;
   if (fraction === '' && String(number) === exact) return number;
-  return canHold(digits, originalType) ? exact : number;
+  return readAs(digits, originalType) === 'exact' ? exact : number;
 }
 
 /**
- * `filters`, with each number given as text made a `number` when its column
- * cannot hold it: what filters need when their column's type may have
+ * `filters`, with each number given as text made a `number` when it is out of
+ * its column's range: what filters need when their column's type may have
  * changed since they were made, by an edit of a derived column, or between a
  * saved session or preset and the table it comes back to. An id typed on a
- * BIGINT column would otherwise fail every query of an INTEGER one.
+ * BIGINT column would otherwise fail every query of an INTEGER one. Text that
+ * DuckDB only rounds, `'5.5'` on an INTEGER, stays, and keeps the rows it kept.
  *
  * Only point, set, not-set and range filters on integer and DECIMAL columns
  * that compare by value change. Returns `filters` itself when nothing did.
@@ -121,7 +125,7 @@ export function numbersThatFit(filters: Filter[], schema: readonly ColumnSchema[
       const digits = typeof value === 'string' ? readDigits(value) : null;
       if (!digits) return value;
       const column = schema.find((entry) => entry.name === filter.column);
-      if (canHold(digits, column?.originalType) !== false) return value;
+      if (readAs(digits, column?.originalType) !== 'error') return value;
       misfit = changed = true;
       return Number(value);
     };

@@ -80,14 +80,14 @@ describe('numbersThatFit', () => {
   ];
   const ID = '1790000000000000350';
 
-  it('makes text its column cannot hold a number, in every filter that compares values', () => {
+  it("makes text out of its column's range a number, in every filter that compares values", () => {
     const filters: Filter[] = [
       { type: 'point', column: 'small', value: ID },
       { type: 'range', column: 'small', min: ID, max: Infinity, minExclusive: true },
       { type: 'range', column: 'small', min: 5, max: ID },
       { type: 'set', column: 'small', values: [ID, 5, '7'] },
       { type: 'not-set', column: 'small', values: [ID], includeNull: true },
-      { type: 'point', column: 'cents', value: '123456789012345.678' },
+      { type: 'point', column: 'cents', value: '12345678901234567' },
     ];
     expect(numbersThatFit(filters, SCHEMA)).toEqual([
       { type: 'point', column: 'small', value: Number(ID) },
@@ -95,7 +95,7 @@ describe('numbersThatFit', () => {
       { type: 'range', column: 'small', min: 5, max: Number(ID) },
       { type: 'set', column: 'small', values: [Number(ID), 5, '7'] },
       { type: 'not-set', column: 'small', values: [Number(ID)], includeNull: true },
-      { type: 'point', column: 'cents', value: Number('123456789012345.678') },
+      { type: 'point', column: 'cents', value: Number('12345678901234567') },
     ]);
   });
 
@@ -104,6 +104,9 @@ describe('numbersThatFit', () => {
       { type: 'point', column: 'big', value: ID },
       { type: 'point', column: 'small', value: '42' },
       { type: 'point', column: 'small', value: 'abc' },
+      // DuckDB rounds these: the rows they keep must not change on a reload.
+      { type: 'point', column: 'small', value: '5.5' },
+      { type: 'point', column: 'cents', value: '19.999' },
       { type: 'point', column: 'small', value: ID, valueType: 'text' },
       { type: 'point', column: 'name', value: ID },
       { type: 'range', column: 'score', min: ID, max: Infinity },

@@ -25,7 +25,7 @@ import { numbersThatFit } from './typedNumbers';
  *   `valueType: 'time'` on a column that is not TIME or TIME WITH TIME ZONE
  *   goes ({@link timeOfDayRanges});
  * - a number given as text, as the filter panel keeps the digits of a long
- *   id, is a number again on a column that cannot hold it
+ *   id, is a number again on a column whose range it is out of
  *   ({@link numbersThatFit});
  * - given `baseTable`, the table they come back to, an annotated filter
  *   keeps its annotated rows ({@link annotatedFiltersFor}).

@@ -86,7 +86,7 @@ export class FilterPanelField {
     this.filterNote = this.element.querySelector(`.${this.prefix}-filter-field-note`)!;
 
     this.createControls();
-    this.showFilter(this.filterInForce());
+    this.syncFromState();
   }
 
   // =========================================
@@ -465,12 +465,9 @@ export class FilterPanelField {
    */
   applyFilter(): void {
     if (this.destroyed) return;
-    if (
-      this.shown.filter === this.filterInForce() &&
-      this.shown.controls === this.controlsState()
-    ) {
-      return;
-    }
+    if (this.showsFilterInForce() && this.shown.controls === this.controlsState()) return;
+
+    for (const input of this.controlsContainer.querySelectorAll('input')) this.acceptInput(input);
 
     // Check null toggle first (for non-boolean types)
     const nullValue = this.getNullToggleValue();
@@ -484,7 +481,6 @@ export class FilterPanelField {
     }
 
     // Build type-specific filter
-    for (const input of this.controlsContainer.querySelectorAll('input')) this.acceptInput(input);
     const filter = this.buildTypeFilter();
     if (filter === 'incomplete') return;
     if (filter) {
@@ -806,17 +802,20 @@ export class FilterPanelField {
   }
 
   /**
-   * Show the filter in force, when it is not the one the controls showed or
-   * applied last. While it is, what the user has typed since and not applied
-   * stays. Called when filters change externally and when the panel opens
-   * again.
+   * Whether the filter in force is the one the controls showed or applied
+   * last, whatever the user has typed since.
+   */
+  showsFilterInForce(): boolean {
+    return this.shown.filter === this.filterInForce();
+  }
+
+  /**
+   * Sync control values from current filter state.
+   * Called on construction and when filters change externally. What the user
+   * has typed and not applied goes.
    */
   syncFromState(): void {
     const filter = this.filterInForce();
-    if (filter !== this.shown.filter) this.showFilter(filter);
-  }
-
-  private showFilter(filter: Filter | null): void {
     // From blank, so that nothing of an earlier filter stays.
     this.clearControls();
     this.remember(filter, !filter || this.populateFromFilter(filter));

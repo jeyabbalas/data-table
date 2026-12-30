@@ -75,9 +75,10 @@ On mount:
    back emits a `warning` coded `DERIVED_COLUMN_NOT_RESTORED`, with its name
    and the reason in `details`, and the next save leaves it out. An exact
    filter on a JSON column saved without a `valueType`, as before 0.9, is
-   given `valueType: 'text'`, in the undo and redo entries too, and digits
-   held as text that the column cannot hold become a number. An annotated
-   filter keeps the annotated rows of the table it comes back to
+   given `valueType: 'text'`, in the undo and redo entries too, and a long
+   number held as text that is out of the column's range becomes a `number`,
+   since it would fail every query. An annotated filter keeps the annotated
+   rows of the table it comes back to
 4. Subsequent mutations auto-save on a debounced timer
 
 On unmount (call `table.destroy()`): the auto-save flushes a final snapshot,

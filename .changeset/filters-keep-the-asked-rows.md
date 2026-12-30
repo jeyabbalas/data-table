@@ -18,6 +18,6 @@ Filters keep the rows you asked for, and the filter panel and chips show the fil
 **Changed**
 
 - A filter from the panel holds a typed number that a JavaScript number cannot hold as text: `{ type: 'point', column: 'id', value: '1790000000000000350' }`. Code that reads `value`, `values`, `min` or `max` from `state.filters`, `filterChange`, a session or a preset should take `number | string`. Every other typed number is still a `number`. You can give such text to `addFilter` too.
-- Where a column cannot hold such a number, the filter has a `number`, which matches no row; as text it would fail every query. An edit of a derived column, an undo, a session restore and `loadFilterPreset` convert text that no longer fits.
+- Where a column cannot hold such a number, the filter has a `number`, which matches no row; as text it would fail every query. An edit of a derived column, an undo, a session restore and `loadFilterPreset` convert text that is out of the column's range.
 - `getFiltersSQL()` and `formatSQLValue` write some long fractions with an exponent, `0.30000000000000004e0`, so that DuckDB reads every digit.
 - A filter saved from an earlier click on a `DECIMAL` bar still holds the wrong number. Click the bar again to replace it.

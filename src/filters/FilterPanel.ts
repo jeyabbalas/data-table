@@ -120,7 +120,7 @@ export class FilterPanel {
     this.unsubscribe = this.state.filtersByColumn.subscribe(() => {
       if (!this.destroyed && this.isOpen) {
         if (this.currentField && !this.currentField.isSelfUpdate) {
-          this.currentField.syncFromState();
+          this.showFilterInForce(this.currentField);
         }
         // Update clear button visibility
         const hasFilter = this.currentColumn
@@ -261,7 +261,7 @@ export class FilterPanel {
     } else {
       // Its filter may have changed while the panel was closed: by its chip,
       // a chart, an undo, a preset.
-      this.currentField.syncFromState();
+      this.showFilterInForce(this.currentField);
     }
 
     this.currentColumn = column;
@@ -295,6 +295,14 @@ export class FilterPanel {
       onClose: () => this.handleHostClose(),
       colorSchemeSource: this.colorSchemeSource,
     });
+  }
+
+  /**
+   * Have the field show the column's filter, unless it does: what the user has
+   * typed and not applied stays then.
+   */
+  private showFilterInForce(field: FilterPanelField): void {
+    if (!field.showsFilterInForce()) field.syncFromState();
   }
 
   /**

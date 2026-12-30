@@ -34,6 +34,8 @@ export interface MountOptions {
   width?: number;
   /** Host height in px. Default 600. */
   height?: number;
+  /** Mount into a host under `display: none`. Default `false`. */
+  hidden?: boolean;
   /** Header charts. Default `false`: they cost a query per column in view. */
   visualizations?: boolean;
   /**
@@ -178,6 +180,7 @@ export async function mountTable(page: Page, options: MountOptions = {}): Promis
     rows: options.rows ?? 200,
     width: options.width ?? 1200,
     height: options.height ?? 600,
+    hidden: options.hidden ?? false,
     visualizations: options.visualizations ?? false,
     statsPanel: options.statsPanel ?? false,
     hostId: HOST_ID,
@@ -201,6 +204,7 @@ export async function mountTable(page: Page, options: MountOptions = {}): Promis
     host.style.cssText =
       `position: fixed; left: 0; top: 0; width: ${o.width}px; height: ${o.height}px;` +
       ' z-index: 1; background: white;';
+    if (o.hidden) host.style.display = 'none';
     document.body.appendChild(host);
 
     const digits = String(o.columns - 1).length;
@@ -573,6 +577,8 @@ export async function mountTable(page: Page, options: MountOptions = {}): Promis
     await table.loadData(new File([lines.join('\n')], 'generated.csv', { type: 'text/csv' }));
   }, o);
 
+  // A hidden body renders no rows to wait for.
+  if (o.hidden) return;
   await page.waitForFunction(
     (hostId) =>
       document.querySelectorAll(`#${hostId} .dt-body .dt-row:not([data-placeholder])`).length > 0,

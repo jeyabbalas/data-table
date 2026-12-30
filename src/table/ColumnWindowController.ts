@@ -34,7 +34,7 @@
 import { type Signal, createSignal } from '../core/Signal';
 import type { TableState } from '../core/State';
 import { type ColumnLayout, getColumnLayout } from './ColumnLayout';
-import { type ColumnRange, columnWindow } from './ColumnWindow';
+import { type ColumnRange, columnWindow, type HorizontalView } from './ColumnWindow';
 
 /** Input that means the user is about to scroll, or have the table scroll for them. */
 const USER_SCROLL_INPUTS = ['wheel', 'keydown', 'pointerdown', 'touchstart'] as const;
@@ -204,8 +204,8 @@ export class ColumnWindowController {
   /**
    * The columns to mount, in layout order: the pinned block, the run
    * around the view, and the cursor's column, the one holding DOM focus and
-   * the ones {@link hold} keeps, wherever they are. Every visible column
-   * until the body has a width.
+   * the ones {@link hold} keeps, wherever they are. While the table is
+   * hidden, the view is the one it had last (see {@link view}).
    *
    * A new array only when the list changes, so a subscriber hears of a
    * change, not of every scroll.
@@ -222,6 +222,9 @@ export class ColumnWindowController {
   private range: ColumnRange | null = null;
   private rangeColumns: readonly string[] | null = null;
   private rangeWidth = -1;
+
+  /** The body's view when it last had a width. */
+  private lastView: HorizontalView | null = null;
 
   /** The column of the element holding DOM focus inside the grid, if any. */
   private focusColumn: string | null = null;
@@ -534,6 +537,31 @@ export class ColumnWindowController {
   // =========================================
 
   /**
+   * The part of the table in view.
+   *
+   * Hidden, by a tab or an accordion that puts `display: none` on it, the
+   * body has no width, and a browser says its `scrollLeft` is 0 until it
+   * shows again. Its view is then the one it had last: nobody sees the table,
+   * so there is nothing to mount or take down for.
+   *
+   * A table hidden from the start gets the width of the window, more than it
+   * needs or little less, until it shows. Where there is no telling, as in
+   * jsdom, which lays nothing out, the width stays 0, for which
+   * {@link columnWindow} mounts every column.
+   */
+  private view(): HorizontalView {
+    const width = this.bodyScroll.clientWidth;
+    if (width > 0) {
+      this.lastView = { scrollLeft: this.bodyScroll.scrollLeft, width };
+      return this.lastView;
+    }
+    if (this.lastView) return this.lastView;
+    const hidden =
+      typeof this.bodyScroll.checkVisibility === 'function' && !this.bodyScroll.checkVisibility();
+    return { scrollLeft: 0, width: hidden ? window.innerWidth : 0 };
+  }
+
+  /**
    * Work out the columns to mount and publish them if they changed.
    *
    * `'fresh'` computes the run around the view from nothing: the column list
@@ -551,13 +579,14 @@ export class ColumnWindowController {
   private update(mode: 'fresh' | 'kept'): void {
     if (this.destroyed) return;
     const layout = getColumnLayout(this.state);
-    const width = this.bodyScroll.clientWidth;
+    const view = this.view();
+    const width = view.width;
     const current =
       mode === 'kept' && this.rangeColumns === layout.columns && this.rangeWidth === width
         ? (this.range ?? undefined)
         : undefined;
     const scrollLeft = Math.min(
-      Math.max(0, this.bodyScroll.scrollLeft),
+      Math.max(0, view.scrollLeft),
       Math.max(0, layout.totalWidth - width),
     );
     const range = columnWindow(layout, { scrollLeft, width }, current);

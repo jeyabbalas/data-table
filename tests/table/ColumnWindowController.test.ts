@@ -80,6 +80,18 @@ function settlingScrollLeft(el: HTMLElement): () => void {
   };
 }
 
+function makeController(): ColumnWindowController {
+  return new ColumnWindowController({
+    state,
+    rootElement: root,
+    headerArea,
+    headerScroll,
+    scrollbarGutter: gutter,
+    bodyScroll,
+    gridElement: grid,
+  });
+}
+
 beforeEach(() => {
   MockResizeObserver.instances = [];
   vi.stubGlobal('ResizeObserver', MockResizeObserver);
@@ -103,15 +115,7 @@ beforeEach(() => {
   document.body.appendChild(root);
   viewport(bodyScroll, 300);
 
-  controller = new ColumnWindowController({
-    state,
-    rootElement: root,
-    headerArea,
-    headerScroll,
-    scrollbarGutter: gutter,
-    bodyScroll,
-    gridElement: grid,
-  });
+  controller = makeController();
 });
 
 afterEach(() => {
@@ -422,6 +426,7 @@ describe('the columns to mount', () => {
     bodyScroll.dispatchEvent(new Event('scroll'));
   }
 
+  /** Resize the body. Hidden, at 0, it reads as scrolled to 0 too, as in a browser. */
   function resizeBody(width: number): void {
     viewport(bodyScroll, width);
     const observer = MockResizeObserver.instances.find((o) => o.observed.has(bodyScroll))!;
@@ -439,10 +444,51 @@ describe('the columns to mount', () => {
   });
 
   it('are every visible column until the body has a width', () => {
-    resizeBody(0);
+    controller.destroy();
+    viewport(bodyScroll, 0);
+    controller = makeController();
     expect(mounted()).toBe('a b c d e f g h i j');
     resizeBody(300);
     expect(mounted()).toBe('a b c d e f');
+  });
+
+  it('are those a window has room for in a table that starts out hidden', () => {
+    controller.destroy();
+    viewport(bodyScroll, 0);
+    // jsdom has no `checkVisibility`; a browser says that nothing is drawn.
+    bodyScroll.checkVisibility = () => false;
+    vi.stubGlobal('innerWidth', 200);
+    controller = makeController();
+    expect(mounted()).toBe('a b c d');
+    resizeBody(300);
+    expect(mounted()).toBe('a b c d e f');
+  });
+
+  it('stay those of the last view while the table is hidden', () => {
+    const heard: string[] = [];
+    scrollBody(600);
+    expect(mounted()).toBe('d e f g h i j');
+    controller.mountedColumns.subscribe((columns) => heard.push(columns.join(' ')));
+
+    // Under `display: none` a browser says 0 for both, and puts the scroll
+    // position back once the element shows again.
+    bodyScroll.scrollLeft = 0;
+    resizeBody(0);
+    expect(heard).toEqual([]);
+
+    // What changes meanwhile is worked out for that view.
+    actions.setFocusedCell({ row: 0, column: 'a' });
+    expect(mounted()).toBe('a d e f g h i j');
+    actions.clearFocusedCell();
+    actions.hideColumn('e');
+    expect(mounted()).toBe('d f g h i j');
+    actions.showColumn('e');
+    heard.length = 0;
+
+    bodyScroll.scrollLeft = 600;
+    resizeBody(300);
+    expect(heard).toEqual([]);
+    expect(mounted()).toBe('d e f g h i j');
   });
 
   it('stay put for a scroll that keeps half a viewport in hand, and are republished only on change', () => {

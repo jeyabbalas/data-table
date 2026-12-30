@@ -177,13 +177,14 @@ in 0.41 s where they took 1.11 s, and a 128-row grid block of 30 columns in
 
 ### Query cache
 
-`WorkerBridge` has an LRU query cache, default size 100 entries. Cached
-queries return instantly. The table empties it whenever its filters, its
-sort, its derived columns, its row count or its data change.
+`WorkerBridge` has an LRU query cache, default size 100 entries, each kept
+for 30 seconds. Cached queries return instantly. The table empties it
+whenever its filters, its sort, its derived columns, its row count or its
+data change.
 
-**Implication:** a chart that is built again while none of these changed,
-as when its column scrolls back into view, finds its results there. After a
-filter change every chart in view asks DuckDB again.
+**Implication:** a chart that is built again soon after, as when its column
+scrolls back into view, finds its results there. After a filter change every
+chart in view asks DuckDB again.
 
 Taking the last filter off is the exception. Each built-in chart keeps the
 unfiltered data it drew before the first filter, for the faded bars behind
@@ -249,6 +250,10 @@ columns keep their headers, and the rows keep what they fetched, so a hide or
 a move fetches no rows and a column shown is read by itself. On a
 50,000-row × 1,000-column table a hide's synchronous work takes about
 25 ms.
+
+Hiding the table itself, as a tab or an accordion does with `display: none`,
+leaves its columns as they are, and showing it finds them there. A table
+mounted hidden starts with the columns a window has room for.
 
 ### Nested columns
 

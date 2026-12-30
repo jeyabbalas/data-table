@@ -135,6 +135,47 @@ function selfReadError(err: unknown, names: readonly string[]): DerivedColumnErr
 }
 
 /**
+ * `defs` with each column after the ones its expression reads, and otherwise
+ * in the order given: that very order when no column reads one after it, or
+ * when columns seem to read each other, as only a name that is no column's
+ * can make them (see {@link columnReads}).
+ */
+function inReadingOrder(defs: readonly DerivedColumnDef[]): DerivedColumnDef[] {
+  const byName = new Map<string, DerivedColumnDef[]>();
+  for (const def of defs) {
+    const key = columnNameKey(def.name);
+    byName.set(key, [...(byName.get(key) ?? []), def]);
+  }
+  const ordered = new Set<DerivedColumnDef>();
+  const open = new Set<DerivedColumnDef>();
+  let circular = false;
+  const place = (def: DerivedColumnDef): void => {
+    if (ordered.has(def)) return;
+    if (open.has(def)) {
+      circular = true;
+      return;
+    }
+    open.add(def);
+    if (def.kind === 'expression') {
+      for (const name of columnReads(def.expression)) {
+        for (const read of byName.get(name) ?? []) if (read.name !== def.name) place(read);
+      }
+    }
+    open.delete(def);
+    ordered.add(def);
+  };
+  for (const def of defs) place(def);
+  return circular ? [...defs] : [...ordered];
+}
+
+/** `err` as a `DerivedColumnError`: DuckDB's, as the cause of one coded `EXPRESSION_INVALID`. */
+export function toDerivedColumnError(err: unknown): DerivedColumnError {
+  return err instanceof DerivedColumnError
+    ? err
+    : new DerivedColumnError(errorText(err), { code: 'EXPRESSION_INVALID', cause: err });
+}
+
+/**
  * The number the next manager made on each bridge takes, which its helper
  * tables are named with. Per bridge, since a bridge is one DuckDB database:
  * two tables sharing one must not share a helper table, nor must the
@@ -486,6 +527,11 @@ export class DerivedColumnManager {
   /**
    * Recreate all derived columns from saved definitions (for session restore / undo).
    * Creates helper tables for vectors, then creates VIEW.
+   *
+   * Each column is added once the ones its expression reads are there, since
+   * an edit can make a column read one after it in the list. The columns
+   * keep the order of the list.
+   *
    * Skips columns that fail with a warning: one whose expression no longer
    * binds, and one named as a column of `columnNames` or one restored before
    * it, ignoring the case of ASCII letters as DuckDB does (`Total` beside
@@ -494,14 +540,17 @@ export class DerivedColumnManager {
    *
    * @param columnNames - The names of the columns of the table itself, which
    *   the derived columns are restored beside.
+   * @param onSkipped - Told of each column skipped, with why. An error of
+   *   DuckDB's is the `cause` of one coded `EXPRESSION_INVALID`.
    */
   async restoreColumns(
     defs: DerivedColumnDef[],
     columnNames: readonly string[] = [],
+    onSkipped?: (def: DerivedColumnDef, error: DerivedColumnError) => void,
   ): Promise<ColumnSchema[]> {
-    const restoredSchemas: ColumnSchema[] = [];
+    const restored = new Map<DerivedColumnDef, ColumnSchema>();
 
-    for (const def of defs) {
+    for (const def of inReadingOrder(defs)) {
       try {
         const taken = takenColumnName(def.name, [
           ...columnNames,
@@ -514,7 +563,7 @@ export class DerivedColumnManager {
           );
         }
         const info = await this.addColumn(def);
-        restoredSchemas.push({
+        restored.set(def, {
           name: def.name,
           type: info.detectedType,
           nullable: true,
@@ -524,10 +573,13 @@ export class DerivedColumnManager {
         });
       } catch (err) {
         console.warn(`Failed to restore derived column "${def.name}":`, err);
+        onSkipped?.(def, toDerivedColumnError(err));
       }
     }
 
-    return restoredSchemas;
+    const place = new Map(defs.map((def, i) => [def, i]));
+    this.columns.sort((a, b) => (place.get(a.def) ?? -1) - (place.get(b.def) ?? -1));
+    return defs.flatMap((def) => restored.get(def) ?? []);
   }
 
   /** Clean up: drop VIEW, drop all helper tables */

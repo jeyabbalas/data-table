@@ -567,7 +567,18 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
       details: { tableName, ...details },
     });
   };
-  actions.setOnRestoreIssue((issue) => warnAnnotationsDropped(issue.tableName, issue.details));
+  actions.setOnRestoreIssue((issue) => {
+    if (issue.code !== 'DERIVED_COLUMN_NOT_RESTORED') {
+      warnAnnotationsDropped(issue.tableName, issue.details);
+    } else if (!destroyed) {
+      const { column, reason } = issue.details;
+      emitter.emit('warning', {
+        code: issue.code,
+        message: `The derived column "${column}" was not restored: ${reason}`,
+        details: { ...issue.details },
+      });
+    }
+  });
   if (opts.persistence !== false) {
     const persistConfig = typeof opts.persistence === 'object' ? opts.persistence : {};
     if (persistConfig.sessionStore) {

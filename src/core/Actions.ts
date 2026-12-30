@@ -23,7 +23,7 @@ import { attachCacheInvalidation } from '../data/QueryCache';
 import { rejectsSourceOptions } from '../data/sourceOptions';
 import { jsonValueSQL } from '../data/valueSql';
 import type { WorkerBridge } from '../data/WorkerBridge';
-import { DerivedColumnManager } from '../derived/DerivedColumnManager';
+import { DerivedColumnManager, toDerivedColumnError } from '../derived/DerivedColumnManager';
 import type { DerivedColumnDef, DerivedColumnInfo, CompletionContext } from '../derived/types';
 import { buildSelectedRowsQuery } from '../export/ExportQuery';
 import {
@@ -92,6 +92,24 @@ const SUPERSEDED = 'New data was loaded, or the table cleared, before the change
  */
 function supersededError(column: string): DerivedColumnError {
   return new DerivedColumnError(SUPERSEDED, { code: 'NOT_FOUND', details: { column } });
+}
+
+/**
+ * A derived column that a session restore, an undo or a redo could not bring
+ * back; the rest was. See {@link StateActions.setOnRestoreIssue}.
+ *
+ * @internal
+ */
+export interface DerivedColumnRestoreIssue {
+  code: 'DERIVED_COLUMN_NOT_RESTORED';
+  details: {
+    /** The column's name. */
+    column: string;
+    /** Why: the message of the `DerivedColumnError`. */
+    reason: string;
+    /** That error's `code`. */
+    code: string;
+  };
 }
 
 /**
@@ -284,7 +302,8 @@ export class StateActions {
   private unreadableRelationChanges = 0;
   private onRelationSettledCallback?: (() => void) | undefined;
   private onBaseTableReplacedCallback?: ((tableName: string) => void) | undefined;
-  private onRestoreIssueCallback?: ((issue: RestoreIssue) => void) | undefined;
+  private onRestoreIssueCallback?:
+    ((issue: RestoreIssue | DerivedColumnRestoreIssue) => void) | undefined;
   private onDataClearedCallback?: ((kind: 'load' | 'clear') => void) | undefined;
   /** Callers of {@link whenRelationReadable} waiting on the changes in flight. */
   private readableWaiters: (() => void)[] = [];
@@ -410,13 +429,15 @@ export class StateActions {
 
   /**
    * Set a callback told what a load's restore of a saved session left out,
-   * having restored the rest: today, annotations the session store could not
-   * attach to the session, or that `loadJSON` refused. The facade reports
-   * each as a `warning` event.
+   * having restored the rest: annotations the session store could not
+   * attach to the session, or that `loadJSON` refused, and derived columns
+   * that could not be rebuilt. An undo and a redo report such a column too.
+   * It is told of columns once the state has settled without them. The
+   * facade reports each issue as a `warning` event.
    *
    * @internal
    */
-  setOnRestoreIssue(callback: (issue: RestoreIssue) => void): void {
+  setOnRestoreIssue(callback: (issue: RestoreIssue | DerivedColumnRestoreIssue) => void): void {
     this.throwIfDestroyed('setOnRestoreIssue');
     this.onRestoreIssueCallback = callback;
   }
@@ -779,9 +800,9 @@ export class StateActions {
 
       // Reconcile DuckDB state BEFORE applying snapshot signals.
       // This ensures VIEW exists before visibleColumns/columnOrder reference derived cols.
-      const failedNames = derivedChanged
+      const skipped = derivedChanged
         ? await this.changeRelation(() => this.reconcileDerivedColumns(snapshot, epoch))
-        : new Set<string>();
+        : new Map<string, DerivedColumnError>();
       this.throwIfDestroyed(step);
       if (epoch !== this.loadEpoch) return false;
 
@@ -798,11 +819,12 @@ export class StateActions {
           // What the snapshot gave a derived column that did not come back, as
           // a session restore drops it: a filter on a `LABEL` that is not
           // rebuilt beside `label` would filter `label`.
-          this.stripDerivedColumnRefs(failedNames);
+          this.stripDerivedColumnRefs(new Set(skipped.keys()));
         }
       });
 
       this.notifyRemovedFilters(prevFilters, this.state.filters.get());
+      this.reportSkippedColumns(skipped);
       return true;
     } finally {
       // Cleared as the step ends, not a microtask later: a second undo called
@@ -1237,6 +1259,7 @@ export class StateActions {
         if (!snapshot.derivedColumns || snapshot.derivedColumns.length === 0) {
           restoreState();
         } else {
+          const skipped = new Map<string, DerivedColumnError>();
           try {
             const manager = this.ensureDerivedManager();
             const baseNames = this.state.schema
@@ -1249,7 +1272,9 @@ export class StateActions {
             // those back, as for any change that rebuilds it.
             const restoredSchemas = await this.changeRelation(async () =>
               restoreState()
-                ? manager.restoreColumns(this.state.derivedColumns.get(), baseNames)
+                ? manager.restoreColumns(this.state.derivedColumns.get(), baseNames, (def, error) =>
+                    skipped.set(def.name, error),
+                  )
                 : null,
             );
             this.throwIfDestroyed('loadData');
@@ -1287,7 +1312,9 @@ export class StateActions {
             const derivedNames = new Set(snapshot.derivedColumns.map((d) => d.name));
             this.state.derivedColumns.set([]);
             this.stripDerivedColumnRefs(derivedNames);
+            for (const name of derivedNames) skipped.set(name, toDerivedColumnError(err));
           }
+          this.reportSkippedColumns(skipped);
         }
       }
     }
@@ -2189,14 +2216,14 @@ export class StateActions {
    * Reconcile DuckDB VIEW state after undo/redo changes derived columns.
    * Destroys the existing manager and either recreates with the snapshot's
    * derived columns, or leaves the table in base-table mode. Resolves with
-   * the names of the snapshot's derived columns that could not be rebuilt
-   * (see `DerivedColumnManager.restoreColumns`), whose filters, sort and
-   * layout the caller drops.
+   * the names of the snapshot's derived columns that could not be rebuilt,
+   * each with why (see `DerivedColumnManager.restoreColumns`): the caller
+   * drops their filters, sort and layout, and reports them.
    */
   private async reconcileDerivedColumns(
     snapshot: StateSnapshot,
     epoch: number,
-  ): Promise<Set<string>> {
+  ): Promise<Map<string, DerivedColumnError>> {
     // 1. Destroy existing manager (drops VIEW + helper tables)
     if (this.derivedManager) {
       await this.derivedManager.destroy();
@@ -2205,19 +2232,18 @@ export class StateActions {
 
     // 2. Create new manager, restore columns beside the base table's
     const baseSchema = this.state.schema.get().filter((c) => !c.isDerived);
+    const skipped = new Map<string, DerivedColumnError>();
     const restoredSchemas =
       snapshot.derivedColumns.length > 0
         ? await this.ensureDerivedManager().restoreColumns(
             snapshot.derivedColumns,
             baseSchema.map((c) => c.name),
+            (def, error) => skipped.set(def.name, error),
           )
         : [];
     const restoredNames = new Set(restoredSchemas.map((s) => s.name));
-    const failedNames = new Set(
-      snapshot.derivedColumns.map((d) => d.name).filter((name) => !restoredNames.has(name)),
-    );
     // New data asked for meanwhile: the load sets the state.
-    if (epoch !== this.loadEpoch) return failedNames;
+    if (epoch !== this.loadEpoch) return skipped;
 
     // 3. Update schema: old derived entries out, restored ones in
     this.state.schema.set([
@@ -2231,7 +2257,17 @@ export class StateActions {
     // Bulk reconciliation (undo/redo/session restore): emit a single event
     // with no columnName since multiple columns may have changed at once.
     this.emitDerivedChange('updated');
-    return failedNames;
+    return skipped;
+  }
+
+  /** Report the derived columns a restore, an undo or a redo did not bring back, by name. */
+  private reportSkippedColumns(skipped: ReadonlyMap<string, DerivedColumnError>): void {
+    for (const [column, { message, code }] of skipped) {
+      this.onRestoreIssueCallback?.({
+        code: 'DERIVED_COLUMN_NOT_RESTORED',
+        details: { column, reason: message, code },
+      });
+    }
   }
 
   /**
@@ -2780,14 +2816,7 @@ export class StateActions {
       const manager = this.ensureDerivedManager();
       info = await this.changeRelation(() => manager.replaceColumn(name, newDef));
     } catch (err) {
-      const typedError =
-        err instanceof DerivedColumnError
-          ? err
-          : new DerivedColumnError(err instanceof Error ? err.message : String(err), {
-              code: 'EXPRESSION_INVALID',
-              cause: err,
-            });
-      return { success: false, error: typedError };
+      return { success: false, error: toDerivedColumnError(err) };
     }
 
     // Drop the result if the table was destroyed or given new data during

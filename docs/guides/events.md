@@ -205,10 +205,11 @@ separate pathways.
 The library keeps running but in a reduced mode. Codes you'll see in
 practice:
 
-| Code                      | Meaning                                                    | What to do                             |
-| ------------------------- | ---------------------------------------------------------- | -------------------------------------- |
-| `STYLESHEET_MISSING`      | `@jeyabbalas/data-table/styles` wasn't imported            | Import it                              |
-| `PERSISTENCE_UNAVAILABLE` | IndexedDB isn't usable (private browsing, blocked storage) | Inform the user; session won't persist |
+| Code                          | Meaning                                                                                                                       | What to do                                                                    |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `STYLESHEET_MISSING`          | `@jeyabbalas/data-table/styles` wasn't imported                                                                               | Import it                                                                     |
+| `PERSISTENCE_UNAVAILABLE`     | IndexedDB isn't usable (private browsing, blocked storage)                                                                    | Inform the user; session won't persist                                        |
+| `DERIVED_COLUMN_NOT_RESTORED` | A reload, an undo or a redo could not rebuild a derived column, and went on without it. `details`: `{ column, reason, code }` | Tell the user which column is gone and why; keep its expression if it matters |
 
 ```ts
 table.on('warning', ({ code, message }) => {
@@ -219,6 +220,10 @@ table.on('warning', ({ code, message }) => {
   }
 });
 ```
+
+A `warning` of the initial load fires before `createDataTable({ source })`
+resolves, so no listener hears it: to hear one, leave `source` out and call
+`loadData()` after subscribing. The console has it either way.
 
 ## Handler cleanup
 

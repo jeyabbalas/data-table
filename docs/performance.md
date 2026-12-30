@@ -830,7 +830,10 @@ As of 0.10.0, with the source of each:
   large for that. It sorts when the table has a sort or a derived column,
   when the filters include a raw SQL filter, an annotated filter or a set of
   more than four values, and for selected rows that are not one run
-  (`readsInStoredOrder`, `src/export/ExportQuery.ts`).
+  (`readsInStoredOrder`, `src/export/ExportQuery.ts`). Without a sort the
+  file has the order DuckDB stores the rows in, which is the grid's, unless
+  your app inserted rows with a lower `__rowid__` into the loaded table, or
+  updated a column on which it made a unique index.
 - **A horizontal scroll right after a filter change.** When the body is
   already scrolled sideways, then for a second after a filter change the
   table puts its horizontal position back every frame (`FILTER_HOLD_MS`,

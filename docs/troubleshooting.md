@@ -75,7 +75,7 @@ Source: `src/core/errors.ts` + error sites across `src/`.
 | `CLIPBOARD_UNAVAILABLE`                                                                                   | `ExportError`           | Clipboard API blocked (non-secure context, user-gesture required).                                                                                                                                                                                                                                                                                                                                                                          | Fall back to the Download button in the export dialog.                                                                                                                                                           |
 | `EXPORT_FAILED`                                                                                           | `ExportError`           | Generic export pipeline failure (default code).                                                                                                                                                                                                                                                                                                                                                                                             | Inspect `error.message` and `error.cause` for the underlying issue.                                                                                                                                              |
 | `SAVE_FAILED`                                                                                             | `PersistenceError`      | IndexedDB write failed (default code). With `details.record: 'annotations'`, only the annotations record failed to land: the session was saved, naming the annotations that landed before.                                                                                                                                                                                                                                                  | Surface a non-blocking message; the facade keeps running. Two in a row on the annotations record stop their saves until `clearSession()` or a reload.                                                            |
-| `PERSISTENCE_QUOTA_EXCEEDED`                                                                              | `PersistenceError`      | IndexedDB rejected the save with `QuotaExceededError`. With `details.record: 'annotations'`, only the annotations record did not fit: the session was saved, naming the annotations that landed before.                                                                                                                                                                                                                                     | Trigger `actions.clearSession()` or downsize the dataset; further saves are skipped until the quota frees up. Over the annotations record alone, only the annotations stop saving; the last to land stay.        |
+| `PERSISTENCE_QUOTA_EXCEEDED`                                                                              | `PersistenceError`      | IndexedDB rejected the save with `QuotaExceededError`. With `details.record: 'annotations'`, only the annotations record did not fit: the session was saved, naming the annotations that landed before.                                                                                                                                                                                                                                     | Trigger `table.clearSession()` or downsize the dataset; further saves are skipped until the quota frees up. Over the annotations record alone, only the annotations stop saving; the last to land stay.          |
 | `DESTROYED`                                                                                               | `DestroyedError`        | Public method called after `destroy()`, or async action resolved after `destroy()` and dropped its state mutation.                                                                                                                                                                                                                                                                                                                          | Guard async callbacks with `isDestroyed()`.                                                                                                                                                                      |
 | `INVARIANT`                                                                                               | `ConfigurationError`    | Internal invariant violation.                                                                                                                                                                                                                                                                                                                                                                                                               | File a bug with the repro steps — this should not happen.                                                                                                                                                        |
 | `UNKNOWN`                                                                                                 | `DataTableError`        | Default code on the base class. In normal operation a subclass code is always set.                                                                                                                                                                                                                                                                                                                                                          | If you see this, file a bug.                                                                                                                                                                                     |
@@ -340,23 +340,22 @@ Prefer a per-instance `VisualizationRegistry` over mutating `defaultVisualizatio
 
 ---
 
-### 10. Export dialog doesn't list all columns
+### 10. Exported files hold the hidden columns
 
-Cause: the export dialog lists only **visible** columns when `columns: 'all'`. Hidden columns are excluded by design.
+Cause: the export dialog writes every column, the hidden ones too, in all three formats and in its Copy button, and it shows no list of them. Hiding a column does not keep its data out of a file you send on. (`Ctrl`/`Cmd`+`C` in the grid does copy the visible columns only.)
 
-Fix: call `actions.showAllColumns()` before opening the dialog, or pass an explicit array to export helpers via `/advanced`:
+Fix: name the columns yourself, with the export helpers of `/advanced`:
 
 ```ts
 import { exportFromState } from '@jeyabbalas/data-table/advanced';
 
 const csv = await exportFromState(table.state, table.bridge, {
-  scope: 'all',
-  columns: ['id', 'name', 'hidden_col'],
-  includeHeaders: true,
-  delimiter: ',',
-  nullValue: '',
+  scope: 'filtered', // 'all' (the default) | 'filtered' | 'selected'
+  columns: table.state.visibleColumns.get(),
 });
 ```
+
+`exportJSONFromState` and `exportParquetFromState` take `columns` the same way. To keep the dialog, and its hidden columns, away from your users, pass `exportDialog: false`.
 
 ---
 

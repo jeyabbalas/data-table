@@ -476,8 +476,8 @@ actually bounds the work.
 
 ### Query cache size
 
-Pass `bridgeOptions.cache: { size: 200 }` to increase the cache. Default
-100 is fine for most apps; raise if you have many visualizations driving
+Pass `bridgeOptions: { cache: { maxEntries: 200 } }` to increase the cache.
+The default, 100, is fine for most apps; raise if you have many visualizations driving
 lots of repeated queries.
 
 ### Scroll fetch pipeline: `fetchBlockSize`, `rowCacheRows`, `prefetch`
@@ -517,8 +517,14 @@ façade does not expose a separate `batch` primitive.
 ### Derived columns: expression over vector
 
 SQL expressions execute in DuckDB (fast, vectorized); vectors sit in a
-helper table and get joined in. Both work; expressions are cheaper both
-in memory and in query time when the derivation is expressible as SQL.
+helper table and get joined in. Both work; an expression that reads its own
+row, such as `price * 1.1`, is cheaper both in memory and in query time.
+
+A window function with an order, such as `rank() OVER (ORDER BY price)`, is
+the exception: DuckDB computes it over the whole table again for each block
+of rows and each chart. At 5 million rows a block took about 0.4 s with one,
+and 1 ms without. For a large table, compute such a column once and add it
+as a vector.
 
 ### Disable unused features
 
@@ -658,14 +664,17 @@ table = await createDataTable({ container, source: largeSource3 });
 
 Each undo snapshot copies the vector value pool references. With a
 1M-row vector column and dozens of undo entries, snapshot size balloons.
-Consider `actions.undoManager?.clear()` periodically, or accept the
-trade.
+Consider `table.actions.getUndoManager()?.clear()` periodically, or accept
+the trade.
 
 ### Many small tables on a page
 
-Every table owns its own worker + DuckDB instance. Ten tables = ten
-workers = ten × ~30 MB base memory. Consider one table with derived
-columns instead, or lazy-mount tables via `IntersectionObserver`.
+By default every table owns its worker and DuckDB instance, about 145 MB of
+memory before any data of note: ten small tables take about 1.4 GB. Share one
+`WorkerBridge` among them, through the `bridge` option: see
+[Multi-table dashboards](./guides/multi-table.md#sharing-a-workerbridge).
+One table with derived columns, or lazy-mounting tables via
+`IntersectionObserver`, helps too.
 
 ### Rebuilding the table on every prop change
 

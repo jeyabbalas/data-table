@@ -36,7 +36,7 @@ await sharedStore.open();
 
 const trips = await createDataTable({
   container: document.getElementById('trips')!,
-  source: 'trips.csv',
+  source: '/trips.csv',
   tableName: 'trips',
   bridge: sharedBridge,
   presets: { manager: sharedPresets },
@@ -45,7 +45,7 @@ const trips = await createDataTable({
 
 const users = await createDataTable({
   container: document.getElementById('users')!,
-  source: 'users.csv',
+  source: '/users.csv',
   tableName: 'users',
   bridge: sharedBridge,
   presets: { manager: sharedPresets },
@@ -297,7 +297,7 @@ const ob = new IntersectionObserver(async ([entry]) => {
   if (!entry.isIntersecting || trips) return;
   trips = await createDataTable({
     container: entry.target as HTMLElement,
-    source: 'trips.csv',
+    source: '/trips.csv',
     tableName: 'trips',
   });
 });

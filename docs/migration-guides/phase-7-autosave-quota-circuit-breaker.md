@@ -24,7 +24,7 @@ first quota error. While the flag is set:
   no-op while latched.
 
 The flag is cleared by the next `enable()` call. The canonical reset
-path is `actions.clearSession()`, which runs `disable()` →
+path is `table.clearSession()`, which runs `disable()` →
 `SessionStore.delete()` → `enable()` (so calling `clearSession()` after
 freeing IDB space — by, e.g., manually pruning other tables in the
 shared store — re-arms saves on the next debounce tick). Building a
@@ -73,7 +73,7 @@ const save = new AutoSave(state, store, {
   onError: (err) => {
     if (err.code === 'PERSISTENCE_QUOTA_EXCEEDED') {
       // Fires exactly once per quota episode. Subsequent state mutations
-      // are silent until the consumer calls actions.clearSession() or
+      // are silent until the consumer calls table.clearSession() or
       // builds a fresh AutoSave.
       reportToSentry(err);
       showBanner('Storage is full — recent edits will not persist until cleared.');
@@ -100,7 +100,7 @@ show(banner)`), no change.
   whether the new "one event per quota episode" semantic still feeds
   your downstream metric correctly. Adjust if not.
 - Document for your team: clearing the table snapshot via
-  `actions.clearSession()` re-arms saves. Without that call (or a full
+  `table.clearSession()` re-arms saves. Without that call (or a full
   table re-mount), saves stay disabled even if the user manually frees
   IDB space (e.g., by dropping other tabs' data).
 

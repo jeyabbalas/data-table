@@ -108,11 +108,11 @@ See [Filter types](#filter-types) for full fields. Union members: `RangeFilter`,
 
 ### SQL authoring helpers
 
-| Symbol                 | Signature                                               | Purpose                                                                                           |
-| ---------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `quoteIdentifier`      | `(name: string) => string`                              | Quote a column/table identifier for DuckDB.                                                       |
-| `formatSQLValue`       | `(value: unknown) => string`                            | Format a JS value as a DuckDB literal.                                                            |
-| `filtersToWhereClause` | `(filters: Filter[], excludeColumn?: string) => string` | The `WHERE` clause (without the keyword) of a filter list, as the table builds it; `''` for none. |
+| Symbol                 | Signature                                               | Purpose                                                                                                           |
+| ---------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `quoteIdentifier`      | `(name: string) => string`                              | Quote a column/table identifier for DuckDB.                                                                       |
+| `formatSQLValue`       | `(value: unknown) => string`                            | Format a JS value as a DuckDB literal. A fraction DuckDB would misread gets an exponent (`0.9998616592038773e0`). |
+| `filtersToWhereClause` | `(filters: Filter[], excludeColumn?: string) => string` | The `WHERE` clause (without the keyword) of a filter list, as the table builds it; `''` for none.                 |
 
 ### Filter presets
 

@@ -304,6 +304,9 @@ export async function fetchColumnStats(
  * Fetch distinct values with counts for discrete binning
  * Used when a column has few unique values (≤ DISCRETE_BIN_THRESHOLD).
  * Non-finite values get no bar: a click on one would filter `"v" = NULL`.
+ * The cast to DOUBLE gives a DECIMAL as the number its digits read as, as
+ * {@link fetchColumnStats} does: the bridge converts one to
+ * 19.990000000000002 for 19.99, and a click on that bar kept no rows.
  * `checkFinite: false` skips that test, for an integer or DECIMAL column.
  */
 export async function fetchDiscreteValues(
@@ -322,7 +325,7 @@ export async function fetchDiscreteValues(
     : `WHERE ${baseCondition}`;
 
   const sql = `
-    SELECT ${col} as value, COUNT(*) as count
+    SELECT CAST(${col} AS DOUBLE) as value, COUNT(*) as count
     FROM ${tbl}
     ${whereSQL}
     GROUP BY ${col}

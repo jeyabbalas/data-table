@@ -116,6 +116,18 @@ describe('a float vector', () => {
     await actions.addDerivedColumn(vector('float', Float64Array.from(values) as never));
     expect(await actions.getColumnValues('v')).toEqual(Float64Array.from(values));
   });
+
+  // Written plainly, a fraction of 16 or 17 digits is a DECIMAL to DuckDB,
+  // and about one in ten came back as the double next to it.
+  it('keeps the last digit of long fractions, short ones among them', async () => {
+    const values = Array.from({ length: 1500 }, (_, i) => {
+      const fraction = Math.abs(Math.sin(i + 1));
+      return i % 3 === 0 ? Number(fraction.toFixed(4)) : i % 3 === 1 ? fraction : fraction * 1e-5;
+    });
+    const { actions } = await tableOf(values.length);
+    await actions.addDerivedColumn(vector('float', values));
+    expect(await actions.getColumnValues('v')).toEqual(Float64Array.from(values));
+  });
 });
 
 describe('an integer vector', () => {

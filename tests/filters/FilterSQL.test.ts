@@ -596,6 +596,26 @@ describe('formatSQLValue', () => {
     expect(formatSQLValue(-7)).toBe('-7');
   });
 
+  it('writes a fraction DuckDB would misread as a DECIMAL with an exponent', () => {
+    // More than 15 significant digits: the cast to DOUBLE can be one off.
+    expect(formatSQLValue(0.9998616592038773)).toBe('0.9998616592038773e0');
+    expect(formatSQLValue(-1234.5678901234567)).toBe('-1234.5678901234567e0');
+    // A FLOAT's value, as JavaScript reads it: so can the cast to FLOAT.
+    expect(formatSQLValue(Math.fround(0.7))).toBe('0.699999988079071e0');
+    expect(formatSQLValue(1.0009765625)).toBe('1.0009765625e0');
+  });
+
+  it('leaves every other number plain', () => {
+    // As a DOUBLE, 0.7 is no FLOAT, and 0.5281087482 can miss a DECIMAL(38,20).
+    for (const value of [0.7, 19.99, 0.5281087482, 123456789012.345, 0.000001, 0.5, 1234.5]) {
+      expect(formatSQLValue(value)).toBe(String(value));
+    }
+    // Whole numbers, and numbers String() gives an exponent already.
+    expect(formatSQLValue(1234567890123456800)).toBe('1234567890123456800');
+    expect(formatSQLValue(1.2345678901234566e-9)).toBe('1.2345678901234566e-9');
+    expect(formatSQLValue(1e21)).toBe('1e+21');
+  });
+
   it('should escape single quotes in strings', () => {
     expect(formatSQLValue("O'Brien")).toBe("'O''Brien'");
   });

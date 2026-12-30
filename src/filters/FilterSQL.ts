@@ -57,11 +57,38 @@ export function dateToSQLLiteral(date: Date): string {
 }
 
 /**
+ * A finite number as a literal that DuckDB reads as that number.
+ *
+ * DuckDB types a plain fraction as a DECIMAL, and casts it to the type of the
+ * column beside it. The cast to DOUBLE is exact up to 15 significant digits
+ * and can be the neighbouring double past that, so `score <= 0.9998616592038773`
+ * left out the row that holds just that. The cast to FLOAT can be off from 8
+ * digits on, which a FLOAT's value has as JavaScript reads it: 0.7 comes back
+ * as `0.699999988079071`. `e0` makes such a literal a DOUBLE, which is exact.
+ *
+ * Every other fraction stays plain, since a DOUBLE beside a column makes
+ * DuckDB compare the column as DOUBLE. There a FLOAT 0.7 is not 0.7, and the
+ * column's own cast can be off for a DECIMAL of more than 15 digits: the 1.14
+ * in a `DECIMAL(38,18)` is found as `1.14` and missed as `1.14e0`.
+ */
+function formatNumber(value: number): string {
+  const text = String(value);
+  if (Number.isInteger(value) || text.includes('e')) return text;
+  // String() writes no zeros after the last digit, and those before the first
+  // one that is not zero do not count.
+  const digits = text.replace(/^-?[0.]*/, '').replace('.', '').length;
+  const misread = digits > 15 || (digits > 7 && Math.fround(value) === value);
+  return misread ? `${text}e0` : text;
+}
+
+/**
  * Format a JS value as a SQL literal for splicing into a query string.
  *
  * Type handling:
  *  - `null` / `undefined` → `NULL`
- *  - `number` (finite)   → bare numeric literal (`42`, `-3.14`)
+ *  - `number` (finite)   → bare numeric literal (`42`, `-3.14`), with an
+ *                          exponent when DuckDB would misread the fraction
+ *                          (`0.9998616592038773e0`)
  *  - `number` (NaN/±∞)   → `NULL` (DuckDB has no NaN literal)
  *  - `bigint`            → bare numeric literal (`9223372036854775807`).
  *                          NOT quoted: BIGINT in DuckDB is numeric, and
@@ -84,7 +111,7 @@ export function formatSQLValue(value: unknown): string {
     if (!Number.isFinite(value)) {
       return 'NULL';
     }
-    return String(value);
+    return formatNumber(value);
   }
 
   if (typeof value === 'bigint') {

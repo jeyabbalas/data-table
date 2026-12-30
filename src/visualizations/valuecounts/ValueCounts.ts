@@ -138,6 +138,17 @@ interface RenderSegment {
   otherCount?: number | undefined;
 }
 
+/**
+ * Tells a segment from the others of its chart. The groups have keys no value
+ * can have, so a value named "Other" or "\u2205" is not taken for one.
+ */
+function segmentKey(segment: RenderSegment): string {
+  if (segment.isNull) return 'null';
+  if (segment.isOther) return 'other';
+  if (segment.isAllUnique) return 'unique';
+  return `value:${segment.value}`;
+}
+
 // =========================================
 // ValueCounts Class
 // =========================================
@@ -194,16 +205,12 @@ export class ValueCounts extends BaseVisualization {
   // Top N category values for exclusion filter (used when clicking "Other")
   private topCategoryValues: string[] = [];
 
-  // Cached initial (unfiltered) category order and counts for stable crossfilter rendering
+  // Cached initial (unfiltered) category order for stable crossfilter rendering
   private initialCategoryOrder: string[] | null = null;
   private initialHasOther = false;
-  private initialSegmentCounts: Map<string, number> | null = null;
 
   /** Cached initial (unfiltered) data for ghost background */
   private initialData: ValueCountsData | null = null;
-
-  // Folded count overrides for Other segment after render-time category folding
-  private foldedCountOverrides: Map<string, number> | null = null;
 
   // Palette resolved from CSS custom properties at the top of each render().
   private colors!: ValueCountsColors;
@@ -255,13 +262,6 @@ export class ValueCounts extends BaseVisualization {
             .filter((s) => !s.isOther)
             .map((s) => s.value);
           this.initialHasOther = unfilteredData.segments.some((s) => s.isOther);
-          this.initialSegmentCounts = new Map();
-          for (const seg of unfilteredData.segments) {
-            this.initialSegmentCounts.set(seg.isOther ? 'Other' : seg.value, seg.count);
-          }
-          if (unfilteredData.nullCount > 0) {
-            this.initialSegmentCounts.set('\u2205', unfilteredData.nullCount);
-          }
           this.initialData = unfilteredData;
         }
 
@@ -292,19 +292,12 @@ export class ValueCounts extends BaseVisualization {
         this.data = fetched;
         this.backgroundData = null;
 
-        // Cache initial order and counts on first unfiltered fetch
+        // Cache initial order on first unfiltered fetch
         if (this.initialCategoryOrder === null) {
           this.initialCategoryOrder = this.data.segments
             .filter((s) => !s.isOther)
             .map((s) => s.value);
           this.initialHasOther = this.data.segments.some((s) => s.isOther);
-          this.initialSegmentCounts = new Map();
-          for (const seg of this.data.segments) {
-            this.initialSegmentCounts.set(seg.isOther ? 'Other' : seg.value, seg.count);
-          }
-          if (this.data.nullCount > 0) {
-            this.initialSegmentCounts.set('\u2205', this.data.nullCount);
-          }
         }
         this.initialData = this.data;
       }
@@ -530,24 +523,15 @@ export class ValueCounts extends BaseVisualization {
     const regularCount = layoutSegments.filter(
       (s) => !s.isOther && !s.isNull && !s.isAllUnique,
     ).length;
-    if (regularCount <= 1) {
-      this.foldedCountOverrides = null;
-      return;
-    }
+    if (regularCount <= 1) return;
 
     const chartWidth = this.width - PADDING.left - PADDING.right;
-    if (chartWidth <= 0) {
-      this.foldedCountOverrides = null;
-      return;
-    }
+    if (chartWidth <= 0) return;
 
     let folded = false;
 
-    // Iteratively fold the smallest regular category that doesn't fit.
-    // Uses seg.count directly (not initialSegmentCounts) because:
-    // - background segments already have initial counts
-    // - folding updates Other's count, keeping total correct across iterations
-
+    // Iteratively fold the smallest regular category that doesn't fit. Folding
+    // adds to Other's count, which keeps the total correct across iterations.
     while (true) {
       const numSegments = this.renderSegments.length;
       const totalBorderWidth = (numSegments - 1) * LAYOUT.segmentBorderWidth;
@@ -607,27 +591,12 @@ export class ValueCounts extends BaseVisualization {
         .filter((seg) => !seg.isOther && !seg.isNull && !seg.isAllUnique)
         .map((seg) => seg.value);
 
-      // Store folded Other count so calculateSegmentPositions uses correct counts.
-      // Must use layout segments (background in crossfilter mode) — foreground Other
-      // may have count=0 when a filter is active, which would collapse its width.
-      const layoutSource =
-        this.backgroundData !== null && this.backgroundSegments.length > 0
-          ? this.backgroundSegments
-          : this.renderSegments;
-      const otherSeg = layoutSource.find((s) => s.isOther);
-      if (otherSeg) {
-        this.foldedCountOverrides = new Map();
-        this.foldedCountOverrides.set('Other', otherSeg.count);
-      }
-
       // Prune selection indices that are now out of bounds
       for (const idx of [...this.selectedSegments]) {
         if (idx >= this.renderSegments.length) {
           this.selectedSegments.delete(idx);
         }
       }
-    } else {
-      this.foldedCountOverrides = null;
     }
   }
 
@@ -785,7 +754,8 @@ export class ValueCounts extends BaseVisualization {
   /**
    * Calculate positions for each segment (including null).
    * When backgroundData exists, uses backgroundSegments for total count
-   * and proportions (background determines segment widths).
+   * and proportions (background determines segment widths). Their counts are
+   * the unfiltered ones, Other's with the categories folded into it.
    */
   private calculateSegmentPositions(): void {
     // Use background segments for layout when crossfilter is active
@@ -799,22 +769,7 @@ export class ValueCounts extends BaseVisualization {
       return;
     }
 
-    // Use initial segment counts for stable widths when available,
-    // with folded count overrides taking priority (for merged Other)
-    const useInitialCounts = this.initialSegmentCounts !== null;
-    const getCount = (seg: RenderSegment): number => {
-      const key = seg.isOther ? 'Other' : seg.value;
-      if (this.foldedCountOverrides) {
-        const override = this.foldedCountOverrides.get(key);
-        if (override !== undefined) return override;
-      }
-      if (useInitialCounts) {
-        return this.initialSegmentCounts!.get(key) ?? seg.count;
-      }
-      return seg.count;
-    };
-
-    const totalCount = layoutSegments.reduce((sum, seg) => sum + getCount(seg), 0);
+    const totalCount = layoutSegments.reduce((sum, seg) => sum + seg.count, 0);
 
     if (totalCount === 0) {
       this.segmentPositions = [];
@@ -831,7 +786,7 @@ export class ValueCounts extends BaseVisualization {
     let subMinCount = 0;
 
     for (let i = 0; i < numSegments; i++) {
-      const proportion = getCount(layoutSegments[i]!) / totalCount;
+      const proportion = layoutSegments[i]!.count / totalCount;
       const ideal = proportion * availableWidth;
       idealWidths.push(ideal);
       const sub = ideal < LAYOUT.minSegmentWidth;
@@ -908,11 +863,11 @@ export class ValueCounts extends BaseVisualization {
         : this.renderSegments;
     const numSegments = layoutSegments.length;
 
-    // Build a lookup map from foreground segments by value for crossfilter matching
-    const fgByValue = new Map<string, RenderSegment>();
+    // Build a lookup map from foreground segments for crossfilter matching
+    const fgByKey = new Map<string, RenderSegment>();
     if (hasCrossfilter) {
       for (const seg of this.renderSegments) {
-        fgByValue.set(seg.value, seg);
+        fgByKey.set(segmentKey(seg), seg);
       }
     }
 
@@ -921,8 +876,8 @@ export class ValueCounts extends BaseVisualization {
       const bgSegment = layoutSegments[i];
       if (!bgSegment) continue;
 
-      // For crossfilter, find matching foreground segment by value
-      const fgSegment = hasCrossfilter ? fgByValue.get(bgSegment.value) : bgSegment;
+      // For crossfilter, find the matching foreground segment
+      const fgSegment = hasCrossfilter ? fgByKey.get(segmentKey(bgSegment)) : bgSegment;
 
       // For hover/selection, use the layout segment index
       const isHovered = this.hoveredSegment === i;
@@ -975,14 +930,11 @@ export class ValueCounts extends BaseVisualization {
       if (hasCrossfilter) {
         // Two-level crossfilter rendering (matching Histogram pattern):
         // 1. Faded color fills the FULL segment width (all initial samples)
-        // 2. Solid color overlays the left portion (fgCount/initialCount)
+        // 2. Solid color overlays the left portion: the share of the
+        //    segment's rows that pass the filters. Both counts of Other
+        //    include the categories folded into it.
         const fgCount = fgSegment ? fgSegment.count : 0;
-
-        // Get initial count for this segment
-        const segKey = bgSegment.isOther ? 'Other' : bgSegment.value;
-        const initialCount = this.initialSegmentCounts?.get(segKey) ?? bgSegment.count;
-
-        const fgProportion = initialCount > 0 ? Math.min(fgCount / initialCount, 1) : 0;
+        const fgProportion = bgSegment.count > 0 ? Math.min(fgCount / bgSegment.count, 1) : 0;
 
         // 1. Draw faded color at full segment width
         drawSegmentRect(

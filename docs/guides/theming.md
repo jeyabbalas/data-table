@@ -2,8 +2,9 @@
 
 Every colour, spacing value, and z-index used by `@jeyabbalas/data-table`
 reads from a CSS custom property. Override the ones you care about on
-`:root` (or a per-instance ancestor) and the table picks up the change
-without a rebuild.
+`:root` (or on one table's container) and the table picks up the change
+without a rebuild. A colour needs one more selector, for tables with a
+forced colour scheme: see [Global override](#global-override).
 
 Two tokens are the exception: `--dt-row-height` and `--dt-header-height`
 are written by the library from the `rowHeight` / `headerHeight` options and
@@ -27,10 +28,20 @@ variable list and for the dark-mode / per-instance scoping model.
 ## Minimal example
 
 ```css
-:root {
+/* theme.css — loaded after the library's stylesheet */
+:root,
+[data-dt-color-scheme] {
   --dt-primary: #10b981;
+}
+
+:root {
   --dt-radius: 4px;
 }
+```
+
+```ts
+import '@jeyabbalas/data-table/styles';
+import './theme.css';
 ```
 
 That's it. The table picks up the overrides through the normal CSS cascade
@@ -52,38 +63,72 @@ Every element of the table inherits from `:root` — including body-portalled
 modals (export dialog, derived-column editor, SQL filter editor, CodeMirror
 autocomplete) because they too descend from `<html>`.
 
+A table with a forced scheme (`colorScheme: 'light'` or `'dark'`) is the
+exception. It and its modals carry a `data-dt-color-scheme` attribute, and
+the library declares every colour again on elements that have it. What an
+element declares beats what it inherits, so a colour set on `:root` alone
+does not reach that table.
+
 ### Global override
+
+Set colours on both selectors, in a stylesheet that loads after the
+library's (the two weigh the same, so the later one wins):
+
+```css
+:root,
+[data-dt-color-scheme] {
+  --dt-primary: #10b981;
+}
+```
+
+That reaches every table and every modal, in every scheme. For another value
+in the dark, add it where the library does, in the two places that
+[Dark mode](#dark-mode) describes;
+[`examples/06-custom-theme`](../../examples/06-custom-theme/) holds a
+complete theme.
+
+Sizes, fonts and z-indices do not change with the scheme, so `:root` is
+enough for them:
 
 ```css
 :root {
-  --dt-primary: #10b981;
+  --dt-radius: 4px;
   --dt-panel-width: 420px;
 }
 ```
 
-Cascades everywhere.
-
 ### Per-instance override
 
+Give the container a class, and name the elements inside it that carry a
+forced scheme:
+
 ```html
-<div id="my-table" class="dt-root mint-theme"></div>
+<div id="my-table" class="mint-theme" style="height: 600px"></div>
 
 <style>
-  .dt-root.mint-theme {
+  .mint-theme,
+  .mint-theme [data-dt-color-scheme] {
     --dt-primary: #10b981;
   }
 </style>
 ```
 
-Or inline:
+An inline `container.style.setProperty('--dt-primary', '#10b981')` does the
+same for a table that follows the OS (`colorScheme: 'auto'`), and nothing for
+one with a forced scheme.
 
-```js
-container.style.setProperty('--dt-primary', '#10b981');
-```
+Two things keep the page's colours:
 
-Don't redeclare the library's variables on `.dt-root` unconditionally —
-that would shadow `:root` overrides for everything inside the table. Use
-inline style or a modifier class with a distinct selector.
+- **Dialogs.** The SQL filter, derived-column and export dialogs, the value
+  inspector and the popovers mount on `<body>`, outside the container. Theme
+  them with the global override.
+- **Tints.** `--dt-primary-alpha-10` to `-50`, `--dt-accent-soft`,
+  `--dt-neutral-soft` and `--dt-error-soft` are mixed from their base colour
+  once, on `:root`. Set them beside the colour if you want them to match.
+
+Don't redeclare the library's variables on `.dt-root`: it misses the "+"
+button and the dialogs, which are outside it, and shadows `:root` overrides
+for everything inside the table.
 
 ## Dark mode
 
@@ -198,7 +243,7 @@ all derivatives automatically — you don't need to redeclare them.
 | `--dt-row-height`      |  `32px` | Virtual-scroller row height. **Set via the `rowHeight` option.**  |
 | `--dt-col-width`       | `200px` | Width of a loading row's placeholder cell. Not the column width.  |
 | `--dt-scrollbar-width` |  `17px` | No visible effect: the table measures the body's scrollbar.       |
-| `--dt-panel-width`     | `320px` | Floating-panel (filter / preset / derived-edit) width.            |
+| `--dt-panel-width`     | `320px` | Filter and preset panel width. The derived-edit panel is `360px`. |
 | `--dt-radius`          |   `8px` | Default border radius.                                            |
 | `--dt-radius-sm`       |   `4px` | Small border radius (buttons, chips).                             |
 
@@ -354,29 +399,40 @@ That's the mechanism; don't override `--dt-stylesheet-loaded` yourself.
 
 ## Multiple tables with different themes
 
-Per-instance scheme and variable overrides work naturally:
+Each table has its own scheme:
 
 ```ts
 await createDataTable({
-  container: el1,
+  container: el1, // <div class="trips">
   source,
   colorScheme: 'dark', // table A always dark
 });
 
 await createDataTable({
-  container: el2,
+  container: el2, // <div class="users">
   source,
   colorScheme: 'light', // table B always light
 });
+```
 
-// Then style each container differently:
-el1.style.setProperty('--dt-primary', '#10b981');
-el2.style.setProperty('--dt-primary', '#f97316');
+and its own colours, through a class on its container:
+
+```css
+.trips,
+.trips [data-dt-color-scheme] {
+  --dt-primary: #10b981;
+}
+
+.users,
+.users [data-dt-color-scheme] {
+  --dt-primary: #f97316;
+}
 ```
 
 Modals portalled to `<body>` copy the owning table's `data-dt-color-scheme`
 attribute on open, so an export dialog opened from the dark table stays
-dark even if the page root is light.
+dark even if the page root is light. They do not copy its colours: both
+tables' dialogs show the page's `--dt-primary`.
 
 ## Recipes
 
@@ -388,7 +444,9 @@ dark even if the page root is light.
   --brand-danger: #f97316;
 }
 
-.dt-root {
+/* after the library's stylesheet */
+:root,
+[data-dt-color-scheme] {
   --dt-primary: var(--brand-primary);
   --dt-error: var(--brand-danger);
 }
@@ -404,13 +462,17 @@ dark even if the page root is light.
 }
 ```
 
-### Taller rows for a data-dense view
+### Taller rows
 
-```css
-:root {
-  --dt-row-height: 48px;
-  --dt-header-height: 160px; /* give visualizations more vertical room */
-}
+Row and header heights are options, not CSS (see [Sizing](#sizing)):
+
+```ts
+await createDataTable({
+  container,
+  source,
+  rowHeight: 48,
+  headerHeight: 160, // gives visualizations more vertical room
+});
 ```
 
 ### Disable visualizations' colour palette without rewriting each one
@@ -420,7 +482,8 @@ visualizations read those tokens rather than hard-coded colours.
 
 ## Gotchas
 
-- **Don't redeclare `--dt-*` on `.dt-root` unconditionally.** That would shadow `:root` overrides for every element inside the table. Use a modifier class or inline style for per-instance differences.
+- **A colour set on `:root` alone misses tables with a forced scheme.** Set it on `:root, [data-dt-color-scheme]`, after the library's stylesheet: see [Global override](#global-override).
+- **Don't redeclare `--dt-*` on `.dt-root`.** That misses the "+" button and the dialogs, and shadows `:root` overrides for every element inside the table. Use a class on the container for per-instance differences: see [Per-instance override](#per-instance-override).
 - **Dark mode has two trigger systems.** `prefers-color-scheme: dark` _and_ `[data-dt-color-scheme="dark"]`. The attribute wins when explicitly set. To follow OS again, call `setColorScheme('auto')`.
 - **`color-scheme` is also flipped in dark.** Native form controls (inputs, scrollbars) use this. If you skin them yourself, watch out for double-flipping.
 - **Z-indices have gaps of ≥ 10 intentionally.** Don't set them contiguously — leave room for host-app layers.

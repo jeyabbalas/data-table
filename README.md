@@ -413,17 +413,24 @@ see [docs/api-reference.md#event-catalog](./docs/api-reference.md#event-catalog)
 All colors, spacing, typography, and z-indices are driven by CSS custom
 properties (74 `--dt-*` tokens — covering the full palette, sizing scale,
 z-index stacking ladder, annotation severity tints, and column-header
-tooltip layering). Override the ones you care about on `:root`, on a
-per-instance element, or at runtime.
+tooltip layering). Override the ones you care about in a stylesheet that
+loads after the library's:
 
 ```css
-:root {
+/* Colours: the second selector is for tables with a forced colour scheme. */
+:root,
+[data-dt-color-scheme] {
   --dt-primary: #10b981;
+}
+
+:root {
   --dt-radius: 4px;
   --dt-z-modal: 1500; /* raise above your app's modal layer */
-  --dt-panel-width: 420px; /* widen filter / preset / derived-edit panels */
+  --dt-panel-width: 420px; /* widen the filter and preset panels */
 }
 ```
+
+Row and header heights are the `rowHeight` and `headerHeight` options, not CSS.
 
 Light/dark mode follows `prefers-color-scheme` by default. Pass
 `colorScheme: 'light' | 'dark' | 'auto'` to force a theme, or call
@@ -438,8 +445,18 @@ scoping model, stacking-ladder deep-dive, and per-instance override patterns.
 All selectors carry the `dt-` prefix. Column-drag cursor, CodeMirror
 autocomplete, and modal stacking are all scoped so they don't collide with
 host styles. For stricter isolation (two copies of the library on one page,
-strict brand walls), pass `classPrefix: 'myapp-dt'` and every selector,
-modal, and tooltip re-renders with that prefix.
+strict brand walls), pass `classPrefix: 'myapp-dt'`: the table, its modals
+and its tooltips then use class names with that prefix. The stylesheet the
+library ships still says `.dt-`, so make a copy with the new prefix, and
+import the copy in place of `@jeyabbalas/data-table/styles`:
+
+```bash
+sed 's/\.dt-/.myapp-dt-/g' node_modules/@jeyabbalas/data-table/dist/data-table.css > src/myapp-data-table.css
+```
+
+Make it again on every upgrade. Without it the table has no styles, and since
+nothing bounds its height then, it renders every row, with no warning. The
+`--dt-*` variables keep their names.
 
 Shadow DOM is intentionally not used — modals portal into light DOM so they
 can inherit `--dt-*` variables from `:root`. Wrap the library in a shadow

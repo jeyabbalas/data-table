@@ -326,7 +326,7 @@ describe('copyRowsToClipboard', () => {
     expect(sql).toContain(
       'SELECT "id", CAST("day" AS VARCHAR) AS "day", CAST("ts" AS VARCHAR) AS "ts", ' +
         'CASE WHEN isfinite("at") THEN CAST(make_timestamp(epoch_us("at")) AS VARCHAR) || \'Z\' ' +
-        'ELSE CAST("at" AS VARCHAR) END AS "at" FROM numbered',
+        'ELSE CAST("at" AS VARCHAR) END AS "at" FROM "test_table" WHERE "test_table"."__rowid__" IN (',
     );
     const tsv = mockWriteText.mock.calls[0][0] as string;
     expect(tsv.split('\n')).toEqual([

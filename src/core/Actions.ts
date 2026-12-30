@@ -347,6 +347,8 @@ export class StateActions {
   private openLoads = 0;
   /** See {@link getReplacedTable}. */
   private replacedTable: string | null = null;
+  /** See {@link isRestoringSession}. */
+  private restoringSession = false;
   /** Conditions reads of the relation wait for besides changes; see {@link addReadGate}. */
   private readGates: ReadGate[] = [];
   /** A read gate was found closed since they were last all open; see {@link readGateOpened}. */
@@ -1255,6 +1257,17 @@ export class StateActions {
   }
 
   /**
+   * Whether the state is being written from a saved session, by the load
+   * that found one. A subscriber to a signal asks it to tell the filters that
+   * come back with the data from a filter change.
+   *
+   * @internal
+   */
+  isRestoringSession(): boolean {
+    return this.restoringSession;
+  }
+
+  /**
    * Throw `DestroyedError` if the table was destroyed while a load ran,
    * dropping first the base table the load made: nothing names it, and on a
    * shared bridge it would outlive the table.
@@ -1373,6 +1386,7 @@ export class StateActions {
         // with whatever part of it was written: it must not keep the data
         // from loading. Returns whether the snapshot was restored.
         const restoreState = (): boolean => {
+          this.restoringSession = true;
           try {
             restoreStateFromSnapshot(
               this.state,
@@ -1396,6 +1410,8 @@ export class StateActions {
             });
             this.undoManager?.clear();
             return false;
+          } finally {
+            this.restoringSession = false;
           }
         };
 

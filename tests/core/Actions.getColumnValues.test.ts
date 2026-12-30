@@ -459,11 +459,12 @@ describe('StateActions.getColumnValues: exact reads', () => {
       await actions.getColumnValues('tags', { scope: 'selected', limit: 1, offset: 1 }),
     ).toEqual([[1], [2]]);
     const sql = harness.queryCalls[0]!;
-    expect(sql).toMatch(
-      /^SELECT CAST\(to_json\("tags"\) AS VARCHAR\) AS val FROM \(WITH numbered AS /,
+    expect(sql).toBe(
+      'SELECT CAST(to_json("tags") AS VARCHAR) AS val FROM (SELECT "tags" FROM "t" ' +
+        'WHERE "t"."__rowid__" IN (SELECT "__rowid__" FROM (SELECT "t"."__rowid__", ' +
+        'ROW_NUMBER() OVER(ORDER BY "t"."__rowid__" ASC) - 1 AS __row_idx__ FROM "t") ' +
+        'WHERE __row_idx__ IN (4, 1)) ORDER BY "t"."__rowid__" ASC) LIMIT 1 OFFSET 1',
     );
-    expect(sql).toContain('WHERE __row_idx__ IN (4, 1) ORDER BY __row_idx__ ASC)');
-    expect(sql).toMatch(/\) LIMIT 1 OFFSET 1$/);
   });
 
   it('returns an empty array for a nested column with nothing selected', async () => {

@@ -83,7 +83,7 @@ holding the loaded data.
 
 The scrollbar is proportioned by a spacer element whose height is
 `min(totalRows × rowHeight, 15,000,000 px)` (`setTotalRows`,
-`src/table/VirtualScroller.ts:434-443`). The cap exists because browsers
+`src/table/VirtualScroller.ts:516-526`). The cap exists because browsers
 silently clamp element heights — Blink/WebKit saturate at ≈33,554,431 px,
 Gecko at ≈17,895,697 px — so an uncapped spacer stops growing partway
 through a large dataset and strands the scrollbar: before the cap, a
@@ -91,20 +91,23 @@ through a large dataset and strands the scrollbar: before the cap, a
 honors, and scrolling bottomed out near row ~1,048,576. Datasets at or
 below 468,750 rows at 32 px fit under the cap and scroll exactly as
 before, with `scrollTop` as the virtual position. Above it, the scroller
-maps physical scroll positions into virtual row space: deltas up to one
-viewport height (wheel, trackpad, keyboard) move linearly so native
+maps physical scroll positions into virtual row space: a wheel, a
+trackpad or a key moves the rows as far as it scrolls, so native
 scrolling feels unchanged, larger jumps (scrollbar thumb drags) map
 proportionally across the full range, and the two spaces reconcile
 exactly at the edges — `scrollTop` 0 is row 0, max scroll puts the last
-row fully in view. The mapping reads the measured `scrollHeight` at
-event time, so an engine that clamps below 15M px anyway (Chrome at high
-zoom) self-corrects. Rows are positioned with inline `top` rather than
+row fully in view. Chrome's limit is one of device pixels: on a screen of
+more than 2.2 of them to the CSS pixel, browser zoom included, as a Retina
+screen at 125%, the cap is `33,000,000 / devicePixelRatio` px, and follows
+a zoom. The row at the top of the view stays there through a zoom, a
+derived column added or removed, and a change of the row count. Rows are
+positioned with inline `top` rather than
 `transform: translateY`, which is float32 and quantizes to whole pixels
 above ~8.4M px.
 
 **This holds only while the container's height is bounded.** The height is
 read as `clientHeight` off the internal scroll element
-(`calculateVisibleRange`, `src/table/VirtualScroller.ts:353`), and that
+(`calculateVisibleRange`, `src/table/VirtualScroller.ts:424`), and that
 element inherits its size from the element you mount into. There is no
 `height` option and no fallback height in the library: sizing is entirely
 the host page's job.
@@ -116,7 +119,7 @@ auto-height parent resolves to `auto`, making the root content-sized. The
 scroll element (`flex: 1; min-height: 0`) then grows to its own content —
 and that content has the explicit `min(rowCount × rowHeight,
 15,000,000 px)` spacer height written onto it so the scrollbar is
-proportioned correctly (`setTotalRows`, `VirtualScroller.ts:434-443`). So
+proportioned correctly (`setTotalRows`, `VirtualScroller.ts:516-526`). So
 `clientHeight` comes back as the height of the entire spacer, the computed
 visible range covers every row under the cap, and the body treats that
 range like any other: it builds a DOM row — or a placeholder row — for
@@ -319,9 +322,10 @@ one, in ways each kept bounded (see
 - **Value reads and exports.** `getCellValue`, `getColumnValues` and the CSV
   and JSON exports read nested values as exact JSON text, and none of those
   reads goes through the query cache, which must not keep megabytes of text.
-  An export batch, a clipboard copy and a paged `getColumnValues` pick the
-  page's `__rowid__`s first and read the values of those rows only, where
-  one `SELECT` would compute the JSON of every row before keeping the page:
+  An export batch, a copy or an export of selected rows, and a paged
+  `getColumnValues` pick the `__rowid__`s of their rows first and read the
+  values of those rows only, where one `SELECT` would compute the JSON of
+  every row before keeping the page:
   a 10-row copy at row 30,000 of 100,000 `FLOAT[768]` rows went from 4.6 s
   to 4 ms, a 10,000-row export batch from about 4.5 s to 0.5 s, and
   `getColumnValues(name, { scope: 'filtered', limit: 1000 })` of 60,000 such
@@ -813,15 +817,31 @@ As of 0.10.0, with the source of each:
   main thread. Chrome caps a string at about 537 million characters, some
   36,000 rows of a 768-float embedding
   ([Troubleshooting §34](./troubleshooting.md#34-exporting-an-embedding-column-to-csv-or-json-fails)).
-  A Parquet export runs as one `COPY … TO` in DuckDB's worker and builds no
-  text.
+  A Parquet export builds no text.
+- **Parquet exports near the memory limit.** A Parquet export runs as one
+  `COPY … TO` in DuckDB's worker, and needs free memory beside the table: for
+  the rows it is writing, and for the whole file until your page has it. In
+  headless Chromium on an Apple M5 Pro, 5 million rows × 24 columns took
+  18 s for a file of 412 MiB, and 200,000 rows × 1,000 `INTEGER` columns
+  18 s for 251 MiB. With 1,000 `DOUBLE` columns, 2.2 GiB in memory, the
+  export fails with `Out of Memory Error`: export the columns in parts, or
+  fewer rows. An export that DuckDB has to sort needs room for a second copy
+  of the rows and columns it writes, and both of the tables above are too
+  large for that. It sorts when the table has a sort or a derived column,
+  when the filters include a raw SQL filter, an annotated filter or a set of
+  more than four values, and for selected rows that are not one run
+  (`readsInStoredOrder`, `src/export/ExportQuery.ts`). Without a sort the
+  file has the order DuckDB stores the rows in, which is the grid's, unless
+  your app inserted rows with a lower `__rowid__` into the loaded table, or
+  updated a column on which it made a unique index.
 - **A horizontal scroll right after a filter change.** When the body is
   already scrolled sideways, then for a second after a filter change the
   table puts its horizontal position back every frame (`FILTER_HOLD_MS`,
   `src/table/ColumnWindowController.ts`), against the clamps that filter
   changes used to cause. A wheel, key, pointer press or touch in the table
-  ends the hold, but a scroll your page makes in code during that second
-  is undone.
+  ends the hold, and so does the table bringing a column into view, as for
+  `revealRow` or `nextAnnotation`. A `scrollLeft` your page writes during
+  that second is undone.
 - **Parquet `ArrayBuffer` sources, and CSV and JSON files.** A Parquet
   `File`, `Blob` or URL is read from disk as the table is built. An
   `ArrayBuffer` is first copied into DuckDB's memory whole

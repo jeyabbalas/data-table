@@ -167,7 +167,8 @@ every text column then counted 8 bytes.
   0.53 GB while one average stood for both lists, and is now estimated at 0.995×. Lists below the
   outermost level count 4 items. The text sample now picks columns by their parsed type (top-level VARCHAR,
   BLOB, BIT and JSON) and measures text as `strlen(CAST(c AS VARCHAR))`, which binds for a Parquet
-  JSON column too, and BLOB and BIT as `octet_length(c)`.
+  JSON column too, and BLOB and BIT as `octet_length(c)`. A NULL counts as 0 in both samples: left
+  out of the average, it had columns of long text that few rows fill sized as if every row did.
 - **Whole tables** (`tests/worker/loaders/memoryBudget.duckdb.test.ts`): 20,000 `FLOAT[768]`
   embeddings are estimated at 1.00× DuckDB's count, and 200,000 rows of long text beside a
   `VARCHAR[]` column at 0.985×, where the failed sample had them 59% low. Short STRUCT, MAP, LIST

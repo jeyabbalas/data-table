@@ -515,13 +515,13 @@ describe('exportToCSV', () => {
 
       expect(csv).toContain('Alice');
 
-      // Should use LIMIT/OFFSET, not ROW_NUMBER CTE
+      // Should use LIMIT/OFFSET, not ROW_NUMBER
       const sql = mockBridge.query.mock.calls[0][0] as string;
       expect(sql).not.toContain('ROW_NUMBER');
       expect(sql).toContain('LIMIT 3 OFFSET 2');
     });
 
-    it('should use ROW_NUMBER CTE for non-contiguous indices', async () => {
+    it('should use ROW_NUMBER for non-contiguous indices', async () => {
       mockBridge.query.mockResolvedValueOnce([
         { id: 1, name: 'Alice', price: 10 },
         { id: 3, name: 'Charlie', price: 30 },
@@ -572,13 +572,13 @@ describe('exportToCSV', () => {
 
       const sql = mockBridge.query.mock.calls[0][0] as string;
       // __rowid__ ASC is now seeded even when the user has no sort, so
-      // ROW_NUMBER() assigns __row_idx__ in a deterministic, repeatable
+      // ROW_NUMBER() numbers the rows in a deterministic, repeatable
       // order. Without it, repeat exports could map the same selection
       // indices to different rows under DuckDB's parallel scan.
       expect(sql).toContain('ROW_NUMBER() OVER(ORDER BY "test_table"."__rowid__" ASC)');
     });
 
-    it('should include filters in selected rows CTE', async () => {
+    it('should include filters in the selected rows query', async () => {
       mockBridge.query.mockResolvedValueOnce([]);
 
       const context = {
@@ -976,10 +976,8 @@ describe('exportToCSV — nested columns', () => {
       contextWith(query),
     );
     const sql = query.mock.calls[0]![0] as string;
-    expect(sql).toContain(
-      'WITH numbered AS (SELECT "id", "tags", ROW_NUMBER() OVER(ORDER BY "t"."tags" DESC',
-    );
-    expect(sql).toContain('SELECT "id", CAST(to_json("tags") AS VARCHAR) AS "tags" FROM numbered');
+    expect(sql).toContain('SELECT "t"."__rowid__", ROW_NUMBER() OVER(ORDER BY "t"."tags" DESC');
+    expect(sql).toContain('SELECT "id", CAST(to_json("tags") AS VARCHAR) AS "tags" FROM "t" WHERE');
     expect(csv).toBe('id,tags\n1,"[""x""]"');
   });
 });

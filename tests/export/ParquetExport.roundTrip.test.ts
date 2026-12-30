@@ -147,7 +147,7 @@ describe('ParquetExport — round-trip via real DuckDB', () => {
     expect(rows.map((r) => r.label)).toEqual(['b', 'c', 'd']);
   });
 
-  it("scope: 'selected' non-contiguous → CTE+ROW_NUMBER carves out the right rows", async () => {
+  it("scope: 'selected' non-contiguous → ROW_NUMBER carves out the right rows", async () => {
     const tn = uniqueTableName('rt_sel_non');
     await conn.query(`CREATE TABLE ${tn} (__rowid__ BIGINT, id INTEGER, label VARCHAR)`);
     await conn.query(
@@ -163,7 +163,7 @@ describe('ParquetExport — round-trip via real DuckDB', () => {
       bridge: makeNodeBridge(conn, db),
       filters: [],
       sortColumns: [],
-      // Non-contiguous: 0, 2, 4 — exercises buildSelectedRowsQuery (CTE path).
+      // Non-contiguous: 0, 2, 4 — exercises buildSelectedRowsQuery.
       selectedRows: new Set([0, 2, 4]),
       columnOrder: columns,
       schema,

@@ -242,6 +242,13 @@ The previous DuckDB base table is reclaimed automatically:
   `CREATE OR REPLACE TABLE` swaps the contents atomically — no
   separate drop is needed.
 
+The grid opens the new data at its first row and first column. New data
+under the **same** `tableName`, as an app that polls its source loads,
+keeps the row that was at the top of the view, or shows the last rows
+when there are fewer now. The place goes by row number: after a failed
+load too, once the next one under that name succeeds. A load refused for
+a bad `sourceOptions` value leaves the grid where it was, sideways too.
+
 For very large dataset swaps where peak main-thread memory matters
 (loading a 200 MB source on top of an existing 200 MB table),
 `destroy()` + recreate releases the previous buffers earlier than

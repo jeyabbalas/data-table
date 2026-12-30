@@ -25,6 +25,10 @@ export interface ExportContext {
   sortColumns: SortColumn[];
   selectedRows: Set<number>;
   columnOrder: string[];
+  /**
+   * The table's columns. One marked `isDerived` says that the table is a
+   * view of derived columns, whose rows a Parquet export has to sort.
+   */
   schema: ColumnSchema[];
 }
 
@@ -33,6 +37,13 @@ export const BATCH_SIZE = 10_000;
 
 /** Maximum number of selected-row indices per IN clause chunk */
 export const INDEX_CHUNK_SIZE = 10_000;
+
+/**
+ * The most values a set filter may have for DuckDB (1.5.4) to test them row
+ * by row, as `c = 'a' OR c = 'b'`. From one more on it may join the table
+ * with the list of values: see {@link readsInStoredOrder}.
+ */
+export const SCANNED_SET_VALUES = 4;
 
 type RowData = Record<string, unknown>;
 
@@ -367,9 +378,53 @@ export function buildOrderByClause(sortColumns: SortColumn[], tableName: string)
 }
 
 /**
+ * Whether DuckDB finds the rows a filter keeps by looking at each row alone,
+ * and so gives them in the order it stores them. Not for a filter it may
+ * answer with a join, which holds small groups of rows back while a larger
+ * one overtakes them, or gives them in the order of its hash table: a set of
+ * five texts or more (two rows of a million came out in another place), the
+ * annotated rows, and whatever a raw SQL filter says.
+ */
+function keepsStoredOrder(filter: Filter): boolean {
+  switch (filter.type) {
+    case 'annotated':
+    case 'raw-sql':
+      return false;
+    case 'set':
+      return filter.values.length <= SCANNED_SET_VALUES;
+    default:
+      return true;
+  }
+}
+
+/**
+ * Whether the rows of a table that pass `filters` come in the order of the
+ * grid without an `ORDER BY`: there is no sort, so that order is
+ * `__rowid__`, which the loaders number in the order they store the rows,
+ * and DuckDB (one thread, `preserve_insertion_order` on) reads them in it.
+ *
+ * Not with derived columns: the view that holds them gives its rows in the
+ * order of its last window, or as its join with a vector's helper table left
+ * them. Nor with a filter that may become a join ({@link keepsStoredOrder}).
+ */
+export function readsInStoredOrder(
+  context: Pick<ExportContext, 'schema' | 'sortColumns'>,
+  filters: readonly Filter[],
+): boolean {
+  return (
+    context.sortColumns.length === 0 &&
+    !context.schema.some((column) => column.isDerived) &&
+    filters.every(keepsStoredOrder)
+  );
+}
+
+/**
  * Build a SELECT query without LIMIT/OFFSET.
  * Used by Parquet export where DuckDB handles the entire result set via COPY.
  *
+ * @param sortColumns - The sort, or `null` to leave `ORDER BY` out, where
+ *   {@link readsInStoredOrder} allows it. DuckDB sorts complete rows: it
+ *   holds every exported column of every row a second time.
  * @param schema - Read columns as {@link exportColumnRead} says; without
  *   it, every column is read as it is.
  */
@@ -377,7 +432,7 @@ export function buildSelectQuery(
   tableName: string,
   columns: string[],
   filters: Filter[],
-  sortColumns: SortColumn[],
+  sortColumns: SortColumn[] | null,
   schema?: readonly ColumnSchema[],
 ): string {
   let sql = `SELECT ${selectList(columns, schema)} FROM ${quoteIdentifier(tableName)}`;
@@ -389,7 +444,7 @@ export function buildSelectQuery(
     }
   }
 
-  sql += buildOrderByClause(sortColumns, tableName);
+  if (sortColumns) sql += buildOrderByClause(sortColumns, tableName);
   return sql;
 }
 
@@ -447,6 +502,22 @@ export function buildBaseQuery(
  * Build a query for the rows at `indices` (0-based positions in the sorted,
  * filtered view), in that view's order.
  *
+ * As in {@link buildBaseQuery}, a subquery picks the rows by `__rowid__`, and
+ * the outer SELECT reads the columns of those rows only:
+ *
+ * ```sql
+ * SELECT "id", "name" FROM "t" WHERE "t"."__rowid__" IN (
+ *   SELECT "__rowid__" FROM (
+ *     SELECT "t"."__rowid__", ROW_NUMBER() OVER(ORDER BY …) - 1 AS __row_idx__ FROM "t" WHERE …
+ *   ) WHERE __row_idx__ IN (3, 5)
+ * ) ORDER BY …
+ * ```
+ *
+ * The window holds a row id and the sort keys of each row. With every
+ * exported column in it, two rows of 200,000 with 1,000 `DOUBLE` columns ran
+ * out of memory, and a source column named `__row_idx__` was taken for the
+ * positions.
+ *
  * A sort column whose type is or holds a VARIANT is ordered in the window
  * by `create_sort_key(c, 'ASC NULLS LAST')`: a window's ORDER BY compares
  * VARIANT values one by one and throws on two of different kinds ("Can't
@@ -456,10 +527,8 @@ export function buildBaseQuery(
  * `sortSchema`; with neither it nor `schema`, every sort column is ordered
  * as it is.
  *
- * @param schema - Read columns as {@link exportColumnRead} says, in the
- *   outer SELECT only: the `numbered` CTE reads them as they are, so that
- *   `ROW_NUMBER()` numbers rows by the values. Without it, every column is
- *   read as it is.
+ * @param schema - Read columns as {@link exportColumnRead} says. Without it,
+ *   every column is read as it is.
  * @param sortSchema - Where to find the sort columns' types. Defaults to
  *   `schema`. A caller that reads the columns as they are passes it alone:
  *   `getColumnValues`, which reads the value itself in a query around this
@@ -474,15 +543,9 @@ export function buildSelectedRowsQuery(
   schema?: readonly ColumnSchema[],
   sortSchema: readonly ColumnSchema[] | undefined = schema,
 ): string {
-  const columnList = columns.map(quoteIdentifier).join(', ');
+  const table = quoteIdentifier(tableName);
+  const rowid = quoteIdentifier(ROWID_COLUMN);
 
-  // Always seed the OVER clause with `__rowid__` ASC as the final
-  // tiebreaker. The same non-determinism that affects ORDER BY also
-  // affects ROW_NUMBER(): without it, `__row_idx__` is assigned to ties
-  // in arbitrary order, so a user's selection set (which keys on these
-  // indices) drifts across runs. Skipped if the user already sorts on
-  // `__rowid__` (their direction stays authoritative). Qualified with the
-  // table as in buildOrderByClause.
   const sortKeyColumns = new Set<string>();
   if (sortSchema) {
     for (const sort of sortColumns) {
@@ -492,19 +555,24 @@ export function buildSelectedRowsQuery(
       }
     }
   }
-  const overClause = `ORDER BY ${orderByList(sortColumns, tableName, sortKeyColumns)}`;
+  // The order ends with `__rowid__`, as every ORDER BY here: without it,
+  // ROW_NUMBER() would number ties in any order, and the positions of a
+  // selection would name other rows from one query to the next.
+  const over = `ORDER BY ${orderByList(sortColumns, tableName, sortKeyColumns)}`;
 
-  let innerSql = `SELECT ${columnList}, ROW_NUMBER() OVER(${overClause}) - 1 AS __row_idx__ FROM ${quoteIdentifier(tableName)}`;
-
+  let numbered = `SELECT ${table}.${rowid}, ROW_NUMBER() OVER(${over}) - 1 AS __row_idx__ FROM ${table}`;
   if (filters.length > 0) {
     const where = filtersToWhereClause(filters);
     if (where) {
-      innerSql += ` WHERE ${where}`;
+      numbered += ` WHERE ${where}`;
     }
   }
 
-  const inList = indices.join(', ');
-  return `WITH numbered AS (${innerSql}) SELECT ${selectList(columns, schema)} FROM numbered WHERE __row_idx__ IN (${inList}) ORDER BY __row_idx__ ASC`;
+  const picked = `SELECT ${rowid} FROM (${numbered}) WHERE __row_idx__ IN (${indices.join(', ')})`;
+  return (
+    `SELECT ${selectList(columns, schema)} FROM ${table} WHERE ${table}.${rowid} IN (${picked})` +
+    buildOrderByClause(sortColumns, tableName)
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -585,6 +653,49 @@ async function fetchBatchedRows(
   }
 }
 
+/** Rows of the view that one query reads: a run of them, or single positions. */
+type SelectionBatch = { offset: number; limit: number } | { indices: number[] };
+
+/**
+ * Split a selection into the batches that read it, in view order.
+ *
+ * A run of positions without a gap is read as a page of the view
+ * ({@link buildBaseQuery}), which costs a fraction of numbering the whole
+ * view to find them: 0.16 s against 0.7 s for 299,999 rows of 300,000. The
+ * positions between long runs are gathered, up to {@link INDEX_CHUNK_SIZE}
+ * of them, so that a selection with many gaps does not become many queries.
+ *
+ * @param positions - Sorted ascending, without duplicates.
+ */
+function* selectionBatches(positions: readonly number[]): Generator<SelectionBatch> {
+  let gathered: number[] = [];
+  function* flush(): Generator<SelectionBatch> {
+    if (gathered.length === 0) return;
+    const run = isContiguousRange(gathered);
+    yield run ? { offset: run.start, limit: run.length } : { indices: gathered };
+    gathered = [];
+  }
+
+  for (let start = 0; start < positions.length;) {
+    let end = start + 1;
+    while (end < positions.length && positions[end] === positions[end - 1]! + 1) end++;
+
+    if (end - start >= BATCH_SIZE) {
+      yield* flush();
+      for (let i = start; i < end; i += BATCH_SIZE) {
+        yield { offset: positions[i]!, limit: Math.min(BATCH_SIZE, end - i) };
+      }
+    } else {
+      for (let i = start; i < end; i++) {
+        gathered.push(positions[i]!);
+        if (gathered.length === INDEX_CHUNK_SIZE) yield* flush();
+      }
+    }
+    start = end;
+  }
+  yield* flush();
+}
+
 async function fetchSelectedRows(
   tableName: string,
   columns: string[],
@@ -592,62 +703,33 @@ async function fetchSelectedRows(
   onBatch: (rows: RowData[]) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  if (context.selectedRows.size === 0) return;
+  const { filters, sortColumns, schema } = context;
+  const positions = Array.from(context.selectedRows).sort((a, b) => a - b);
 
-  const sortedIndices = Array.from(context.selectedRows).sort((a, b) => a - b);
-  const contiguous = isContiguousRange(sortedIndices);
-
-  if (contiguous) {
-    const filters = context.filters;
-    let offset = contiguous.start;
-    let remaining = contiguous.length;
-
-    while (remaining > 0) {
-      if (signal?.aborted) {
-        throw new DOMException('Export aborted', 'AbortError');
-      }
-
-      const limit = Math.min(remaining, BATCH_SIZE);
-      const sql = buildBaseQuery(
-        tableName,
-        columns,
-        filters,
-        context.sortColumns,
-        limit,
-        offset,
-        context.schema,
-      );
-
-      const rows = await context.bridge.query<RowData>(sql, signal, EXPORT_QUERY_OPTIONS);
-      if (rows.length > 0) {
-        onBatch(rows);
-      }
-
-      remaining -= rows.length;
-      offset += rows.length;
-
-      if (rows.length < limit) break;
+  for (const batch of selectionBatches(positions)) {
+    if (signal?.aborted) {
+      throw new DOMException('Export aborted', 'AbortError');
     }
-  } else {
-    for (let i = 0; i < sortedIndices.length; i += INDEX_CHUNK_SIZE) {
-      if (signal?.aborted) {
-        throw new DOMException('Export aborted', 'AbortError');
-      }
 
-      const chunk = sortedIndices.slice(i, i + INDEX_CHUNK_SIZE);
-      const sql = buildSelectedRowsQuery(
-        tableName,
-        columns,
-        context.filters,
-        context.sortColumns,
-        chunk,
-        context.schema,
-      );
+    const sql =
+      'indices' in batch
+        ? buildSelectedRowsQuery(tableName, columns, filters, sortColumns, batch.indices, schema)
+        : buildBaseQuery(
+            tableName,
+            columns,
+            filters,
+            sortColumns,
+            batch.limit,
+            batch.offset,
+            schema,
+          );
 
-      const rows = await context.bridge.query<RowData>(sql, signal, EXPORT_QUERY_OPTIONS);
-      if (rows.length > 0) {
-        onBatch(rows);
-      }
+    const rows = await context.bridge.query<RowData>(sql, signal, EXPORT_QUERY_OPTIONS);
+    if (rows.length > 0) {
+      onBatch(rows);
     }
+
+    // The view ended within this run: the positions after it name no row.
+    if ('limit' in batch && rows.length < batch.limit) break;
   }
 }

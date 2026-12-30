@@ -39,6 +39,7 @@ import { resolveInstanceId } from '../core/instanceId';
 import { isAnyModalOpen } from '../core/ModalHost';
 import { effectiveRowCount, type TableState } from '../core/State';
 import { type Strings, defaultStrings } from '../core/Strings';
+import { sameTableName } from '../core/tableNames';
 import type { ColumnSchema, Filter, SortColumn } from '../core/types';
 import type { WorkerBridge } from '../data/WorkerBridge';
 import type { ColorScheme } from '../DataTable';
@@ -213,6 +214,15 @@ const NO_ANNOTATED_ROWS: AnnotatedRowsSource = {
 /** A cell of the grid: a row's position in the view, and a column. */
 type GridCell = { readonly row: number; readonly column: string };
 
+/** Where the view was in a table being replaced; see `TableContainer.replacedView`. */
+interface ReplacedView {
+  readonly tableName: string;
+  readonly schema: readonly ColumnSchema[] | null;
+  /** In the row space of `VirtualScroller.getVirtualScrollTop`. */
+  readonly top: number;
+  readonly left: number;
+}
+
 /**
  * An in-place refresh of the rows an annotated filter keeps (see
  * `TableContainer.refreshAnnotatedView`): the cursor it found (`origin`),
@@ -365,6 +375,13 @@ export class TableContainer {
   // on its own.
   private bodySchema: readonly ColumnSchema[] | null = null;
   private bodyTableName: string | null = null;
+  /**
+   * Where the view was in the table a load is replacing, kept while the grid
+   * is empty for it. Data that arrives under the same table name opens there:
+   * an app that loads its table anew every minute must not send its readers
+   * back to the first row.
+   */
+  private replacedView: ReplacedView | null = null;
   // Tracks the surviving TableBody's `initialize()` so the public
   // `loadDataImpl` can await first paint before resolving. Each `render()`
   // reassigns this; state setters fan out synchronously, so by the time
@@ -2069,8 +2086,9 @@ export class TableContainer {
     const previousOrder = this.previousVisibleOrder;
     const prevVisible = new Set(previousOrder);
 
-    // Save the body's scroll position before re-rendering; the header follows it
-    const savedPosition = this.columnWindow.savePosition();
+    // Save the body's scroll position before re-rendering; the header follows
+    // it sideways, and the rows' scroller says how far down it is
+    let savedLeft = this.columnWindow.savePosition();
 
     // Remember the *specific* element focus sits on before render destroys DOM
     // elements. Hiding a column with its own hide button destroys its header
@@ -2130,7 +2148,22 @@ export class TableContainer {
       // No data loaded - show placeholder
       this.destroyColumnHeaders();
       this.headerRow.innerHTML = '';
+      if (this.tableBody) {
+        const replaced = this.actions?.getReplacedTable() ?? null;
+        this.replacedView = replaced
+          ? {
+              tableName: replaced,
+              schema: this.bodySchema,
+              top: this.tableBody.getVirtualScroller().getVirtualScrollTop(),
+              left: savedLeft,
+            }
+          : null;
+      }
       this.destroyTableBody();
+      // Nothing is left to scroll
+      this.bodyContainer.style.height = '';
+      this.bodyScroll.scrollTop = 0;
+      savedLeft = 0;
       const placeholder = document.createElement('div');
       placeholder.className = `${this.resolvedOptions.classPrefix}-placeholder`;
       placeholder.textContent = 'Load data to see the table';
@@ -2186,6 +2219,21 @@ export class TableContainer {
           // follows the new columns here, as it does for a new body.
           this.tableBody.getVirtualScroller().setContentWidth(layout.totalWidth);
         } else {
+          // A body built anew for a change to the same data keeps its rows in
+          // view. New data opens at its first row, unless it replaces a table
+          // of its own name; sideways, the columns are new. The same schema
+          // object is a load turned away, which put its table back.
+          let top = this.tableBody?.getVirtualScroller().getVirtualScrollTop() ?? 0;
+          const replaced = this.replacedView;
+          this.replacedView = null;
+          if (
+            !this.tableBody &&
+            replaced &&
+            sameTableName(replaced.tableName, this.state.baseTableName.get() ?? tableName)
+          ) {
+            top = replaced.top;
+            if (replaced.schema === schema) savedLeft = replaced.left;
+          }
           this.destroyTableBody();
 
           // Create new table body
@@ -2208,6 +2256,7 @@ export class TableContainer {
               fetchBlockSize: this.resolvedOptions.fetchBlockSize,
               rowCacheRows: this.resolvedOptions.rowCacheRows,
               prefetch: this.resolvedOptions.prefetch,
+              initialVirtualScrollTop: top,
               onRowsRendered: () => {
                 this.syncActiveDescendant();
                 this.openPendingInspect();
@@ -2311,10 +2360,10 @@ export class TableContainer {
     }
     this.previousVisibleOrder = visibleColumns;
 
-    // Put the scroll positions back now: a body built anew empties the body
+    // Put the sideways position back now: a body built anew empties the body
     // scroller, which clamps it to 0 as soon as anything reads layout, and
     // the new body has its full size again by here.
-    this.columnWindow.restorePosition(savedPosition);
+    this.columnWindow.restorePosition(savedLeft);
 
     // The cursor's column may be gone, or its header rebuilt or given a new
     // id. Re-point it (to the column in its place if its column disappeared)

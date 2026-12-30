@@ -418,11 +418,12 @@ How [Virtual Scrolling](#virtual-scrolling) keeps the scrollbar honest past
 browser height limits. The scroll spacer is written as
 `min(totalRows × rowHeight, 15,000,000 px)` — browsers silently clamp
 element heights (Blink/WebKit at ≈33,554,431 px, Gecko at ≈17,895,697 px),
-so an uncapped spacer would break first. Below the cap (~468,750 rows at the
+so an uncapped spacer would break first. (On a screen of more than 2.2
+device pixels to the CSS pixel, zoom included, the cap is lower.) Below the cap (~468,750 rows at the
 default 32 px) physical and virtual scroll positions coincide and behavior
 is identical to an uncapped spacer. Above it, a dual-mode mapping translates
-between the two spaces: wheel-scale deltas move the virtual position
-linearly for native feel, thumb-scale jumps map proportionally across the
+between the two spaces: what a wheel, a trackpad or a key scrolls moves the
+virtual position linearly for native feel, thumb-scale jumps map proportionally across the
 full range, and exact reconciliation at the top and bottom edges keeps the
 first and last rows reachable — the scrollbar stays correct to 50M+ rows.
 The cap (`maxVirtualHeight`, primarily a test hook) is reachable only by

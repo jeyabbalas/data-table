@@ -28,11 +28,19 @@ export interface VirtualScrollerOptions {
   /**
    * Caps the physical height (in px) written to the scroll spacer
    * (default: 15,000,000). Raising it past ~17.8M px breaks Firefox, which
-   * saturates element heights at ≈17,895,697 px. Primarily a test hook —
-   * tests inject small values to exercise scroll-space compression at
-   * human scale.
+   * saturates element heights at ≈17,895,697 px. The cap is lower where
+   * `devicePixelRatio` is above 2.2, as Chrome lays out less there. Primarily
+   * a test hook — tests inject small values to exercise scroll-space
+   * compression at human scale.
    */
   maxVirtualHeight?: number | undefined;
+  /**
+   * Position to open at, in virtual space, once the first rows are set; the
+   * last rows if it lies past them. Default: wherever the scroll container is.
+   *
+   * @internal
+   */
+  initialVirtualScrollTop?: number | undefined;
 }
 
 /**
@@ -73,6 +81,22 @@ export type ScrollAlign = 'start' | 'center' | 'end';
 const DEFAULT_MAX_VIRTUAL_HEIGHT = 15_000_000;
 
 /**
+ * The tallest element Blink lays out, 2²⁵ px, less a margin. Those are layout
+ * px, of which a CSS px has `devicePixelRatio`, browser zoom included: at a
+ * ratio of 2.5 (a Retina screen at 125%) an element ends at 13,421,772 CSS
+ * px, short of the cap above.
+ */
+const MAX_LAYOUT_HEIGHT = 33_000_000;
+
+/**
+ * The most room {@link VirtualScroller.scrollToRow} leaves between the
+ * scrollbar and an edge for the rows there are to it, in px. A wheel moves
+ * rows and scrollbar alike: with less room than the rows need, the scrollbar
+ * reached the edge first, and the rows left were skipped.
+ */
+const MAX_EDGE_ROOM = 1_000_000;
+
+/**
  * Fixed-row-height virtual scroller — emits a `VisibleRange` whenever the
  * viewport crosses a row boundary so the host renders only the rows that are
  * actually on screen. Composed internally by {@link TableBody}; reach for
@@ -83,10 +107,11 @@ const DEFAULT_MAX_VIRTUAL_HEIGHT = 15_000_000;
  * element heights. Below the cap the scroller behaves exactly as if the
  * spacer were `totalRows * rowHeight` tall. Above it, a dual-mode mapping
  * translates physical scroll positions into virtual ones: small deltas
- * (wheel, trackpad, keyboard — at most one viewport height per event) move
- * the virtual position linearly for native feel, while large deltas
- * (scrollbar thumb drags, programmatic jumps) map proportionally across the
- * full range, with exact reconciliation at the top and bottom edges.
+ * (wheel, trackpad, keyboard, and what of them piles up in one frame) move
+ * the virtual position linearly for native feel, while deltas as large as
+ * dragging the scrollbar thumb makes them map proportionally across the full
+ * range, with exact reconciliation at the top and bottom edges. A change of
+ * the row count or of the page's zoom keeps the row at the top of the view.
  *
  * @example
  * import { VirtualScroller } from '@jeyabbalas/data-table/advanced';
@@ -122,10 +147,22 @@ export class VirtualScroller {
   private physicalHeight = 0;
   /** virtualHeight > maxVirtualHeight (arithmetic only — never measured) */
   private compressionActive = false;
-  /** Virtual-space scroll anchor; meaningful only while compression is active */
+  /**
+   * Virtual-space scroll position. The anchor while compression is active;
+   * below the cap, `scrollTop` as the last range calculation read it, for when
+   * the browser has cut or hidden the live one.
+   */
   private virtualScrollTop = 0;
   /** Physical scrollTop at the last anchor update — the delta baseline */
   private lastPhysicalScrollTop = 0;
+  /**
+   * Virtual position to scroll to in the next range calculation that has rows
+   * and a viewport: the one to open at, or one a change of height has to put
+   * back. It waits while the table is hidden, when `scrollTop` takes no writes.
+   */
+  private pendingScrollTop: number | undefined;
+  /** Stops {@link watchPixelRatio}'s listening */
+  private unwatchPixelRatio: (() => void) | null = null;
 
   private readonly rowHeight: number;
   private readonly bufferRows: number;
@@ -149,6 +186,7 @@ export class VirtualScroller {
     this.classPrefix = options.classPrefix ?? 'dt';
     this.useExternalScroller = !!options.externalScrollContainer;
     this.maxVirtualHeight = options.maxVirtualHeight ?? DEFAULT_MAX_VIRTUAL_HEIGHT;
+    this.pendingScrollTop = options.initialVirtualScrollTop;
 
     if (options.externalScrollContainer) {
       // External scroll container mode:
@@ -194,8 +232,29 @@ export class VirtualScroller {
     // pre-scrolled external container doesn't register as a huge first delta.
     this.lastPhysicalScrollTop = this.scrollSource.scrollTop;
 
+    this.watchPixelRatio();
+
     // Calculate initial range
     this.updateVisibleRange();
+  }
+
+  /**
+   * Fit the spacer to a new `devicePixelRatio`: a zoom of the page, or a
+   * window moved to another screen. A resize tells of it as well
+   * ({@link refresh}), but not in a container whose size is fixed in px.
+   */
+  private watchPixelRatio(): void {
+    const view = this.scrollSource.ownerDocument.defaultView;
+    if (typeof view?.matchMedia !== 'function') return;
+    // The query tells of leaving this ratio only, so each one needs its own.
+    const query = view.matchMedia(`(resolution: ${view.devicePixelRatio}dppx)`);
+    const onChange = (): void => {
+      this.unwatchPixelRatio?.();
+      this.watchPixelRatio();
+      this.refresh();
+    };
+    query?.addEventListener?.('change', onChange);
+    this.unwatchPixelRatio = () => query?.removeEventListener?.('change', onChange);
   }
 
   // =========================================
@@ -297,22 +356,23 @@ export class VirtualScroller {
    * Map a physical scrollTop into virtual scroll space (compressed mode only)
    *
    * Updates the virtual anchor exactly once per range recalculation: small
-   * deltas (at most one viewport height — wheel, trackpad momentum frames,
-   * arrow/PageDown) move the anchor linearly for native feel at any scale;
-   * large deltas (scrollbar thumb drags, Home/End, programmatic jumps) map
-   * proportionally across the full range. The top/bottom branches reconcile
-   * the two spaces exactly at the edges.
+   * deltas (wheel, trackpad momentum frames, arrow/PageDown) move the anchor
+   * linearly for native feel at any scale; large deltas (scrollbar thumb
+   * drags, Home/End, programmatic jumps) map proportionally across the full
+   * range. The top/bottom branches reconcile the two spaces exactly at the
+   * edges.
    *
-   * This is one of only two places allowed to read `scrollHeight` (the other
-   * is compressed-mode `scrollToRow`): the measured extent self-corrects
-   * engines that clamp below the cap (e.g. Chrome at high zoom); jsdom
-   * reports 0 and falls back to the requested `physicalHeight`.
+   * The limit between the two is what a drag can make. One px of the thumb's
+   * track scrolls by `maxScroll / viewportHeight` or more, about 47,000 px in
+   * a viewport 320 px tall; a quarter of that still tells a drag on a screen
+   * of four device px to the CSS px. A limit of one viewport height took a
+   * wheel's events for a drag when a few of them came in one frame, and
+   * jumped hundreds of rows.
    */
   private resolveCompressedScrollTop(scrollTop: number, viewportHeight: number): number {
-    const measuredHeight = this.scrollSource.scrollHeight;
-    const physicalExtent = measuredHeight > 0 ? measuredHeight : this.physicalHeight;
-    const maxScroll = Math.max(0, physicalExtent - viewportHeight);
+    const maxScroll = this.measureMaxScroll(viewportHeight);
     const maxVirtualScrollTop = Math.max(0, this.virtualHeight - viewportHeight);
+    const linearLimit = Math.max(viewportHeight, maxScroll / (4 * viewportHeight));
     const delta = scrollTop - this.lastPhysicalScrollTop;
 
     let virtualTop: number;
@@ -326,9 +386,8 @@ export class VirtualScroller {
     } else if (scrollTop >= maxScroll - 1) {
       // Bottom reconciliation (−1 tolerates fractional scrollTop on hidpi)
       virtualTop = maxVirtualScrollTop;
-    } else if (Math.abs(delta) <= viewportHeight) {
-      // LINEAR: per-event deltas below one viewport height track physical
-      // motion 1:1
+    } else if (Math.abs(delta) <= linearLimit) {
+      // LINEAR: the rows track physical motion 1:1
       virtualTop = Math.max(0, Math.min(maxVirtualScrollTop, this.virtualScrollTop + delta));
     } else {
       // PROPORTIONAL: divide BEFORE multiplying — scrollTop * maxVirtualScrollTop
@@ -342,6 +401,19 @@ export class VirtualScroller {
   }
 
   /**
+   * The furthest `scrollTop` goes, for compressed mode.
+   *
+   * The only place allowed to read `scrollHeight`: the measured extent
+   * self-corrects engines that clamp below the cap; jsdom reports 0 and falls
+   * back to the requested `physicalHeight`.
+   */
+  private measureMaxScroll(viewportHeight: number): number {
+    const measuredHeight = this.scrollSource.scrollHeight;
+    const physicalExtent = measuredHeight > 0 ? measuredHeight : this.physicalHeight;
+    return Math.max(0, physicalExtent - viewportHeight);
+  }
+
+  /**
    * Calculate the visible range based on current scroll position
    */
   private calculateVisibleRange(): VisibleRange {
@@ -349,7 +421,6 @@ export class VirtualScroller {
       return { start: 0, end: 0, offsetY: 0 };
     }
 
-    const scrollTop = this.scrollSource.scrollTop;
     const viewportHeight = this.scrollSource.clientHeight;
 
     // Handle case where viewport hasn't been measured yet
@@ -357,10 +428,13 @@ export class VirtualScroller {
       return { start: 0, end: 0, offsetY: 0 };
     }
 
+    if (this.pendingScrollTop !== undefined) this.scrollToVirtual(this.pendingScrollTop);
+    const scrollTop = this.scrollSource.scrollTop;
+
     // Below the height cap the physical position IS the virtual position
     const virtualScrollTop = this.compressionActive
       ? this.resolveCompressedScrollTop(scrollTop, viewportHeight)
-      : scrollTop;
+      : (this.virtualScrollTop = scrollTop);
 
     // Calculate raw range (without buffer)
     const rawStart = Math.floor(virtualScrollTop / this.rowHeight);
@@ -420,18 +494,26 @@ export class VirtualScroller {
    * Set the total number of rows
    *
    * Updates the (height-capped) content container height and recalculates
-   * the visible range, preserving the current scroll position across the
-   * identity ↔ compressed boundary.
+   * the visible range. The row at the top of the view stays there, whichever
+   * side of the cap the old and the new height are on; with fewer rows than
+   * that, the last ones show.
    */
   setTotalRows(count: number): void {
     if (this.destroyed) return;
 
-    this.totalRows = count;
-
     const wasActive = this.compressionActive;
-    this.virtualHeight = count * this.rowHeight;
-    this.compressionActive = this.virtualHeight > this.maxVirtualHeight;
-    this.physicalHeight = Math.min(this.virtualHeight, this.maxVirtualHeight);
+    const previousHeight = this.physicalHeight;
+    const cap = this.heightCap();
+    const virtualHeight = count * this.rowHeight;
+    const active = virtualHeight > cap;
+    // Where the view is, read before the new height can cut it short. Below
+    // the cap on both sides the browser keeps `scrollTop` by itself.
+    const top = wasActive || active ? this.getVirtualScrollTop() : 0;
+
+    this.totalRows = count;
+    this.virtualHeight = virtualHeight;
+    this.compressionActive = active;
+    this.physicalHeight = Math.min(virtualHeight, cap);
 
     // Write the capped spacer height BEFORE recalculating the range, so a
     // real browser's measured scrollHeight reflects the new extent.
@@ -443,24 +525,50 @@ export class VirtualScroller {
       this.bodyContainer.style.height = `${this.physicalHeight}px`;
     }
 
-    if (this.compressionActive) {
-      const scrollTop = this.scrollSource.scrollTop;
-      const viewportHeight = this.scrollSource.clientHeight;
-      const maxVirtualScrollTop = Math.max(0, this.virtualHeight - viewportHeight);
-      // Re-anchor preserving position — never proportionally re-derive, which
-      // would teleport a linearly-scrolled user. On the identity → compressed
-      // transition the physical scrollTop WAS the virtual position. If the
-      // browser later clamps scrollTop (content got shorter), its own scroll
-      // event arrives with a large negative delta → proportional branch →
-      // proportional landing (correct: the old position no longer exists).
-      this.virtualScrollTop = wasActive
-        ? Math.min(this.virtualScrollTop, maxVirtualScrollTop)
-        : Math.min(scrollTop, maxVirtualScrollTop);
-      this.lastPhysicalScrollTop = scrollTop;
+    if (count === 0) {
+      // No row to open at or to go back to
+      this.pendingScrollTop = undefined;
+    } else if (wasActive || active) {
+      this.keepScrollTop(top, wasActive && active && this.physicalHeight === previousHeight);
     }
 
-    // Recalculate visible range (sees delta = 0 → linear branch → anchor stable)
+    // Recalculate visible range: scrolls to a pending position, or sees
+    // delta = 0 → linear branch → anchor stable
     this.updateVisibleRange();
+  }
+
+  /**
+   * Keep the view at `top` (virtual) under the height {@link setTotalRows} has
+   * just written, over the cap now or before.
+   *
+   * Never proportionally re-derived from `scrollTop`, which would teleport a
+   * linearly-scrolled user.
+   *
+   * @param sameExtent - Compressed before and after, into the same height.
+   *   The scrollbar is then left alone, as moving it would end a drag or a
+   *   momentum scroll in progress, unless it stands at its end: there it means
+   *   the last row, and the new last row can be another.
+   */
+  private keepScrollTop(top: number, sameExtent: boolean): void {
+    if (this.pendingScrollTop !== undefined) return; // to open at a position
+    const viewportHeight = this.scrollSource.clientHeight;
+    if (sameExtent && viewportHeight > 0) {
+      const scrollTop = this.scrollSource.scrollTop;
+      const maxVirtualScrollTop = Math.max(0, this.virtualHeight - viewportHeight);
+      const atEnd = scrollTop >= this.measureMaxScroll(viewportHeight) - 1;
+      if (!atEnd || top >= maxVirtualScrollTop) {
+        this.virtualScrollTop = Math.min(top, maxVirtualScrollTop);
+        this.lastPhysicalScrollTop = scrollTop;
+        return;
+      }
+    }
+    this.pendingScrollTop = top;
+  }
+
+  /** The tallest spacer this browser lays out in full, up to `maxVirtualHeight`. */
+  private heightCap(): number {
+    const ratio = this.scrollSource.ownerDocument.defaultView?.devicePixelRatio || 1;
+    return Math.min(this.maxVirtualHeight, Math.floor(MAX_LAYOUT_HEIGHT / ratio));
   }
 
   /**
@@ -526,51 +634,57 @@ export class VirtualScroller {
         break;
     }
 
-    const maxVirtualScrollTop = Math.max(0, this.virtualHeight - viewportHeight);
-    virtualTarget = Math.max(0, Math.min(maxVirtualScrollTop, virtualTarget));
-
-    let physicalTarget: number;
-    if (this.compressionActive) {
-      // Same measured-extent rule as the scroll mapping (the only other
-      // permitted scrollHeight read).
-      const measuredHeight = this.scrollSource.scrollHeight;
-      const physicalExtent = measuredHeight > 0 ? measuredHeight : this.physicalHeight;
-      const maxScroll = Math.max(0, physicalExtent - viewportHeight);
-      physicalTarget =
-        maxVirtualScrollTop > 0 ? Math.round((virtualTarget / maxVirtualScrollTop) * maxScroll) : 0;
-      // A target less than about one compression ratio short of an edge
-      // rounds onto the pixels resolveCompressedScrollTop snaps to that
-      // edge, scrollTop 0 or within 1 px of maxScroll, and the scroll event
-      // that follows would move the anchor written below to the edge,
-      // leaving the row up to a row height out of view. Keep it off them:
-      // the physical position is only the scrollbar's, and the next scroll
-      // towards the edge still reaches it.
-      if (virtualTarget > 0) physicalTarget = Math.max(physicalTarget, 1);
-      if (virtualTarget < maxVirtualScrollTop) {
-        physicalTarget = Math.max(0, Math.min(physicalTarget, maxScroll - 2));
-      }
-      // Write the anchor DIRECTLY — exactness must not depend on inverting
-      // the lossy proportional map (rounding physicalTarget costs up to
-      // ~half a compression ratio in virtual px if re-derived).
-      this.virtualScrollTop = virtualTarget;
-    } else {
-      // Arithmetic clamp replaces the old contentContainer.offsetHeight
-      // read — same value below the cap, and no longer trusts a
-      // browser-clamped measurement.
-      physicalTarget = Math.max(0, Math.min(this.physicalHeight - viewportHeight, virtualTarget));
-    }
-
-    this.scrollSource.scrollTop = physicalTarget;
-    // Read BACK — the browser may clamp or round the write; both the
-    // synchronous update below and the later async scroll event then see
-    // delta ≈ 0 → linear branch → anchor unchanged → stable landing with no
-    // suppression flag.
-    this.lastPhysicalScrollTop = this.scrollSource.scrollTop;
+    this.scrollToVirtual(virtualTarget);
 
     // Synchronously update visible range so getVisibleRange() reflects
     // the new scroll position immediately. Without this, the rAF-throttled
     // handleScroll() leaves currentRange stale until the next frame.
     this.updateVisibleRange();
+  }
+
+  /**
+   * Scroll to a virtual position, clamped to the rows, without recalculating
+   * the visible range.
+   */
+  private scrollToVirtual(virtualTop: number): void {
+    const viewportHeight = this.scrollSource.clientHeight;
+    const maxVirtualScrollTop = Math.max(0, this.virtualHeight - viewportHeight);
+    const virtualTarget = Math.max(0, Math.min(maxVirtualScrollTop, virtualTop));
+
+    let physicalTarget = virtualTarget;
+    if (this.compressionActive) {
+      const maxScroll = this.measureMaxScroll(viewportHeight);
+      const toEnd = maxVirtualScrollTop - virtualTarget;
+      const room = Math.min(MAX_EDGE_ROOM, maxScroll / 4);
+      // The scrollbar's share of the way, but no nearer an edge than the rows
+      // are, up to `room`: see MAX_EDGE_ROOM.
+      physicalTarget =
+        maxVirtualScrollTop > 0 ? Math.round((virtualTarget / maxVirtualScrollTop) * maxScroll) : 0;
+      physicalTarget = Math.max(physicalTarget, Math.min(virtualTarget, room));
+      physicalTarget = Math.min(physicalTarget, maxScroll - Math.min(toEnd, room));
+      // Off the pixels resolveCompressedScrollTop snaps to an edge, scrollTop
+      // 0 or within 1 px of maxScroll: the scroll event that follows would
+      // move the anchor written below to the edge, leaving the row up to a
+      // row height out of view.
+      if (virtualTarget > 0) physicalTarget = Math.max(physicalTarget, 1);
+      if (toEnd > 0) physicalTarget = Math.max(0, Math.min(physicalTarget, maxScroll - 2));
+    }
+
+    // Write the anchor DIRECTLY — exactness must not depend on inverting the
+    // lossy proportional map (rounding physicalTarget costs up to ~half a
+    // compression ratio in virtual px if re-derived).
+    this.virtualScrollTop = virtualTarget;
+    this.scrollSource.scrollTop = physicalTarget;
+    // Read BACK — the browser may clamp or round the write; both the
+    // recalculation that follows and the later async scroll event then see
+    // delta ≈ 0 → linear branch → anchor unchanged → stable landing with no
+    // suppression flag.
+    this.lastPhysicalScrollTop = this.scrollSource.scrollTop;
+
+    // A hidden table takes no writes: a position waiting for it to show gives
+    // way to this one, which waits in its place.
+    this.pendingScrollTop =
+      viewportHeight === 0 && this.pendingScrollTop !== undefined ? virtualTarget : undefined;
   }
 
   /**
@@ -635,10 +749,16 @@ export class VirtualScroller {
    * Get the current scroll position in virtual space
    *
    * Virtual-space counterpart of `getScrollTop()`; identical below the
-   * height cap.
+   * height cap. While the table is hidden, and `scrollTop` reads 0, it is the
+   * position from before.
    */
   getVirtualScrollTop(): number {
-    return this.compressionActive ? this.virtualScrollTop : this.scrollSource.scrollTop;
+    if (this.pendingScrollTop !== undefined) return this.pendingScrollTop;
+    if (this.compressionActive) return this.virtualScrollTop;
+    const scrollTop = this.scrollSource.scrollTop;
+    return scrollTop === 0 && this.scrollSource.clientHeight === 0
+      ? this.virtualScrollTop
+      : scrollTop;
   }
 
   /**
@@ -665,10 +785,18 @@ export class VirtualScroller {
   /**
    * Force a recalculation of the visible range
    *
-   * Useful when the viewport size changes.
+   * Useful when the viewport size changes. After a zoom of the page, which
+   * can change the height the browser lays out, the spacer is fitted to it.
    */
   refresh(): void {
     if (this.destroyed) return;
+    if (Math.min(this.virtualHeight, this.heightCap()) !== this.physicalHeight) {
+      // Back to the last position known: the browser may have cut the spacer
+      // already, and `scrollTop` with it.
+      this.pendingScrollTop ??= this.virtualScrollTop;
+      this.setTotalRows(this.totalRows);
+      return;
+    }
     this.updateVisibleRange();
   }
 
@@ -687,6 +815,8 @@ export class VirtualScroller {
 
     // Remove scroll listener from scroll source
     this.scrollSource.removeEventListener('scroll', this.handleScrollBound);
+    this.unwatchPixelRatio?.();
+    this.unwatchPixelRatio = null;
 
     // Clear callbacks
     this.scrollCallbacks.clear();

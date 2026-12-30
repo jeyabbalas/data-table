@@ -810,6 +810,10 @@ export async function measureParquetFootprint(
   });
   const averageLength = new Map<string, number>();
   if (rows > 0 && textColumns.length > 0) {
+    // The average over all rows: a NULL counts as empty, as DuckDB stores
+    // it. `avg` alone leaves NULLs out, and a column filled in 3% of the rows
+    // was sized as if it were full.
+    //
     // Best effort: the sample decodes each text column's first page, which
     // can itself be tens of MiB. If it fails, the lengths default, and a
     // load that truly does not fit still fails as LOAD_MEMORY_EXCEEDED when
@@ -818,7 +822,7 @@ export async function measureParquetFootprint(
       const [sample] = await queryRows(
         conn,
         `SELECT ${textColumns
-          .map((c, i) => `avg(${c.length(quoteIdentifier(c.name))}) AS "${i}"`)
+          .map((c, i) => `avg(coalesce(${c.length(quoteIdentifier(c.name))}, 0)) AS "${i}"`)
           .join(', ')}
          FROM (SELECT ${textColumns.map((c) => quoteIdentifier(c.name)).join(', ')}
                FROM read_parquet('${fileName}') LIMIT ${LENGTH_SAMPLE_ROWS})`,

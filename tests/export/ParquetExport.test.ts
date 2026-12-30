@@ -169,7 +169,7 @@ describe('buildParquetQuery', () => {
     expect(sql).not.toContain('ROW_NUMBER');
   });
 
-  it('should use CTE with ROW_NUMBER for non-contiguous selected rows', () => {
+  it('should use ROW_NUMBER for non-contiguous selected rows', () => {
     const context = {
       ...baseContext,
       selectedRows: new Set([0, 5, 10]),
@@ -291,7 +291,7 @@ describe('exportToParquet', () => {
     expect(sql).toContain('WHERE');
   });
 
-  it('should use CTE for non-contiguous selected rows', async () => {
+  it('should use ROW_NUMBER for non-contiguous selected rows', async () => {
     const context = {
       ...baseContext,
       selectedRows: new Set([0, 5]),

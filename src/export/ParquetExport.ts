@@ -11,6 +11,7 @@ import type { WorkerBridge } from '../data/WorkerBridge';
 import {
   resolveColumns,
   isContiguousRange,
+  buildBaseQuery,
   buildSelectQuery,
   buildSelectedRowsQuery,
   readsInStoredOrder,
@@ -68,13 +69,24 @@ export function buildParquetQuery(
     const contiguous = isContiguousRange(sortedIndices);
 
     if (contiguous) {
-      return (
-        buildSelectQuery(tableName, columns, context.filters, context.sortColumns) +
-        ` LIMIT ${contiguous.length} OFFSET ${contiguous.start}`
+      const { start, length } = contiguous;
+      if (readsInStoredOrder(context, context.filters)) {
+        const rows = buildSelectQuery(tableName, columns, context.filters, null);
+        return `${rows} LIMIT ${length} OFFSET ${start}`;
+      }
+      // Picked by rowid first: `ORDER BY … LIMIT` over complete rows holds
+      // every row down to the last one it keeps.
+      return buildBaseQuery(
+        tableName,
+        columns,
+        context.filters,
+        context.sortColumns,
+        length,
+        start,
       );
     }
 
-    // Non-contiguous: CTE with ROW_NUMBER
+    // Not one run: the view is numbered to find the rows
     return buildSelectedRowsQuery(
       tableName,
       columns,

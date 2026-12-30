@@ -319,9 +319,10 @@ one, in ways each kept bounded (see
 - **Value reads and exports.** `getCellValue`, `getColumnValues` and the CSV
   and JSON exports read nested values as exact JSON text, and none of those
   reads goes through the query cache, which must not keep megabytes of text.
-  An export batch, a clipboard copy and a paged `getColumnValues` pick the
-  page's `__rowid__`s first and read the values of those rows only, where
-  one `SELECT` would compute the JSON of every row before keeping the page:
+  An export batch, a copy or an export of selected rows, and a paged
+  `getColumnValues` pick the `__rowid__`s of their rows first and read the
+  values of those rows only, where one `SELECT` would compute the JSON of
+  every row before keeping the page:
   a 10-row copy at row 30,000 of 100,000 `FLOAT[768]` rows went from 4.6 s
   to 4 ms, a 10,000-row export batch from about 4.5 s to 0.5 s, and
   `getColumnValues(name, { scope: 'filtered', limit: 1000 })` of 60,000 such

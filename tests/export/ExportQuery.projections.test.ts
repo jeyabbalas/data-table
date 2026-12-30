@@ -204,10 +204,10 @@ describe('projections in the export query builders', () => {
         `(SELECT "t"."__rowid__" FROM "t" ${orderBy} LIMIT 10 OFFSET 0) ${orderBy}`,
     );
     expect(buildSelectedRowsQuery('t', ['day'], [], sort, [0, 2], SCHEMA)).toBe(
-      'WITH numbered AS (SELECT "day", ROW_NUMBER() OVER(ORDER BY "t"."day" ASC, ' +
-        '"t"."__rowid__" ASC) - 1 AS __row_idx__ FROM "t") ' +
-        'SELECT CAST("day" AS VARCHAR) AS "day" FROM numbered WHERE __row_idx__ IN (0, 2) ' +
-        'ORDER BY __row_idx__ ASC',
+      'SELECT CAST("day" AS VARCHAR) AS "day" FROM "t" WHERE "t"."__rowid__" IN ' +
+        '(SELECT "__rowid__" FROM ' +
+        `(SELECT "t"."__rowid__", ROW_NUMBER() OVER(${orderBy}) - 1 AS __row_idx__ FROM "t") ` +
+        `WHERE __row_idx__ IN (0, 2)) ${orderBy}`,
     );
   });
 
@@ -261,14 +261,22 @@ describe('projections in the export query builders', () => {
     );
   });
 
-  it('buildSelectedRowsQuery projects in its outer SELECT only, numbering rows by value', () => {
+  it('buildSelectedRowsQuery numbers the row ids of the filtered view, then reads the rows', () => {
     const sort: SortColumn[] = [{ column: 'point', direction: 'desc' }];
-    const sql = buildSelectedRowsQuery('t', ['id', 'tags', 'span'], [], sort, [0, 5], SCHEMA);
+    const sql = buildSelectedRowsQuery(
+      't',
+      ['id', 'tags', 'span'],
+      [{ type: 'null', column: 'tags' }],
+      sort,
+      [0, 5],
+      SCHEMA,
+    );
+    const orderBy = 'ORDER BY "t"."point" DESC, "t"."__rowid__" ASC';
     expect(sql).toBe(
-      'WITH numbered AS (SELECT "id", "tags", "span", ' +
-        'ROW_NUMBER() OVER(ORDER BY "t"."point" DESC, "t"."__rowid__" ASC) - 1 AS __row_idx__ FROM "t") ' +
-        `SELECT "id", ${JSON_TAGS}, CAST("span" AS VARCHAR) AS "span" ` +
-        'FROM numbered WHERE __row_idx__ IN (0, 5) ORDER BY __row_idx__ ASC',
+      `SELECT "id", ${JSON_TAGS}, CAST("span" AS VARCHAR) AS "span" ` +
+        'FROM "t" WHERE "t"."__rowid__" IN (SELECT "__rowid__" FROM ' +
+        `(SELECT "t"."__rowid__", ROW_NUMBER() OVER(${orderBy}) - 1 AS __row_idx__ FROM "t" ` +
+        `WHERE "tags" IS NULL) WHERE __row_idx__ IN (0, 5)) ${orderBy}`,
     );
   });
 
@@ -294,10 +302,11 @@ describe('projections in the export query builders', () => {
     // getColumnValues and the Parquet export read the values themselves.
     const sort: SortColumn[] = [{ column: 'v', direction: 'asc' }];
     expect(buildSelectedRowsQuery('t', ['tags', 'v'], [], sort, [1, 3], undefined, SCHEMA)).toBe(
-      'WITH numbered AS (SELECT "tags", "v", ' +
+      'SELECT "tags", "v" FROM "t" WHERE "t"."__rowid__" IN (SELECT "__rowid__" FROM ' +
+        '(SELECT "t"."__rowid__", ' +
         'ROW_NUMBER() OVER(ORDER BY create_sort_key("t"."v", \'ASC NULLS LAST\'), "t"."__rowid__" ASC)' +
-        ' - 1 AS __row_idx__ FROM "t") ' +
-        'SELECT "tags", "v" FROM numbered WHERE __row_idx__ IN (1, 3) ORDER BY __row_idx__ ASC',
+        ' - 1 AS __row_idx__ FROM "t") WHERE __row_idx__ IN (1, 3)) ' +
+        'ORDER BY "t"."v" ASC, "t"."__rowid__" ASC',
     );
   });
 
@@ -317,10 +326,11 @@ describe('projections in the export query builders', () => {
       'SELECT "tags", "span", "v" FROM "t" WHERE "t"."__rowid__" IN (SELECT "t"."__rowid__" ' +
         'FROM "t" ORDER BY "t"."__rowid__" ASC LIMIT 5 OFFSET 0) ORDER BY "t"."__rowid__" ASC',
     );
+    const orderBy = 'ORDER BY "t"."v" ASC, "t"."__rowid__" ASC';
     expect(buildSelectedRowsQuery('t', columns, [], sort, [2])).toBe(
-      'WITH numbered AS (SELECT "tags", "span", "v", ' +
-        'ROW_NUMBER() OVER(ORDER BY "t"."v" ASC, "t"."__rowid__" ASC) - 1 AS __row_idx__ FROM "t") ' +
-        'SELECT "tags", "span", "v" FROM numbered WHERE __row_idx__ IN (2) ORDER BY __row_idx__ ASC',
+      'SELECT "tags", "span", "v" FROM "t" WHERE "t"."__rowid__" IN (SELECT "__rowid__" FROM ' +
+        `(SELECT "t"."__rowid__", ROW_NUMBER() OVER(${orderBy}) - 1 AS __row_idx__ FROM "t") ` +
+        `WHERE __row_idx__ IN (2)) ${orderBy}`,
     );
   });
 });
@@ -371,7 +381,7 @@ describe('buildParquetQuery reads nested columns and dates natively', () => {
       'ROW_NUMBER() OVER(ORDER BY create_sort_key("t"."v", \'DESC NULLS LAST\'), "t"."__rowid__" ASC)',
     );
     expect(sql).toContain(
-      'SELECT "id", "tags", "point", "v", "span", "bytes", "day", "at" FROM numbered',
+      'SELECT "id", "tags", "point", "v", "span", "bytes", "day", "at" FROM "t" WHERE',
     );
     expect(sql).not.toContain('to_json');
   });

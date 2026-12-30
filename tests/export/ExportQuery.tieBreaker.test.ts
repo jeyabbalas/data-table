@@ -121,7 +121,7 @@ describe('ExportQuery — buildBaseQuery (paginated CSV/JSON batching path)', ()
   });
 });
 
-describe('ExportQuery — buildSelectedRowsQuery (ROW_NUMBER CTE path)', () => {
+describe('ExportQuery — buildSelectedRowsQuery (ROW_NUMBER path)', () => {
   it('seeds ROW_NUMBER() OVER with __rowid__ ASC when user sort is empty (was: OVER())', () => {
     // Pre-fix: ROW_NUMBER() OVER() assigned __row_idx__ in arbitrary
     // order so the user's selection indices drifted across runs.

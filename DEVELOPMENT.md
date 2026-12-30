@@ -76,10 +76,11 @@ entry. Each threshold sits about one point below the measured figure: on
 2026-10-07, statements 91.26, branches 84.17, functions 94.33 and lines 93.01,
 against thresholds of 90, 83, 93 and 92. Raise them as coverage grows.
 
-Four tests read `dist/`: `tests/api-surface.private-paths.test.ts`,
-`api-surface.cjs-routing.test.ts` and `api-surface.error-names.test.ts`, and
+Five tests read `dist/`: `tests/api-surface.private-paths.test.ts`,
+`api-surface.cjs-routing.test.ts` and `api-surface.error-names.test.ts`,
 `tests/dist.worker-chunk.test.ts`, which checks that the built worker imports
-nothing. Locally they skip until `npm run build` has run; in CI, which builds
+nothing, and `tests/dist.bundler-forms.test.ts`, which checks two expressions
+that other bundlers read by their form. Locally they skip until `npm run build` has run; in CI, which builds
 first, a missing `dist/` fails them. The browser spec
 `tests/browser/self-hosted-bundles.spec.ts` serves the built `dist/` too, so
 build before `npm run test:browser`.
@@ -95,6 +96,20 @@ Filter by test name:
 ```bash
 npx vitest run -t "destroys cleanly"
 ```
+
+### The library in real apps
+
+`npm run check:apps`, after `npm run build`, packs the library, installs it in
+small Vite 5, Vite 8, Next.js and Nuxt apps in a temporary folder, builds each
+for production and opens it in Chromium. Each must show rows and open the
+dialogs that load on first use. Name some to run only those:
+`npm run check:apps -- vite5 next`. CI runs all four, in its
+`Installed in real apps` job.
+
+It needs the network, for npm's registry and the CDNs the page takes DuckDB
+from. The apps' sources are in `tests/apps/`; the versions they install are in
+`scripts/check-apps.mjs`, and Dependabot does not move them. Do so by hand now
+and then, with the `BEFORE` date beside them.
 
 ### Where tests live
 
@@ -176,6 +191,7 @@ Only the `dist/` directory ships to npm (`files: ["dist"]` in `package.json`).
 - `npm run preview` — serves the built demo from `demo-dist/`.
 - `npm run check:css-vars` — runs the CSS-variable sync check in isolation (useful after editing `src/styles/`).
 - `npm run check:dts` — type-checks the declarations already in `dist/` (after a build).
+- `npm run check:apps` — installs the packed `dist/` in real apps and opens them (after a build; see [The library in real apps](#the-library-in-real-apps)).
 - `npm run docs:api` — regenerates [`docs/api/`](./docs/api/) from source JSDoc via [typedoc](https://typedoc.org/) + `typedoc-plugin-markdown`. Commit the resulting files alongside source changes so GitHub renders the refreshed reference without a build step.
 - `npm run docs:api:check` — runs typedoc in non-emit mode to verify that generation succeeds (useful in a pre-commit or CI step after JSDoc edits).
 
@@ -203,12 +219,12 @@ src/
   table/                # grid, virtual scroller, column resizer, modal host
   export/               # export dialog, CSV/JSON/Parquet writers
   styles/               # modular CSS (source of --dt-* variable truth)
-tests/                  # vitest suites mirroring src/
+tests/                  # vitest suites mirroring src/, browser/ (Playwright), apps/ (check:apps)
 examples/               # 14 runnable single-feature examples
 docs/                   # API reference, guides, concepts, integrations, troubleshooting
 demo/                   # integrated showcase app
 shortcuts/              # the demo's keyboard shortcuts page
-scripts/                # build-support scripts (check-css-vars.mjs, check-dts.mjs)
+scripts/                # checks (check-css-vars.mjs, check-dts.mjs, check-apps.mjs)
 vite.config.ts          # library build (targets dist/)
 vite.demo.config.ts     # demo + examples dev/build (targets demo-dist/)
 vitest.config.ts        # test runner config

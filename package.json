@@ -59,6 +59,7 @@
     "format:check": "prettier --check .",
     "check:css-vars": "node scripts/check-css-vars.mjs",
     "check:dts": "node scripts/check-dts.mjs",
+    "check:apps": "node scripts/check-apps.mjs",
     "docs:api": "typedoc",
     "docs:api:check": "typedoc --emit none --treatWarningsAsErrors",
     "size": "size-limit",

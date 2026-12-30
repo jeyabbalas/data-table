@@ -310,10 +310,11 @@ one, in ways each kept bounded (see
   (8,388,608 for Copy JSON); its tree builds only the rows it shows, in
   buckets of 100.
 - **Lazy chunks.** The inspector and the extract panel load the first time a
-  table opens them. A load that fails is said in the live region and
-  reported as an `error` event coded `CHUNK_LOAD_FAILED`, and the next open
-  asks for the chunk again, which Chrome answers with the same failure until
-  the page reloads. Their brotli sizes: the `ValueInspector` chunk 8.47 kB,
+  table opens them, as the Expression, Presets and derived-column panels do.
+  A load that fails is said in the live region and reported as an `error`
+  event coded `CHUNK_LOAD_FAILED`, and the next open asks for the chunk
+  again, which Chrome answers with the same failure until the page reloads.
+  The brotli sizes of the two: the `ValueInspector` chunk 8.47 kB,
   the `ExtractColumnPanel` chunk 4.99 kB, the `TreeView` chunk the two share
   2.80 kB, and the `extractExpression` chunk 2.79 kB, which both panels and
   `actions.addNestedFieldColumn` load. The shared chunk every table loads is

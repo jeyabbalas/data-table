@@ -178,14 +178,22 @@ when the chart reported it, the stage that failed in `error.details.stage`:
 reports itself. A `'stats-panel'` error names its column and `phase` the same
 way.
 
-A panel that loads on first use, the value inspector or the extract panel,
-whose chunk does not download (the network, a CSP, a redeploy that removed
-the file) is reported as an `error` event with `source: 'unknown'`: a
-`ConfigurationError` coded `CHUNK_LOAD_FAILED`, `error.details.panel`
-`'valueInspector'` or `'extractPanel'`, and the import's error as
-`error.cause`. The live region says the panel could not be loaded, and the
-table keeps working. The next open asks for the chunk again, but Chrome
-answers with the same failure until the page reloads.
+A panel that loads on first use, whose chunk does not download (the network,
+a CSP, a redeploy that removed the file), is reported as an `error` event
+with `source: 'unknown'`: a `ConfigurationError` coded `CHUNK_LOAD_FAILED`,
+the panel in `error.details.panel`, and the import's error as `error.cause`.
+The live region says the panel could not be loaded, and the table keeps
+working. The next open asks for the chunk again, but Chrome answers with the
+same failure until the page reloads. The panels and dialogs are:
+
+| `error.details.panel` | What did not open                                      |
+| --------------------- | ------------------------------------------------------ |
+| `'sqlFilterModal'`    | The filter bar's Expression button, or a filter's chip |
+| `'presetPanel'`       | The filter bar's Presets button                        |
+| `'derivedModal'`      | The "+" button that adds a derived column              |
+| `'derivedEditPanel'`  | The edit button on a derived column's header           |
+| `'extractPanel'`      | The extract button on a nested or JSON column's header |
+| `'valueInspector'`    | The value inspector                                    |
 
 A DuckDB worker that fails is reported once per table, as it happens: an
 `error` event whose `error.code` is `WORKER_CRASHED`, with `source: 'query'`.

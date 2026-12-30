@@ -163,12 +163,13 @@ export interface TableContainerOptions {
   prefetch?: boolean | undefined;
   /**
    * Called with a failure nothing else hears of: a panel that loads on
-   * first use, the value inspector or the extract panel, whose chunk did
-   * not download; the chunk that keeps an annotated filter's table of
-   * annotated rows; or the annotation navigator's, for a navigation the
-   * keys started (one the actions start rejects with it). The error is a
-   * `ConfigurationError` with code `CHUNK_LOAD_FAILED`, `details.panel`
-   * (`'valueInspector'`, `'extractPanel'`, `'annotatedRows'` or
+   * first use whose chunk did not download; the chunk that keeps an
+   * annotated filter's table of annotated rows; or the annotation
+   * navigator's, for a navigation the keys started (one the actions start
+   * rejects with it). The error is a `ConfigurationError` with code
+   * `CHUNK_LOAD_FAILED`, `details.panel` (`'derivedEditPanel'`,
+   * `'derivedModal'`, `'sqlFilterModal'`, `'presetPanel'`,
+   * `'valueInspector'`, `'extractPanel'`, `'annotatedRows'` or
    * `'annotationNavigator'`) and the import's error as `cause`; for a
    * panel, the live region says it too. `createDataTable` emits it as the
    * table's `error` event. A search the keys started that fails otherwise
@@ -2527,7 +2528,7 @@ export class TableContainer {
    * table's `error` event. F2 or the click asked for the panel and nothing
    * else would tell of it.
    */
-  private panelLoadFailed(panel: 'valueInspector' | 'extractPanel', cause: unknown): void {
+  private panelLoadFailed(panel: PanelName, cause: unknown): void {
     this.announce(this.messages.values.panelLoadFailed);
     this.resolvedOptions.onError?.(
       new ConfigurationError(
@@ -2535,6 +2536,32 @@ export class TableContainer {
         { code: 'CHUNK_LOAD_FAILED', cause, details: { panel } },
       ),
     );
+  }
+
+  /**
+   * Load the chunk of the panel `request` asked for. `null` when the panel
+   * must not open: the table is gone, another panel was asked for while the
+   * chunk loaded, or it did not load, which is said and reported (see
+   * {@link panelLoadFailed}) unless the user had already gone on.
+   *
+   * A load that failed (the network, a CSP, a deploy that removed the chunk)
+   * is not kept, so the next open asks for the chunk again. That fetches it
+   * again only where the browser lets it: Chrome keeps a failed module fetch
+   * for the life of the page, and answers every later import of it with the
+   * same error until a reload.
+   */
+  private async loadPanel<T>(request: PanelRequest, load: () => Promise<T>): Promise<T | null> {
+    let loaded: T | null = null;
+    let failure: { cause: unknown } | null = null;
+    try {
+      loaded = await load();
+    } catch (cause) {
+      failure = { cause };
+    }
+    if (this.destroyed || this.panelRequest !== request) return null;
+    this.panelRequest = null;
+    if (failure) this.panelLoadFailed(request.panel, failure.cause);
+    return loaded;
   }
 
   /**
@@ -2566,31 +2593,32 @@ export class TableContainer {
    * click, then toggles it. The dynamic import keeps `CodeMirrorExpressionEditor`
    * (and its `@codemirror/*` peer deps) out of the consumer's static graph so
    * tables with `derivedColumns: false` ship without the editor chunk.
+   * Nothing opens when the column's header has gone while the chunk loaded.
    */
   private async handleDerivedIconClick(
     columnName: string,
     anchorElement: HTMLElement,
   ): Promise<void> {
     if (!this.actions) return;
-    this.makeWayFor('derivedEditPanel');
+    const request = this.makeWayFor('derivedEditPanel');
 
     if (!this.derivedEditPanel) {
-      const { DerivedColumnEditPanel } = await import('../derived/DerivedColumnEditPanel');
-      if (this.destroyed) return;
-      if (!this.derivedEditPanel) {
-        this.derivedEditPanel = new DerivedColumnEditPanel(this.state, this.actions, {
-          classPrefix: this.resolvedOptions.classPrefix,
-          instanceId: this.resolvedOptions.instanceId,
-          editorFactory: this.resolvedOptions.editorFactory,
-          colorSchemeSource: this.element,
-          messages: this.messages,
-          onOpenChange: this.holdWhileOpen(),
-        });
-        this.element.appendChild(this.derivedEditPanel.getElement());
-      }
+      const loaded = await this.loadPanel(
+        request,
+        () => import('../derived/DerivedColumnEditPanel'),
+      );
+      if (!loaded || !anchorElement.isConnected) return;
+      this.derivedEditPanel = new loaded.DerivedColumnEditPanel(this.state, this.actions, {
+        classPrefix: this.resolvedOptions.classPrefix,
+        instanceId: this.resolvedOptions.instanceId,
+        editorFactory: this.resolvedOptions.editorFactory,
+        colorSchemeSource: this.element,
+        messages: this.messages,
+        onOpenChange: this.holdWhileOpen(),
+      });
+      this.element.appendChild(this.derivedEditPanel.getElement());
     }
 
-    if (this.destroyed || !this.derivedEditPanel) return;
     this.derivedEditPanel.toggle(columnName, anchorElement);
   }
 
@@ -2601,51 +2629,47 @@ export class TableContainer {
    */
   private async handleAddColumnClick(): Promise<void> {
     if (!this.actions) return;
-    this.makeWayFor('derivedModal');
+    const request = this.makeWayFor('derivedModal');
 
     if (!this.derivedModal) {
-      const { DerivedColumnModal } = await import('../derived/DerivedColumnModal');
-      if (this.destroyed) return;
-      if (!this.derivedModal) {
-        this.derivedModal = new DerivedColumnModal(this.state, this.actions, {
-          classPrefix: this.resolvedOptions.classPrefix,
-          instanceId: this.resolvedOptions.instanceId,
-          editorFactory: this.resolvedOptions.editorFactory,
-          onCreated: () => this.columnWindow.scrollToEnd(),
-          colorSchemeSource: this.element,
-          messages: this.messages,
-        });
-        // Mount in the configured portal target (defaults to <body>). Fixed-
-        // position modals need a root that isn't inside a transformed/filtered
-        // ancestor so they can cover the viewport without stacking-context surprises.
-        this.getPortalTarget().appendChild(this.derivedModal.getElement());
-      }
+      const loaded = await this.loadPanel(request, () => import('../derived/DerivedColumnModal'));
+      if (!loaded) return;
+      this.derivedModal = new loaded.DerivedColumnModal(this.state, this.actions, {
+        classPrefix: this.resolvedOptions.classPrefix,
+        instanceId: this.resolvedOptions.instanceId,
+        editorFactory: this.resolvedOptions.editorFactory,
+        onCreated: () => this.columnWindow.scrollToEnd(),
+        colorSchemeSource: this.element,
+        messages: this.messages,
+      });
+      // Mount in the configured portal target (defaults to <body>). Fixed-
+      // position modals need a root that isn't inside a transformed/filtered
+      // ancestor so they can cover the viewport without stacking-context surprises.
+      this.getPortalTarget().appendChild(this.derivedModal.getElement());
     }
 
-    if (this.destroyed || !this.derivedModal) return;
     this.derivedModal.open();
   }
 
   /**
    * Dynamic-import + lazy-construct the SQL filter modal. Shared by
    * `openSQLFilterModal` (create mode) and `openSQLFilterModalForEdit` so
-   * both call sites hit a single chunk boundary.
+   * both call sites hit a single chunk boundary. `null` when the modal must
+   * not open (see `loadPanel`).
    */
-  private async ensureSqlFilterModal(): Promise<SQLFilterModal | null> {
+  private async ensureSqlFilterModal(request: PanelRequest): Promise<SQLFilterModal | null> {
     if (!this.actions) return null;
     if (this.sqlFilterModal) return this.sqlFilterModal;
-    const { SQLFilterModal } = await import('../filters/SQLFilterModal');
-    if (this.destroyed) return null;
-    if (!this.sqlFilterModal) {
-      this.sqlFilterModal = new SQLFilterModal(this.state, this.actions, {
-        classPrefix: this.resolvedOptions.classPrefix,
-        instanceId: this.resolvedOptions.instanceId,
-        editorFactory: this.resolvedOptions.editorFactory,
-        colorSchemeSource: this.element,
-        messages: this.messages,
-      });
-      this.getPortalTarget().appendChild(this.sqlFilterModal.getElement());
-    }
+    const loaded = await this.loadPanel(request, () => import('../filters/SQLFilterModal'));
+    if (!loaded) return null;
+    this.sqlFilterModal = new loaded.SQLFilterModal(this.state, this.actions, {
+      classPrefix: this.resolvedOptions.classPrefix,
+      instanceId: this.resolvedOptions.instanceId,
+      editorFactory: this.resolvedOptions.editorFactory,
+      colorSchemeSource: this.element,
+      messages: this.messages,
+    });
+    this.getPortalTarget().appendChild(this.sqlFilterModal.getElement());
     return this.sqlFilterModal;
   }
 
@@ -2654,9 +2678,9 @@ export class TableContainer {
    */
   private async openSQLFilterModal(): Promise<void> {
     if (!this.actions) return;
-    this.makeWayFor('sqlFilterModal');
+    const request = this.makeWayFor('sqlFilterModal');
 
-    const modal = await this.ensureSqlFilterModal();
+    const modal = await this.ensureSqlFilterModal(request);
     if (this.destroyed || !modal) return;
     modal.open();
   }
@@ -2666,9 +2690,9 @@ export class TableContainer {
    */
   private async openSQLFilterModalForEdit(filterId: string): Promise<void> {
     if (!this.actions) return;
-    this.makeWayFor('sqlFilterModal');
+    const request = this.makeWayFor('sqlFilterModal');
 
-    const modal = await this.ensureSqlFilterModal();
+    const modal = await this.ensureSqlFilterModal(request);
     if (this.destroyed || !modal) return;
     // Focus goes back to the filter bar's Expression button: updating or
     // removing the filter rebuilds its chip, and a chip label takes no focus.
@@ -2686,28 +2710,24 @@ export class TableContainer {
    */
   private async handlePresetsClick(): Promise<void> {
     if (!this.actions || !this.resolvedOptions.presetManager) return;
-    this.makeWayFor('presetPanel');
+    const request = this.makeWayFor('presetPanel');
 
     if (!this.presetPanel) {
-      const { FilterPresetPanel } = await import('../filters/FilterPresetPanel');
-      if (this.destroyed) return;
-      if (!this.presetPanel) {
-        this.presetPanel = new FilterPresetPanel(
-          this.resolvedOptions.presetManager,
-          this.state,
-          this.actions,
-          {
-            classPrefix: this.resolvedOptions.classPrefix,
-            instanceId: this.resolvedOptions.instanceId,
-            colorSchemeSource: this.element,
-            messages: this.messages,
-          },
-        );
-        this.element.appendChild(this.presetPanel.getElement());
-      }
+      const loaded = await this.loadPanel(request, () => import('../filters/FilterPresetPanel'));
+      if (!loaded) return;
+      this.presetPanel = new loaded.FilterPresetPanel(
+        this.resolvedOptions.presetManager,
+        this.state,
+        this.actions,
+        {
+          classPrefix: this.resolvedOptions.classPrefix,
+          instanceId: this.resolvedOptions.instanceId,
+          colorSchemeSource: this.element,
+          messages: this.messages,
+        },
+      );
+      this.element.appendChild(this.presetPanel.getElement());
     }
-
-    if (this.destroyed || !this.presetPanel) return;
 
     // Find the presets button as anchor for positioning
     const presetsBtn = this.filterBar
@@ -2818,26 +2838,18 @@ export class TableContainer {
    * {@link openValueInspector}), or another panel or dialog is open.
    */
   private async showValueInspector(request: PanelRequest): Promise<void> {
-    // A load that failed (the network, a CSP, a deploy that removed the
-    // chunk) is not kept, so the next open asks for the chunk again. That
-    // fetches it again only where the browser lets it: Chrome keeps a failed
-    // module fetch for the life of the page, and answers every later import
-    // of it with the same error until a reload.
-    const loading = (this.valueInspectorModule ??= import('./ValueInspector'));
-    const loaded = await loading.catch((err: unknown) => {
-      if (this.valueInspectorModule === loading) this.valueInspectorModule = null;
-      if (!this.destroyed && this.panelRequest === request) {
-        this.panelRequest = null;
-        this.panelLoadFailed('valueInspector', err);
-      }
-      return null;
-    });
-    if (!loaded) return;
-    const { ValueInspector } = loaded;
+    // Kept, unless it failed: every later open is then a microtask away.
+    const loaded = await this.loadPanel(
+      request,
+      () =>
+        (this.valueInspectorModule ??= import('./ValueInspector').catch((err: unknown) => {
+          this.valueInspectorModule = null;
+          throw err;
+        })),
+    );
     const bridge = this.bridge;
     const cell = request.cell;
-    if (this.destroyed || !bridge || !cell || this.panelRequest !== request) return;
-    this.panelRequest = null;
+    if (!loaded || !bridge || !cell) return;
     if (request.focusInTable && !this.focusInTable()) return;
     if (isAnyModalOpen() && !this.valueInspector?.getIsOpen()) return;
     // Rendered again, scrolled, or sorted while the chunk loaded: read the
@@ -2848,7 +2860,7 @@ export class TableContainer {
     if (!target || !column || !tableName) return;
     if (!this.valueInspector) {
       const v = this.messages.values;
-      this.valueInspector = new ValueInspector({
+      this.valueInspector = new loaded.ValueInspector({
         bridge,
         classPrefix: this.resolvedOptions.classPrefix,
         messages: this.messages,
@@ -2906,35 +2918,27 @@ export class TableContainer {
     const request = this.makeWayFor('extractPanel');
 
     if (!this.extractPanel) {
-      // As the inspector's: a load that failed is not kept.
-      const loading = (this.extractPanelModule ??= import('./ExtractColumnPanel'));
-      const loaded = await loading.catch((err: unknown) => {
-        if (this.extractPanelModule === loading) this.extractPanelModule = null;
-        if (!this.destroyed && this.panelRequest === request) {
-          this.panelRequest = null;
-          this.panelLoadFailed('extractPanel', err);
-        }
-        return null;
+      const loaded = await this.loadPanel(
+        request,
+        () =>
+          (this.extractPanelModule ??= import('./ExtractColumnPanel').catch((err: unknown) => {
+            this.extractPanelModule = null;
+            throw err;
+          })),
+      );
+      // The header can have been rebuilt while the chunk loaded.
+      if (!loaded || !anchorElement.isConnected) return;
+      this.extractPanel = new loaded.ExtractColumnPanel(this.state, {
+        classPrefix: this.resolvedOptions.classPrefix,
+        instanceId: this.resolvedOptions.instanceId,
+        messages: this.messages,
+        colorSchemeSource: this.element,
+        onSubmit: (request) => this.addExtract(request, 'extractPanel'),
+        onOpenChange: this.extractingPanelOpenChange('extractPanel'),
       });
-      if (!loaded || this.destroyed) return;
-      if (!this.extractPanel) {
-        const { ExtractColumnPanel } = loaded;
-        this.extractPanel = new ExtractColumnPanel(this.state, {
-          classPrefix: this.resolvedOptions.classPrefix,
-          instanceId: this.resolvedOptions.instanceId,
-          messages: this.messages,
-          colorSchemeSource: this.element,
-          onSubmit: (request) => this.addExtract(request, 'extractPanel'),
-          onOpenChange: this.extractingPanelOpenChange('extractPanel'),
-        });
-        this.element.appendChild(this.extractPanel.getElement());
-      }
+      this.element.appendChild(this.extractPanel.getElement());
     }
 
-    // Another panel asked for while the chunk loaded, or the header rebuilt.
-    if (this.destroyed || !this.extractPanel || this.panelRequest !== request) return;
-    this.panelRequest = null;
-    if (!anchorElement.isConnected) return;
     this.extractPanel.toggle(column, anchorElement);
   }
 

@@ -700,9 +700,9 @@ describe('measureParquetFootprint length samples', () => {
 
     // strlen of a list is a Binder error, and strlen of JSON is one until
     // the json extension loads: either used to fail the whole text sample.
-    expect(text[0]).toContain('avg(strlen(CAST("note" AS VARCHAR))) AS "0"');
-    expect(text[0]).toContain('avg(strlen(CAST("doc" AS VARCHAR))) AS "1"');
-    expect(text[0]).toContain('avg(octet_length("raw")) AS "2"');
+    expect(text[0]).toContain('avg(coalesce(strlen(CAST("note" AS VARCHAR)), 0)) AS "0"');
+    expect(text[0]).toContain('avg(coalesce(strlen(CAST("doc" AS VARCHAR)), 0)) AS "1"');
+    expect(text[0]).toContain('avg(coalesce(octet_length("raw"), 0)) AS "2"');
     expect(text[0]).not.toMatch(/"(tags|docs|point|attrs|embedding)"/);
 
     expect(nested[0]).toContain('coalesce(len("tags"), 0)');

@@ -142,30 +142,49 @@ describe('Parquet memory check (real DuckDB)', () => {
     120_000,
   );
 
+  /**
+   * Estimate the Parquet file of `select`, then load it and measure what
+   * DuckDB reports the table takes, as the first test does.
+   */
+  async function estimateAndLoad(select: string, tableName: string) {
+    const data = await parquet(select);
+    const fileName = `budget_estimate_${files.length}.parquet`;
+    await harness.db.registerFileBuffer(fileName, new Uint8Array(data.slice(0)));
+    const describe = (
+      await harness.conn.query(`DESCRIBE SELECT * FROM read_parquet('${fileName}')`)
+    )
+      .toArray()
+      .map((row) => row.toJSON());
+    const footprint = await measureParquetFootprint(harness.conn, fileName, describe);
+    await harness.db.dropFile(fileName);
+
+    const before = await usedBytes();
+    await loadParquet(data, { tableName }, ctx());
+    const actual = (await usedBytes()) - before;
+    await harness.conn.query(`DROP TABLE ${quoteIdentifier(tableName)}`);
+    return { footprint, actual };
+  }
+
+  it('loads text columns that are NULL in most rows, and estimates them within 15%', async () => {
+    // An error log: 8 columns of 400 characters, each filled in one row of
+    // 32. Counted as full in every row, they came to 786 MiB, and the load
+    // was refused.
+    const texts = Array.from(
+      { length: 8 },
+      (_, i) =>
+        `CASE WHEN (range + ${i}) % 32 = 0 THEN repeat('x', 390) || lpad(range::VARCHAR, 10, '0') END AS t${i}`,
+    );
+    await withMemoryLimit('600MB', async () => {
+      const { footprint, actual } = await estimateAndLoad(
+        `SELECT range AS id, ${texts.join(', ')} FROM range(250000)`,
+        'budget_sparse_text',
+      );
+      expect(footprint.tableBytes / actual).toBeGreaterThan(0.85);
+      expect(footprint.tableBytes / actual).toBeLessThan(1.15);
+    });
+  }, 60_000);
+
   describe('nested columns', () => {
-    /**
-     * Estimate the Parquet file of `select`, then load it and measure what
-     * DuckDB reports the table takes, as the first test does.
-     */
-    async function estimateAndLoad(select: string, tableName: string) {
-      const data = await parquet(select);
-      const fileName = `budget_nested_${files.length}.parquet`;
-      await harness.db.registerFileBuffer(fileName, new Uint8Array(data.slice(0)));
-      const describe = (
-        await harness.conn.query(`DESCRIBE SELECT * FROM read_parquet('${fileName}')`)
-      )
-        .toArray()
-        .map((row) => row.toJSON());
-      const footprint = await measureParquetFootprint(harness.conn, fileName, describe);
-      await harness.db.dropFile(fileName);
-
-      const before = await usedBytes();
-      await loadParquet(data, { tableName }, ctx());
-      const actual = (await usedBytes()) - before;
-      await harness.conn.query(`DROP TABLE ${quoteIdentifier(tableName)}`);
-      return { footprint, actual };
-    }
-
     it('estimates long text beside a VARCHAR[] column within 15%', async () => {
       // strlen() of a VARCHAR[] is a Binder error. While the text sample
       // took the column in, the whole sample failed, every text column here

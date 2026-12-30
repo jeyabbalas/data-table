@@ -182,6 +182,14 @@ export abstract class BaseVisualization {
   protected isFilterUpdate = false;
 
   /**
+   * True while {@link updateFilters} takes the last filter off: the data the
+   * chart holds from before the first one is then its data again.
+   *
+   * @internal
+   */
+  private filtersCleared = false;
+
+  /**
    * Whether the chart reports its stats through `onDefaultStatsChange` each
    * time a fetch lands, as the built-in charts do. The table's stats slot
    * says a chart's fetch failed only for a chart that does, or that has
@@ -507,6 +515,7 @@ export abstract class BaseVisualization {
   public async updateFilters(filters: Filter[]): Promise<void> {
     if (this.destroyed) return;
     const seq = ++this.filterUpdateSequence;
+    this.filtersCleared = filters.length === 0 && this.options.filters.length > 0;
     this.options = { ...this.options, filters };
     this.isFilterUpdate = true;
     try {
@@ -531,8 +540,24 @@ export abstract class BaseVisualization {
       // (e.g. the `syncVisualStateFromFilter` gate in Histogram/ValueCounts).
       if (seq === this.filterUpdateSequence) {
         this.isFilterUpdate = false;
+        this.filtersCleared = false;
       }
     }
+  }
+
+  /**
+   * `data`, the unfiltered data the chart holds, when it can draw that
+   * instead of fetching it: the last filter is being taken off, and nothing
+   * says that the table changed since `version`, the bridge's `dataVersion`
+   * as the data was asked for. The library's own changes to a table need no
+   * check here, as the charts of a changed relation are made anew. Null for
+   * a bridge that keeps no version.
+   *
+   * @internal
+   */
+  protected heldData<T>(data: T | null, version: number | undefined): T | null {
+    if (!this.filtersCleared || version === undefined) return null;
+    return version === this.options.bridge.dataVersion ? data : null;
   }
 
   // =========================================

@@ -130,7 +130,13 @@ export class CrossfilterCoordinator {
     // queries), but cap viz fan-out so we don't queue N queries behind DuckDB's
     // single-threaded worker on wide tables. The cycle-complete hook goes with
     // the count, not with the charts, and so does the returned promise.
-    void this.updateVisualizations(charts, filters, seq);
+    //
+    // Without a table there is nothing to refetch: a load or a clear is
+    // resetting the state, and the charts are those of the data on its way
+    // out. Their queries would hold up the load, or find their table gone.
+    if (this.state.tableName.get() !== null) {
+      void this.updateVisualizations(charts, filters, seq);
+    }
     return this.countFilteredRows(filters, seq);
   }
 

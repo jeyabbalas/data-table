@@ -178,6 +178,8 @@ export class NestedSummaryVisualization extends BaseVisualization {
   override readonly reportsDefaultStats: boolean = true;
 
   private data: NestedSummaryData | null = null;
+  /** The bridge's `dataVersion` as `data` was asked for */
+  private dataVersion: number | undefined;
 
   /**
    * Whether the latest fetch to settle failed. Read only while there is no
@@ -220,7 +222,8 @@ export class NestedSummaryVisualization extends BaseVisualization {
   /**
    * Count the column's rows and non-null values, filtered and not, in one
    * query. The latest fetch wins: one that settles after a newer one started
-   * is dropped.
+   * is dropped. Every fetch counts the rows filters aside, so none is needed
+   * once the last filter is taken off.
    */
   async fetchData(): Promise<void> {
     if (this.destroyed) return;
@@ -228,14 +231,19 @@ export class NestedSummaryVisualization extends BaseVisualization {
     const seq = ++this.fetchSequence;
 
     try {
-      const data = await fetchNestedSummaryData(
-        this.options.tableName,
-        this.column.name,
-        this.options.filters,
-        this.options.bridge,
-      );
+      const version = this.options.bridge.dataVersion;
+      const held = this.heldData(this.data, this.dataVersion);
+      const data = await (held
+        ? { ...held, filtered: null }
+        : fetchNestedSummaryData(
+            this.options.tableName,
+            this.column.name,
+            this.options.filters,
+            this.options.bridge,
+          ));
       if (seq !== this.fetchSequence || this.destroyed) return;
       this.data = data;
+      this.dataVersion = version;
       this.fetchFailed = false;
     } catch (error) {
       if (seq !== this.fetchSequence || this.destroyed) return;

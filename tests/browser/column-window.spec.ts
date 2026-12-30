@@ -690,3 +690,66 @@ test('stats panels follow the mounted columns, and a hide, a show and a move reb
   expect(await since(inView)).toEqual({ queries: 0, created: [], rebuilt: [] });
   expect(await constructedSince(mark)).toEqual([]);
 });
+
+/** Show or hide the table's host, as a tab or an accordion does, and give it time to react. */
+async function setHidden(page: Page, hidden: boolean): Promise<void> {
+  await page.evaluate(
+    async ({ hostId, hidden }) => {
+      document.getElementById(hostId)!.style.display = hidden ? 'none' : '';
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      for (let i = 0; i < 3; i++) await frame();
+    },
+    { hostId: HOST_ID, hidden },
+  );
+}
+
+test('hiding a table scrolled sideways and showing it again changes no column', async ({
+  page,
+}) => {
+  await mountTable(page, { columns: 400, rows: 40, visualizations: true, statsPanel: true });
+  await wheelIntoView(page, 'c200');
+  await settle(page);
+  const before = await probe(page, 'mounted');
+  expect(before).toContain('c200');
+  expect(before.length).toBeLessThan(40);
+  await page.evaluate(() => {
+    const w = window as unknown as TestWindow & { __windows: string[] };
+    w.__windows = [];
+    w.__dt.container
+      .getColumnWindow()
+      .mountedColumns.subscribe((columns) => w.__windows.push(columns.join(' ')));
+    w.__dtTest.panelLog.length = 0;
+  });
+
+  await setHidden(page, true);
+  expect(await probe(page, 'mounted')).toEqual(before);
+  await setHidden(page, false);
+  await settle(page);
+
+  expect(await probe(page, 'mounted')).toEqual(before);
+  const seen = await page.evaluate(() => {
+    const w = window as unknown as TestWindow & { __windows: string[] };
+    return { windows: w.__windows, panels: w.__dtTest.panelLog };
+  });
+  expect(seen).toEqual({ windows: [], panels: [] });
+  const c200 = await mountedWithCells(page, 'c200');
+  expect(c200.rows).toBeGreaterThan(0);
+  expect(c200.rowsWithCell).toBe(c200.rows);
+});
+
+test('a table mounted hidden mounts a window of columns, and those in view once shown', async ({
+  page,
+}) => {
+  await mountTable(page, { columns: 400, rows: 40, hidden: true });
+  const hidden = await probe(page, 'mounted');
+  expect(hidden[0]).toBe('c000');
+  expect(hidden.length).toBeLessThan(40);
+
+  await setHidden(page, false);
+  await settle(page);
+  // 1,200 px of 150 px columns are 8, and as many again past the edge.
+  expect(await probe(page, 'mounted')).toHaveLength(16);
+  const first = await mountedWithCells(page, 'c000');
+  expect(first.rows).toBeGreaterThan(0);
+  expect(first.rowsWithCell).toBe(first.rows);
+});

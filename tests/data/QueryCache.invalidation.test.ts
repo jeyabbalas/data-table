@@ -39,9 +39,9 @@ describe('QueryCache — Phase 4 LRU & invalidation', () => {
     expect(cache.size).toBe(100);
   });
 
-  it('attachCacheInvalidation — single setup; multiple state changes each trigger clearQueryCache', () => {
+  it('attachCacheInvalidation — single setup; multiple state changes each empty the cache', () => {
     const bridge = new WorkerBridge();
-    const clearSpy = vi.spyOn(bridge, 'clearQueryCache');
+    const clearSpy = vi.spyOn(bridge, 'invalidateQueries');
     const state = createTableState();
 
     attachCacheInvalidation(bridge, state);
@@ -59,13 +59,13 @@ describe('QueryCache — Phase 4 LRU & invalidation', () => {
     // Schema change via tableName flip.
     state.tableName.set('reloaded_table');
 
-    // Each of the 6 changes should trigger a clearQueryCache call.
+    // Each of the 6 changes should empty the cache once.
     expect(clearSpy).toHaveBeenCalledTimes(6);
   });
 
   it('attachCacheInvalidation — unsubscribe stops triggering clears', () => {
     const bridge = new WorkerBridge();
-    const clearSpy = vi.spyOn(bridge, 'clearQueryCache');
+    const clearSpy = vi.spyOn(bridge, 'invalidateQueries');
     const state = createTableState();
 
     const unsub = attachCacheInvalidation(bridge, state);

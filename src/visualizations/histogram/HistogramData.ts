@@ -254,6 +254,12 @@ export async function fetchColumnStats(
     )`;
   }
 
+  // The three quartiles as one aggregate, which DuckDB computes once however
+  // often it is written: a quantile each would build the same digest three
+  // times. The list form also keeps a DECIMAL's fractions, where
+  // `APPROX_QUANTILE(price, 0.5)` gives a whole number.
+  const quartiles = `(APPROX_QUANTILE(${f}, [0.25, 0.5, 0.75]))`;
+
   // CAST to DOUBLE ensures consistent JavaScript number types regardless of
   // source column type (DECIMAL, FLOAT, HUGEINT from parquet, etc.)
   const sql = `
@@ -263,9 +269,9 @@ export async function fetchColumnStats(
       COUNT(${v}) as count,
       COUNT(*) - COUNT(${v}) as null_count,
       COUNT(${v}) - COUNT(${f}) as non_finite_count,
-      CAST(APPROX_QUANTILE(${f}, 0.25) AS DOUBLE) as q1,
-      CAST(APPROX_QUANTILE(${f}, 0.5) AS DOUBLE) as median,
-      CAST(APPROX_QUANTILE(${f}, 0.75) AS DOUBLE) as q3,
+      CAST(${quartiles}[1] AS DOUBLE) as q1,
+      CAST(${quartiles}[2] AS DOUBLE) as median,
+      CAST(${quartiles}[3] AS DOUBLE) as q3,
       COUNT(DISTINCT ${f}) as distinct_count
     FROM ${from}
   `;
@@ -308,6 +314,8 @@ export async function fetchColumnStats(
  * {@link fetchColumnStats} does: the bridge converts one to
  * 19.990000000000002 for 19.99, and a click on that bar kept no rows.
  * `checkFinite: false` skips that test, for an integer or DECIMAL column.
+ * Ordered by position: by name, a column called `count` would be the alias
+ * of `COUNT(*)`, and its bars go by their number of rows.
  */
 export async function fetchDiscreteValues(
   tableName: string,
@@ -329,7 +337,7 @@ export async function fetchDiscreteValues(
     FROM ${tbl}
     ${whereSQL}
     GROUP BY ${col}
-    ORDER BY ${col}
+    ORDER BY 1
   `;
 
   return bridge.query<DiscreteResult>(sql);
@@ -387,6 +395,12 @@ function binLayout(min: number, max: number, numBins: number): BinLayout | null 
  * A `scaled` layout computes `FLOOR(value / binWidth - min / binWidth)`
  * instead: there `value - min` can pass `Number.MAX_VALUE` and give `inf`,
  * while each quotient stays under the bin count.
+ *
+ * The bins are grouped by position, not by their alias: DuckDB takes a column
+ * of the table named `bin_idx`, in any letter case, before it. And no HAVING
+ * keeps the index in range. DuckDB would run it as a filter on the scan and
+ * work out every row's bin twice, and {@link fetchHistogramBins} skips an
+ * index out of range. The date, time and interval bins do the same.
  */
 function buildHistogramSQL(
   tableName: string,
@@ -421,9 +435,8 @@ function buildHistogramSQL(
       COUNT(*) as count
     FROM ${tbl}
     ${whereSQL}
-    GROUP BY bin_idx
-    HAVING bin_idx >= 0 AND bin_idx < ${numBins}
-    ORDER BY bin_idx
+    GROUP BY 1
+    ORDER BY 1
   `;
 
   return sql;

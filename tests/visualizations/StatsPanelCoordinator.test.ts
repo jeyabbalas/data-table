@@ -93,6 +93,23 @@ describe('StatsPanelCoordinator', () => {
     coord.destroy();
   });
 
+  it('broadcasts nothing while there is no table', async () => {
+    const state = createTableState();
+    const coord = new StatsPanelCoordinator(state);
+    const panel = makeStubPanel();
+    coord.register('age', panel);
+
+    // As a load or a clear resets the state, with the old panels still there.
+    state.filters.set([]);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(panel.calls).toEqual([]);
+
+    state.tableName.set('t');
+    state.filters.set([dummyFilter]);
+    await vi.waitFor(() => expect(panel.calls).toEqual([[dummyFilter]]));
+    coord.destroy();
+  });
+
   it('skips destroyed panels on broadcast', async () => {
     const state = createTableState();
     state.tableName.set('t');

@@ -150,3 +150,55 @@ describe('WorkerBridge.query options', () => {
     expect(queryPosts()).toHaveLength(2);
   });
 });
+
+describe('WorkerBridge.dataVersion', () => {
+  /** How far the version goes up over `change`. */
+  async function rise(change: (bridge: WorkerBridge) => unknown): Promise<number> {
+    const mock = createMockWorker({
+      onMessage: (msg) =>
+        msg.type === 'query' ? { id: msg.id, type: 'result', payload: { rows: [] } } : undefined,
+    });
+    const bridge = new WorkerBridge({ workerFactory: () => mock.worker });
+    await bridge.initialize();
+    const before = bridge.dataVersion;
+    await change(bridge);
+    const after = bridge.dataVersion;
+    bridge.terminate();
+    return after - before;
+  }
+
+  it('goes up when the app clears the cache, and not when the library does', async () => {
+    expect(await rise((bridge) => bridge.clearQueryCache())).toBe(1);
+    expect(await rise((bridge) => bridge.invalidateQueries(() => true))).toBe(0);
+  });
+
+  it.each([
+    'UPDATE trips SET fare = 0',
+    '  insert into trips VALUES (1)',
+    'DELETE FROM trips WHERE fare < 0',
+    '-- fix the fares\nUPDATE trips SET fare = 0',
+    'BEGIN; UPDATE trips SET fare = 0; COMMIT',
+    'WITH x AS (SELECT 1 AS id) UPDATE trips SET fare = 0 FROM x',
+    'MERGE INTO trips USING fixes USING (id) WHEN MATCHED THEN UPDATE',
+    'TRUNCATE trips',
+    'ALTER TABLE trips ALTER fare TYPE INTEGER',
+    "COPY trips FROM 'more.csv'",
+    'CREATE OR REPLACE TABLE trips AS SELECT * FROM fixed',
+    'DROP TABLE trips; CREATE TABLE trips AS SELECT * FROM fixed',
+  ])('goes up with a statement that can change rows: %s', async (sql) => {
+    expect(await rise((bridge) => bridge.query(sql))).toBe(1);
+  });
+
+  it.each([
+    "SELECT COUNT(*) FROM trips WHERE note = 'update'",
+    'WITH x AS (SELECT 1) SELECT * FROM x',
+    'DESCRIBE SELECT fare * 2 FROM trips',
+    'SET threads = 1',
+    // What the library sends while a table is on screen.
+    'CREATE OR REPLACE TEMP TABLE "__dt_annotated_rows_trips__" AS SELECT 1',
+    'CREATE OR REPLACE VIEW "__dt_view_trips__" AS SELECT * FROM trips',
+    'DROP TABLE IF EXISTS "old_trips"',
+  ])('stays with any other: %s', async (sql) => {
+    expect(await rise((bridge) => bridge.query(sql))).toBe(0);
+  });
+});

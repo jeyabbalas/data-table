@@ -77,9 +77,9 @@ export function unpinnedColumnsMeeting(
 /**
  * The run of unpinned columns to mount for `view`.
  *
- * - With no width to go on (not laid out, hidden, jsdom), every column.
- *   Nothing can say what is in view, and a body with no size renders no rows
- *   to put them in.
+ * - With no width to go on (not laid out, jsdom), every column. Nothing can
+ *   say what is in view, and a body with no size renders no rows to put them
+ *   in.
  * - Otherwise the columns meeting the view right of the pinned block, and a
  *   viewport's worth either side.
  * - Given `current`, the run mounted now over the same layout, it is kept for

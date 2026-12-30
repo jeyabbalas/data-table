@@ -527,8 +527,9 @@ of its own gets no such line, whatever stage it reports, since nothing would
 take it back. A built-in chart draws nothing after a failed fetch, and its
 `<canvas>` carries a `data-fetch-failed` attribute until a fetch lands. A
 failure of a refetch a newer one superseded, or of a chart already
-destroyed, is reported but leaves the slot alone. Subscribe to handle
-gracefully:
+destroyed, is reported but leaves the slot alone. A fetch that fails because
+`clearSession()` or a load is taking its table away is not reported.
+Subscribe to handle gracefully:
 
 ```ts
 table.on('error', ({ error, source }) => {

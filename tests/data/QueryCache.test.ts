@@ -201,7 +201,7 @@ describe('attachCacheInvalidation', () => {
   it('should clear cache when filters change', () => {
     const state = createTableState();
     const bridge = new WorkerBridge();
-    const spy = vi.spyOn(bridge, 'clearQueryCache');
+    const spy = vi.spyOn(bridge, 'invalidateQueries');
 
     attachCacheInvalidation(bridge, state);
     state.filters.set([{ column: 'a', type: 'null' }]);
@@ -211,7 +211,7 @@ describe('attachCacheInvalidation', () => {
   it('should clear cache when sortColumns change', () => {
     const state = createTableState();
     const bridge = new WorkerBridge();
-    const spy = vi.spyOn(bridge, 'clearQueryCache');
+    const spy = vi.spyOn(bridge, 'invalidateQueries');
 
     attachCacheInvalidation(bridge, state);
     state.sortColumns.set([{ column: 'a', direction: 'asc' }]);
@@ -221,7 +221,7 @@ describe('attachCacheInvalidation', () => {
   it('should clear cache when derivedColumns change', () => {
     const state = createTableState();
     const bridge = new WorkerBridge();
-    const spy = vi.spyOn(bridge, 'clearQueryCache');
+    const spy = vi.spyOn(bridge, 'invalidateQueries');
 
     attachCacheInvalidation(bridge, state);
     state.derivedColumns.set([{ kind: 'expression', name: 'x', expression: '1+1' }]);
@@ -231,7 +231,7 @@ describe('attachCacheInvalidation', () => {
   it('should clear cache when totalRows changes', () => {
     const state = createTableState();
     const bridge = new WorkerBridge();
-    const spy = vi.spyOn(bridge, 'clearQueryCache');
+    const spy = vi.spyOn(bridge, 'invalidateQueries');
 
     attachCacheInvalidation(bridge, state);
     state.totalRows.set(500);
@@ -241,7 +241,7 @@ describe('attachCacheInvalidation', () => {
   it('should clear cache when tableName changes', () => {
     const state = createTableState();
     const bridge = new WorkerBridge();
-    const spy = vi.spyOn(bridge, 'clearQueryCache');
+    const spy = vi.spyOn(bridge, 'invalidateQueries');
 
     attachCacheInvalidation(bridge, state);
     state.tableName.set('new_table');
@@ -251,7 +251,7 @@ describe('attachCacheInvalidation', () => {
   it('should stop invalidation after unsubscribe', () => {
     const state = createTableState();
     const bridge = new WorkerBridge();
-    const spy = vi.spyOn(bridge, 'clearQueryCache');
+    const spy = vi.spyOn(bridge, 'invalidateQueries');
 
     const unsub = attachCacheInvalidation(bridge, state);
     spy.mockClear();
@@ -261,5 +261,29 @@ describe('attachCacheInvalidation', () => {
     state.sortColumns.set([{ column: 'a', direction: 'asc' }]);
     state.totalRows.set(999);
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('empties the cache, and tells it from an app that changed a table', () => {
+    const state = createTableState();
+    const bridge = new WorkerBridge();
+    const cache = (bridge as unknown as { queryCache: QueryCache }).queryCache;
+    const publicClear = vi.spyOn(bridge, 'clearQueryCache');
+    const version = bridge.dataVersion;
+
+    attachCacheInvalidation(bridge, state);
+    cache.set('SELECT 1', [1]);
+    state.filters.set([{ column: 'a', type: 'null' }]);
+    expect(cache.size).toBe(0);
+    expect(publicClear).not.toHaveBeenCalled();
+    expect(bridge.dataVersion).toBe(version);
+  });
+
+  it('calls clearQueryCache on a bridge without invalidateQueries', () => {
+    const state = createTableState();
+    const bridge = { clearQueryCache: vi.fn() };
+
+    attachCacheInvalidation(bridge as unknown as WorkerBridge, state);
+    state.filters.set([{ column: 'a', type: 'null' }]);
+    expect(bridge.clearQueryCache).toHaveBeenCalledTimes(1);
   });
 });

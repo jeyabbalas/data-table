@@ -89,6 +89,8 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
 
   /** Cached initial (unfiltered) data for ghost background */
   private initialData: DateHistogramData | null = null;
+  /** The bridge's `dataVersion` as `initialData` was asked for */
+  private initialDataVersion: number | undefined;
   /** In-flight promise for initial data fetch (prevents duplicate concurrent fetches) */
   private initialDataPromise: Promise<void> | null = null;
 
@@ -110,11 +112,13 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
     if (!this.initialDataPromise) {
       const maxBins = this.options.maxBins ?? 15;
       const { tableName, bridge } = this.options;
+      const version = bridge.dataVersion;
       const col = this.column.name;
 
       this.initialDataPromise = fetchDateHistogramData(tableName, col, [], bridge, maxBins)
         .then((data) => {
           this.initialData = data;
+          this.initialDataVersion = version;
         })
         .finally(() => {
           this.initialDataPromise = null;
@@ -255,19 +259,23 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
         this.data = foreground.data;
         rows = foreground.rows;
       } else {
-        // Branch A: no filters → simple fetch, cache initial
+        // Branch A: no filters → draw the unfiltered data held from before
+        // them, or simple fetch, cache initial
         const maxBins = this.options.maxBins ?? 15;
-        const fetched = await fetchDateHistogramData(
-          this.options.tableName,
-          this.column.name,
-          allFilters,
-          this.options.bridge,
-          maxBins,
-        );
+        const version = this.options.bridge.dataVersion;
+        const fetched = await (this.heldData(this.initialData, this.initialDataVersion) ??
+          fetchDateHistogramData(
+            this.options.tableName,
+            this.column.name,
+            allFilters,
+            this.options.bridge,
+            maxBins,
+          ));
         if (seq !== this.fetchSequence || this.destroyed) return;
         this.data = fetched;
         this.backgroundData = null;
         this.initialData = this.data;
+        this.initialDataVersion = version;
       }
 
       const layoutData = this.backgroundData ?? this.data;

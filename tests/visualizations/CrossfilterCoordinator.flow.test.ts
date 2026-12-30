@@ -114,6 +114,30 @@ describe('CrossfilterCoordinator — filter flow', () => {
     expect(b.__calls[0]).toEqual([filter]);
   });
 
+  it('leaves the charts alone while there is no table, and still completes the cycle', async () => {
+    const onFilterCycleComplete = vi.fn();
+    coord = new CrossfilterCoordinator(state, actions, bridge, undefined, {
+      onFilterCycleComplete,
+    });
+    const viz = makeViz();
+    coord.register('age', viz);
+
+    // As a load or a clear resets the state: the charts of the old table are
+    // still there, and it is on its way out.
+    state.tableName.set(null);
+    state.totalRows.set(0);
+    state.filters.set([]);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(viz.__calls).toEqual([]);
+    expect(state.filteredRows.get()).toBe(0);
+    expect(onFilterCycleComplete).toHaveBeenCalledTimes(1);
+
+    state.tableName.set('t');
+    state.filters.set([]);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(viz.__calls).toEqual([[]]);
+  });
+
   it('multi-column composition: filters from two columns broadcast as a combined array to every viz', async () => {
     coord = new CrossfilterCoordinator(state, actions, bridge);
     const a = makeViz();

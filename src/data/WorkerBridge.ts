@@ -245,6 +245,8 @@ export class WorkerBridge {
   private messageId = 0;
   private initPromise: Promise<void> | null = null;
   private queryCache: QueryCache;
+  /** See {@link dataVersion}. */
+  private changesFromOutside = 0;
   private initializeTimeoutMs: number;
   private workerFactory?: (() => Worker) | undefined;
   private workerUrl?: string | URL | undefined;
@@ -552,6 +554,8 @@ export class WorkerBridge {
   ): Promise<T[]> {
     this.ensureInitialized();
 
+    if (changesRows(sql)) this.changesFromOutside++;
+
     // Only cache SELECT queries, and only when not explicitly bypassed.
     const cacheable = options?.cache !== false && this.isCacheable(sql);
     if (cacheable) {
@@ -674,9 +678,28 @@ export class WorkerBridge {
    * Clear all cached query results. A query still in flight then returns
    * its result to its caller without storing it, since it may have read
    * the data from before whatever change the clear is for.
+   *
+   * Call it after changing a table that is on screen with SQL of your own.
+   * Its header charts, which draw the unfiltered data they hold when the
+   * last filter is taken off, then read the table again.
    */
   clearQueryCache(): void {
     this.queryCache.clear();
+    this.changesFromOutside++;
+  }
+
+  /**
+   * Goes up when the rows of a table may have changed by other means than
+   * the library's: the app called {@link clearQueryCache}, or sent a
+   * statement that changes rows. A header chart notes it as it fetches its
+   * unfiltered data, and draws that data again, instead of fetching it, only
+   * while it is the same. The library empties the cache for changes of its
+   * own with {@link invalidateQueries}, which leaves this as it is.
+   *
+   * @internal
+   */
+  get dataVersion(): number {
+    return this.changesFromOutside;
   }
 
   /**
@@ -793,7 +816,7 @@ export class WorkerBridge {
   }
 
   private isCacheable(sql: string): boolean {
-    return sql.trimStart().toUpperCase().startsWith('SELECT');
+    return isSelect(sql);
   }
 
   private generateId(): string {
@@ -947,4 +970,24 @@ export class WorkerBridge {
         break;
     }
   }
+}
+
+/** Whether `sql` starts as a SELECT, whose result can be cached. */
+function isSelect(sql: string): boolean {
+  return sql.trimStart().toUpperCase().startsWith('SELECT');
+}
+
+/**
+ * Whether `sql` may change the rows of a table that is there: a word that
+ * does, anywhere but in a SELECT, where it is a filter's text. It leaves out
+ * what the library sends while a table is on screen: the `CREATE OR REPLACE
+ * TEMP TABLE` of its annotated rows, and a DROP of a table no longer shown.
+ */
+function changesRows(sql: string): boolean {
+  return (
+    !isSelect(sql) &&
+    /\b(?:INSERT|UPDATE|DELETE|MERGE|TRUNCATE|ALTER|COPY|CREATE\s+(?:OR\s+REPLACE\s+)?TABLE)\b/i.test(
+      sql,
+    )
+  );
 }

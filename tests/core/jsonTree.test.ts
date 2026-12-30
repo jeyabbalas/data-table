@@ -45,6 +45,26 @@ const TO_JSON: readonly Vector[] = [
   },
   { name: 'decimal list', reader: 'to_json', type: 'DECIMAL(10,2)[]', text: '[1.25,2.5]' },
   {
+    name: 'decimal(18,18) list',
+    reader: 'to_json',
+    type: 'DECIMAL(18,18)[]',
+    text: '[.250000000000000000,-.250000000000000000,.000000000000000000,null]',
+  },
+  {
+    name: 'map decimal(18,18) keys',
+    reader: 'to_json',
+    type: 'MAP(DECIMAL(18,18), INTEGER)',
+    text: '{".250000000000000000":1}',
+  },
+  { name: 'variant decimal(2,2)', reader: 'variant', type: 'DECIMAL(2,2)', text: '.25' },
+  { name: 'variant negative decimal(2,2)', reader: 'variant', type: 'DECIMAL(2,2)', text: '-.25' },
+  {
+    name: 'variant struct of decimal(4,4)',
+    reader: 'variant',
+    type: 'STRUCT(rate DECIMAL(4,4), "left" DECIMAL(4,4), n DECIMAL(4,1))',
+    text: '{"rate":.2500,"left":-.5000,"n":1.5}',
+  },
+  {
     name: 'hugeint extremes',
     reader: 'to_json',
     type: 'HUGEINT[]',
@@ -528,6 +548,18 @@ describe('parseJsonTree', () => {
     );
   });
 
+  it('writes the zero that DuckDB leaves out before the point of a DECIMAL', () => {
+    expect(compact(treeOf('decimal(18,18) list'))).toBe(
+      '[0.250000000000000000,-0.250000000000000000,0.000000000000000000,null]',
+    );
+    expect(treeOf('variant decimal(2,2)')).toEqual({ kind: 'number', raw: '0.25' });
+    expect(treeOf('variant negative decimal(2,2)')).toEqual({ kind: 'number', raw: '-0.25' });
+    // What comes after it is read as well.
+    expect(compact(treeOf('variant struct of decimal(4,4)'))).toBe(
+      '{"rate":0.2500,"left":-0.5000,"n":1.5}',
+    );
+  });
+
   it('keeps every digit of HUGEINT, UBIGINT and DECIMAL(38,0)', () => {
     const raws = (name: string) => {
       const root = treeOf(name);
@@ -721,7 +753,9 @@ describe('parseJsonTree', () => {
       ['{"a" 1}', '{}'],
       ['{"a":1 "b":2}', '{"a":1}'],
       ['[01]', '[0]'],
-      ['[.5]', '[]'],
+      ['[.]', '[]'],
+      ['[-.]', '[]'],
+      ['[.e5]', '[]'],
       ['[+1]', '[]'],
       ['["\\x41"]', '[""]'],
       ['["a\\qb"]', '["a"]'],
@@ -918,6 +952,7 @@ describe('jsonNumberToJs', () => {
 describe("materialize, 'value' mode", () => {
   it('reads lists of DECIMAL, DOUBLE and FLOAT as numbers', () => {
     expect(read('decimal list')).toEqual([1.25, 2.5]);
+    expect(read('decimal(18,18) list')).toEqual([0.25, -0.25, 0, null]);
     expect(read('double specials')).toEqual([1, NaN, Infinity, -Infinity, -0, 5e-324]);
     expect(Object.is(read('double specials')[4], -0)).toBe(true);
     expect(read('double formats')).toEqual([
@@ -968,6 +1003,7 @@ describe("materialize, 'value' mode", () => {
       [1.5, 'a'],
       [2.25, 'b'],
     ]);
+    expect([...read('map decimal(18,18) keys')]).toEqual([[0.25, 1]]);
     expect([...read('map boolean keys')]).toEqual([
       [true, 'a'],
       [false, 'b'],
@@ -1586,6 +1622,21 @@ describe('toStandardJson', () => {
     );
     expect(toStandardJson('NaN')).toBe('null');
     expect(toStandardJson('-Infinity')).toBe('null');
+  });
+
+  it('writes the zero that DuckDB leaves out before the point of a DECIMAL', () => {
+    expect(toStandardJson(vector('decimal(18,18) list').text)).toBe(
+      '[0.250000000000000000,-0.250000000000000000,0.000000000000000000,null]',
+    );
+    expect(toStandardJson(vector('variant decimal(2,2)').text)).toBe('0.25');
+    expect(toStandardJson(vector('variant negative decimal(2,2)').text)).toBe('-0.25');
+    expect(toStandardJson(vector('variant struct of decimal(4,4)').text)).toBe(
+      '{"rate":0.2500,"left":-0.5000,"n":1.5}',
+    );
+    // Not in a string, nor in a number that has digits there.
+    const decimalKeys = vector('map decimal(18,18) keys').text;
+    expect(toStandardJson(decimalKeys)).toBe(decimalKeys);
+    expect(toStandardJson('["[.5",10.5,-.5, .5]')).toBe('["[.5",10.5,-0.5, 0.5]');
   });
 
   it('keeps every digit, so big integers stay exact', () => {

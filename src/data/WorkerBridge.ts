@@ -509,8 +509,9 @@ export class WorkerBridge {
    * `CAST(to_json(c) AS VARCHAR)` keeps every digit, a MAP's DECIMAL keys
    * included, and writes an INTERVAL as DuckDB does
    * (`"1 year 2 months 3 days"`) and `infinity` as `"infinity"`. `JSON.parse`
-   * rounds integers past 2^53 and rejects the bare `NaN` and `Infinity`
-   * DuckDB writes for non-finite DOUBLEs.
+   * rounds integers past 2^53, and rejects the bare `NaN` and `Infinity`
+   * DuckDB writes for non-finite DOUBLEs and the `.25` it writes for a
+   * DECIMAL whose digits are all after the point, such as a DECIMAL(18,18).
    *
    * A VARIANT value cannot cross Arrow at all (`Unsupported Arrow type
    * VARIANT`), nor a value that holds one, and `to_json` gets those wrong

@@ -26,12 +26,13 @@
  * @see DefaultExpressionEditor
  */
 
-import { takenColumnName } from '../core/columnNames';
+import { columnNameKey, takenColumnName } from '../core/columnNames';
 import { ConfigurationError, DerivedColumnError } from '../core/errors';
 import type { ColumnSchema, DataType } from '../core/types';
 import { mapDuckDBType } from '../data/SchemaDetector';
 import type { WorkerBridge } from '../data/WorkerBridge';
 import { quoteIdentifier, formatSQLValue } from '../filters/FilterSQL';
+import { columnReads } from './columnReads';
 import type {
   DerivedColumnDef,
   DerivedColumnInfo,
@@ -106,6 +107,73 @@ const SET_RETURNING_MESSAGE =
  * which makes one row of the table.
  */
 const AGGREGATE_MESSAGE = 'sum() and other aggregates need a window to be a column: sum(x) OVER ()';
+
+/** The error of derived columns that read each other in a circle, or of one that reads itself. */
+function circularError(names: readonly string[], cause?: unknown): DerivedColumnError {
+  const cycle = names.map((name) => `"${name}"`);
+  return new DerivedColumnError(
+    `Circular dependency detected among derived columns: ${cycle.join(', ')}`,
+    { code: 'CIRCULAR_DEPENDENCY', details: { cycle }, ...(cause !== undefined && { cause }) },
+  );
+}
+
+/**
+ * The {@link circularError} of the column that reads itself, when that is
+ * what DuckDB refused with `err`, else `undefined`. In the layer that makes
+ * it, `SELECT *, (a + 1) AS "a" FROM …`, the name is an alias of the same
+ * SELECT, and DuckDB says so. It is DuckDB that tells, since the text can
+ * look like it in an expression that is fine.
+ *
+ * @param names - The columns `err` can be about.
+ */
+function selfReadError(err: unknown, names: readonly string[]): DerivedColumnError | undefined {
+  const [, read] =
+    /Column "(.*)" referenced that exists in the SELECT clause/.exec(errorText(err)) ?? [];
+  if (read === undefined) return undefined;
+  const name = names.find((n) => columnNameKey(n) === columnNameKey(read));
+  return name === undefined ? undefined : circularError([name], err);
+}
+
+/**
+ * `defs` with each column after the ones its expression reads, and otherwise
+ * in the order given: that very order when no column reads one after it, or
+ * when columns seem to read each other, as only a name that is no column's
+ * can make them (see {@link columnReads}).
+ */
+function inReadingOrder(defs: readonly DerivedColumnDef[]): DerivedColumnDef[] {
+  const byName = new Map<string, DerivedColumnDef[]>();
+  for (const def of defs) {
+    const key = columnNameKey(def.name);
+    byName.set(key, [...(byName.get(key) ?? []), def]);
+  }
+  const ordered = new Set<DerivedColumnDef>();
+  const open = new Set<DerivedColumnDef>();
+  let circular = false;
+  const place = (def: DerivedColumnDef): void => {
+    if (ordered.has(def)) return;
+    if (open.has(def)) {
+      circular = true;
+      return;
+    }
+    open.add(def);
+    if (def.kind === 'expression') {
+      for (const name of columnReads(def.expression)) {
+        for (const read of byName.get(name) ?? []) if (read.name !== def.name) place(read);
+      }
+    }
+    open.delete(def);
+    ordered.add(def);
+  };
+  for (const def of defs) place(def);
+  return circular ? [...defs] : [...ordered];
+}
+
+/** `err` as a `DerivedColumnError`: DuckDB's, as the cause of one coded `EXPRESSION_INVALID`. */
+export function toDerivedColumnError(err: unknown): DerivedColumnError {
+  return err instanceof DerivedColumnError
+    ? err
+    : new DerivedColumnError(errorText(err), { code: 'EXPRESSION_INVALID', cause: err });
+}
 
 /**
  * The number the next manager made on each bridge takes, which its helper
@@ -212,7 +280,8 @@ export class DerivedColumnManager {
    * Update a derived column's expression/name/values.
    * Validates, recreates VIEW (and helper table if vector). Returns updated info.
    * All or nothing: when any step fails, the column keeps its definition, and a
-   * vector column its helper table.
+   * vector column its helper table. Once it has landed, {@link getColumns} has
+   * the types it gave the columns that read this one.
    */
   async updateColumn(oldName: string, def: DerivedColumnDef): Promise<DerivedColumnInfo> {
     const oldIndex = this.columns.findIndex((c) => c.def.name === oldName);
@@ -269,6 +338,7 @@ export class DerivedColumnManager {
     const columns = [...this.columns];
     columns[oldIndex] = newInfo;
     await this.commitColumns(columns);
+    await this.redetectTypesBeside(newInfo);
 
     return newInfo;
   }
@@ -365,6 +435,7 @@ export class DerivedColumnManager {
     const columns = [...this.columns];
     columns[oldIndex] = newInfo;
     await this.commitColumns(columns);
+    await this.redetectTypesBeside(newInfo);
 
     return newInfo;
   }
@@ -459,6 +530,11 @@ export class DerivedColumnManager {
   /**
    * Recreate all derived columns from saved definitions (for session restore / undo).
    * Creates helper tables for vectors, then creates VIEW.
+   *
+   * Each column is added once the ones its expression reads are there, since
+   * an edit can make a column read one after it in the list. The columns
+   * keep the order of the list.
+   *
    * Skips columns that fail with a warning: one whose expression no longer
    * binds, and one named as a column of `columnNames` or one restored before
    * it, ignoring the case of ASCII letters as DuckDB does (`Total` beside
@@ -467,14 +543,17 @@ export class DerivedColumnManager {
    *
    * @param columnNames - The names of the columns of the table itself, which
    *   the derived columns are restored beside.
+   * @param onSkipped - Told of each column skipped, with why. An error of
+   *   DuckDB's is the `cause` of one coded `EXPRESSION_INVALID`.
    */
   async restoreColumns(
     defs: DerivedColumnDef[],
     columnNames: readonly string[] = [],
+    onSkipped?: (def: DerivedColumnDef, error: DerivedColumnError) => void,
   ): Promise<ColumnSchema[]> {
-    const restoredSchemas: ColumnSchema[] = [];
+    const restored = new Map<DerivedColumnDef, ColumnSchema>();
 
-    for (const def of defs) {
+    for (const def of inReadingOrder(defs)) {
       try {
         const taken = takenColumnName(def.name, [
           ...columnNames,
@@ -487,7 +566,7 @@ export class DerivedColumnManager {
           );
         }
         const info = await this.addColumn(def);
-        restoredSchemas.push({
+        restored.set(def, {
           name: def.name,
           type: info.detectedType,
           nullable: true,
@@ -497,10 +576,13 @@ export class DerivedColumnManager {
         });
       } catch (err) {
         console.warn(`Failed to restore derived column "${def.name}":`, err);
+        onSkipped?.(def, toDerivedColumnError(err));
       }
     }
 
-    return restoredSchemas;
+    const place = new Map(defs.map((def, i) => [def, i]));
+    this.columns.sort((a, b) => (place.get(a.def) ?? -1) - (place.get(b.def) ?? -1));
+    return defs.flatMap((def) => restored.get(def) ?? []);
   }
 
   /** Clean up: drop VIEW, drop all helper tables */
@@ -530,37 +612,18 @@ export class DerivedColumnManager {
   // --- Dependency tracking ---
 
   /**
-   * Find which existing derived columns an expression references.
-   * Strips single-quoted string literals first to avoid false positives.
+   * The derived columns the expression of the column `ownName` reads, by
+   * {@link columnReads}. Never itself, which DuckDB refuses (see
+   * {@link circularError}): a name only looks like a read of the column in
+   * `list_transform(l, lambda year: year + 1)`, and a column that read
+   * itself could be neither built beside another nor deleted.
    */
-  private getExpressionDependencies(expression: string, excludeName?: string): Set<string> {
+  private getExpressionDependencies(expression: string, ownName: string): Set<string> {
+    const reads = columnReads(expression);
     const deps = new Set<string>();
-
-    // Strip single-quoted string literals to avoid matching column names inside strings
-    const stripped = expression.replace(/'(?:[^'\\]|\\.)*'/g, '');
-
-    for (const info of this.columns) {
-      const name = info.def.name;
-      if (name === excludeName) continue;
-
-      // Check for quoted identifier: "column_name" (with DuckDB double-quote escaping)
-      const quotedPattern = `"${name.replace(/"/g, '""')}"`;
-      if (stripped.includes(quotedPattern)) {
-        deps.add(name);
-        continue;
-      }
-
-      // Check for unquoted identifier with word boundaries (case-insensitive).
-      // Only for names that are valid unquoted SQL identifiers.
-      if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(name)) {
-        const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const regex = new RegExp(`\\b${escaped}\\b`, 'i');
-        if (regex.test(stripped)) {
-          deps.add(name);
-        }
-      }
+    for (const { def } of this.columns) {
+      if (def.name !== ownName && reads.has(columnNameKey(def.name))) deps.add(def.name);
     }
-
     return deps;
   }
 
@@ -581,6 +644,7 @@ export class DerivedColumnManager {
     for (const col of expressions) {
       const allDeps = this.getExpressionDependencies(
         (col.def as { expression: string }).expression,
+        col.def.name,
       );
       // Only keep dependencies on other expression columns
       deps.set(col.def.name, new Set([...allDeps].filter((d) => exprNames.has(d))));
@@ -615,15 +679,8 @@ export class DerivedColumnManager {
     }
 
     if (sorted.length !== expressions.length) {
-      const inCycle = expressions
-        .filter((c) => !sorted.includes(c.def.name))
-        .map((c) => `"${c.def.name}"`);
-      throw new DerivedColumnError(
-        `Circular dependency detected among derived columns: ${inCycle.join(', ')}`,
-        {
-          code: 'CIRCULAR_DEPENDENCY',
-          details: { cycle: inCycle },
-        },
+      throw circularError(
+        expressions.map((c) => c.def.name).filter((name) => !sorted.includes(name)),
       );
     }
 
@@ -638,7 +695,10 @@ export class DerivedColumnManager {
     const dependents: string[] = [];
     for (const col of this.columns) {
       if (col.def.kind === 'expression') {
-        const deps = this.getExpressionDependencies((col.def as { expression: string }).expression);
+        const deps = this.getExpressionDependencies(
+          (col.def as { expression: string }).expression,
+          col.def.name,
+        );
         if (deps.has(columnName)) {
           dependents.push(col.def.name);
         }
@@ -676,7 +736,7 @@ export class DerivedColumnManager {
       if (/must appear in the GROUP BY clause/i.test(errorText(err))) {
         throw new DerivedColumnError(AGGREGATE_MESSAGE, { code: 'EXPRESSION_INVALID', cause: err });
       }
-      throw err;
+      throw selfReadError(err, [alias]) ?? err;
     }
   }
 
@@ -923,9 +983,36 @@ export class DerivedColumnManager {
     } catch (err) {
       this.columns = previous;
       await this.dropUnusedHelperTables();
-      throw err;
+      // An edited column was there to read when its expression was checked.
+      const names = columns.map((c) => c.def.name);
+      throw selfReadError(err, names) ?? err;
     }
     await this.dropUnusedHelperTables();
+  }
+
+  /**
+   * Read the types of the expression columns besides `edited` again, once
+   * the VIEW has its new definition: one that reads it, directly or through
+   * others, can have another type now. {@link getColumns} then has an info
+   * of its own for each that does. All of them are read, in one DESCRIBE,
+   * since the text does not tell every reader (`COLUMNS('…')`).
+   */
+  private async redetectTypesBeside(edited: DerivedColumnInfo): Promise<void> {
+    if (!this.columns.some((c) => c !== edited && c.def.kind === 'expression')) return;
+    try {
+      const rows = await this.bridge.query<{ column_name: string; column_type: string }>(
+        `DESCRIBE ${quoteIdentifier(this.viewName)}`,
+      );
+      const types = new Map(rows.map((row) => [row.column_name, row.column_type]));
+      this.columns = this.columns.map((info) => {
+        const type = types.get(info.def.name);
+        if (info === edited || info.def.kind === 'vector') return info;
+        if (type === undefined || type === info.detectedOriginalType) return info;
+        return { ...info, detectedType: mapDuckDBType(type), detectedOriginalType: type };
+      });
+    } catch {
+      // The edit itself has landed: the types stay as they were.
+    }
   }
 
   /**

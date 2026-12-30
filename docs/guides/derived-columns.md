@@ -347,6 +347,12 @@ number with an integer of any width, or a DECIMAL of any precision and
 scale, by value, so `INTEGER` made `BIGINT`, or `DECIMAL(12,3)` made
 `DECIMAL(13,4)`, keeps them. `replaceDerivedColumn` drops them the same way.
 
+The columns that read the edited one, directly or through others, can change
+type with it: with `due_copy = due`, a `due` made a `DATE` makes `due_copy` a
+`DATE`. Their entries in `state.schema`, their headers, charts and exports
+follow, and the filters on them are dropped by the same rule. One undo brings
+back the old types and the filters.
+
 ## Replacing a derived column (same-name + dependent re-validation)
 
 When an end-user _edits_ an existing expression, you usually want a
@@ -443,11 +449,14 @@ await Promise.all([a, b]);
 An `undo` called while an add runs waits for the add and undoes it; another
 `undo` or `redo` called while one waits or runs resolves `false`, and so do
 `undo`, `redo` and `resetToInitial` called while a load is under way, which
-would act on the session the load restores. A change still waiting or running
-when `loadData` or `clearSession` is called was meant for the old data and
-does not apply: an add or update resolves `{ success: false }`, a replacement
-resolves a `NOT_FOUND` error, a removal rejects with one, and an undo, redo or
-reset resolves `false`.
+would act on the session the load restores. A filter, a sort or a column
+change made while an `undo`, `redo` or `resetToInitial` rebuilds the derived
+columns is kept, unless it is of a derived column that goes, and the next
+`undo` takes it back. A change still waiting or running when `loadData` or
+`clearSession` is called was meant for the old data and does not apply: an add
+or update resolves `{ success: false }`, a replacement resolves a `NOT_FOUND`
+error, a removal rejects with one, and an undo, redo or reset resolves
+`false`.
 
 ## How the VIEW works
 
@@ -562,7 +571,7 @@ if (!existing.includes('revenue_per_user')) {
 - **`addDerivedColumn` returns `{ success, error }` instead of throwing.** This is deliberate — invalid expressions are a normal user-input error, not a crash. Check `success` before assuming the column exists.
 - **`random()`, `uuid()` and `now()` change with every query.** The grid, a filter and an export then disagree about the same row. See [Values that change with every query](#values-that-change-with-every-query).
 - **Vector length must equal total row count.** Not filtered row count. If you re-derive after a filter, pass a full-length array.
-- **Expression columns can reference earlier derived columns.** `col_b = col_a * 2` works _if_ `col_a` was added first. Circular references are rejected.
+- **Expression columns can read other derived columns.** `col_b = col_a * 2` works once `col_a` is there, and an edit can read a column added later. A column that reads itself, directly or through others, is refused (`CIRCULAR_DEPENDENCY`), and one that another reads cannot be deleted or renamed. The expression's text tells which columns it reads. A function, a type, a struct's field, quoted text or a comment that only shares a column's name does not count, so `year(ts)` can be a column named `year`. A lambda's parameter, a list comprehension's variable and a struct's unquoted key do count: give them names no derived column has.
 - **Renaming a derived column also retains its filters.** Filters referencing the old name get updated. Filters on base columns are untouched.
 - **Type changes drop filters on that column.** If a derived column's DuckDB type changes (e.g., a rewrite turns `INTEGER` into `VARCHAR`, `VARCHAR` into `JSON`, or `STRUCT(…)` into `INTEGER[]`), the old filter doesn't survive. Only a change within the integers (`INTEGER` to `BIGINT`) or within the DECIMALs keeps it.
 - **Undo/redo for derived changes is async.** `await` the result if you need to observe post-reconciliation state.

@@ -170,7 +170,7 @@ if (!result.success) console.warn(result.error);
 const x = await table.actions.addNestedFieldColumn('point', ['x']); // { success: true, name: 'point_x' }
 ```
 
-A name another column has in any letter case (`LABEL` beside `label`) is refused: DuckDB would read `label` for it. A session restore, an undo or a redo leaves such a derived column out, with a `console.warn` carrying a `DerivedColumnError` coded `DUPLICATE_NAME` (src/derived/DerivedColumnManager.ts, `restoreColumns`). An expression with no one value for each row, `unnest(tags)` or a bare `sum(price)`, resolves `{ success: false }` with a message that says what to write instead (a list function or a subquery; `sum(price) OVER ()`). An expression runs again in every query, so `random()`, `uuid()` and `now()` give a cell, its filter and its export different values: use `(hash(__rowid__) % 1000) / 1000.0`, or a vector column. Struct fields go by name or 1-based position, list positions start at 1, JSON indexes at 0 ([`docs/api-reference.md#extracting-a-nested-field`](./docs/api-reference.md#extracting-a-nested-field)).
+A name another column has in any letter case (`LABEL` beside `label`) is refused: DuckDB would read `label` for it. A session restore, an undo or a redo leaves such a derived column out, with a `console.warn` carrying a `DerivedColumnError` coded `DUPLICATE_NAME` and a `warning` event coded `DERIVED_COLUMN_NOT_RESTORED` (`details: { column, reason, code }`), as any derived column that cannot be rebuilt, such as one whose expression no longer binds (src/derived/DerivedColumnManager.ts, `restoreColumns`). An expression with no one value for each row, `unnest(tags)` or a bare `sum(price)`, resolves `{ success: false }` with a message that says what to write instead (a list function or a subquery; `sum(price) OVER ()`). An expression runs again in every query, so `random()`, `uuid()` and `now()` give a cell, its filter and its export different values: use `(hash(__rowid__) % 1000) / 1000.0`, or a vector column. Struct fields go by name or 1-based position, list positions start at 1, JSON indexes at 0 ([`docs/api-reference.md#extracting-a-nested-field`](./docs/api-reference.md#extracting-a-nested-field)).
 
 ### (d) Derived column — vector-based
 
@@ -391,7 +391,7 @@ if (!result.success) {
 }
 ```
 
-Use `replaceDerivedColumn` (no rename, structured error) when an end-user edits an existing expression. Use `updateDerivedColumn` for renames. The `derivedChange` event fires with `kind: 'replaced'` and `columnName: 'tip_pct'` on success.
+Use `replaceDerivedColumn` (no rename, structured error) when an end-user edits an existing expression. Use `updateDerivedColumn` for renames. The `derivedChange` event fires with `kind: 'replaced'` and `columnName: 'tip_pct'` on success. Either way, the columns that read the edited one take on the types it gives them, and the filters that no longer fit are dropped, on them as on the edited column.
 
 ### (k) Annotations — CRUD, JSON round-trip, severity filter, navigation
 

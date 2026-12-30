@@ -23,7 +23,7 @@
  *   root entry · ESM               11.84 kB   →  12.1 kB cap (2.2 %)
  *   advanced entry · ESM            2.14 kB   →   2.25 kB cap (5.1 %)
  *   stylesheet                     23.52 kB   →  23.7 kB cap (0.8 %)
- *   lazy ExportDialog chunk       114.89 kB   → 117 kB   cap (1.8 %)
+ *   lazy ExportDialog chunk       117.20 kB   → 120 kB   cap (2.4 %)
  *   lazy SQLFilterModal chunk       2.55 kB   →   2.6 kB cap (2.0 %)
  *   lazy DerivedColumnModal         3.80 kB   →   3.95 kB cap (3.9 %)
  *   lazy DerivedColumnEditPanel     3.22 kB   →   3.3 kB cap (2.5 %)
@@ -126,7 +126,12 @@
  * and those of a fourth (a navigation waiting for the view's new count,
  * the cursor's row kept or learned through a change of the view, one
  * queue of a table's operations for every session store), with those of a
- * fifth, at 114.89 kB.
+ * fifth, at 114.89 kB. Reading, storing and showing values as they are left
+ * it at 115.11 kB. The lexer that tells the columns an expression reads,
+ * derived columns rebuilt in the order they read each other and reported
+ * when they cannot be, the types of an edited column's readers, and the
+ * merge that keeps the edits made while an undo, a redo or a reset runs
+ * took it to 117.20 kB, and the cap to 120 kB.
  *
  * AnnotatedRowsTable chunk history. New with the annotated-rows filter, at
  * 2.25 kB: the DuckDB table of a table's annotated rows, kept current with
@@ -234,7 +239,7 @@ module.exports = [
   {
     name: 'lazy ExportDialog chunk · ESM',
     path: 'dist/VisualizationRegistry-*.js',
-    limit: '117 kB',
+    limit: '120 kB',
   },
   {
     name: 'lazy SQLFilterModal chunk · ESM',

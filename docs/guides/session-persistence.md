@@ -70,9 +70,11 @@ On mount:
    when its expression no longer binds, or when another column has its name
    in any letter case (`Total` restored beside a new file's `total`; see
    [Derived columns → Validation](./derived-columns.md#validation)), and a
-   base column of the same name keeps its place. An exact filter on a JSON
-   column saved without a `valueType`, as before 0.9, is given
-   `valueType: 'text'`, in the undo and redo entries too. An annotated
+   base column of the same name keeps its place. Each one that does not come
+   back emits a `warning` coded `DERIVED_COLUMN_NOT_RESTORED`, with its name
+   and the reason in `details`, and the next save leaves it out. An exact
+   filter on a JSON column saved without a `valueType`, as before 0.9, is
+   given `valueType: 'text'`, in the undo and redo entries too. An annotated
    filter keeps the annotated rows of the table it comes back to
 4. Subsequent mutations auto-save on a debounced timer
 

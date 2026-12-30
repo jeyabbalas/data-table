@@ -13,7 +13,12 @@
 import type { DerivedColumnDef, ExpressionColumnDef, VectorColumnDef } from '../derived/types';
 import { annotatedFilterMask } from '../filters/annotatedFilters';
 import { createSignal, batch, type Signal } from './Signal';
-import type { TableState, HiddenColumnInfo } from './State';
+import {
+  consistentColumnOrder,
+  mergeMissingColumns,
+  type TableState,
+  type HiddenColumnInfo,
+} from './State';
 import type { Filter, SortColumn } from './types';
 
 /**
@@ -274,6 +279,130 @@ export function applySnapshot(state: TableState, snapshot: StateSnapshot): void 
       );
     }
   });
+}
+
+/** `items` in groups by `key`, the groups and their items in the order given. */
+function groupBy<T>(items: readonly T[], key: (item: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const group = groups.get(key(item));
+    if (group) group.push(item);
+    else groups.set(key(item), [item]);
+  }
+  return groups;
+}
+
+/**
+ * `edited`, a snapshot of a state that was `from` before some edits, as it
+ * would be had they been made to `onto` instead.
+ *
+ * For an undo, a redo or a reset, which takes a table from `from` to `onto`
+ * while DuckDB rebuilds the derived columns: an edit made meanwhile is kept,
+ * and so is all the step did. Each field goes by itself. One no edit changed
+ * is `onto`'s, one the step did not change is `edited`'s, and one that both
+ * changed is merged: `onto`'s for the columns the step changes, `edited`'s
+ * for the rest. The step changes the columns whose part of the field it
+ * changes, and the derived columns it adds or removes. In a list, a column
+ * the step puts back goes beside its neighbour in `onto`. The derived columns
+ * are `onto`'s: a change of them waits for the step to end.
+ *
+ * @param retyped - The columns the step gives another type, on which a filter
+ *   made for the old one would fail: their filters are `onto`'s.
+ */
+export function rebaseSnapshot(
+  edited: StateSnapshot,
+  from: StateSnapshot,
+  onto: StateSnapshot,
+  retyped: ReadonlySet<string> = new Set(),
+): StateSnapshot {
+  const names = (snapshot: StateSnapshot) =>
+    new Set(snapshot.derivedColumns.map((def) => def.name));
+  const [before, after] = [names(from), names(onto)];
+  const removed = new Set([...before].filter((name) => !after.has(name)));
+  const addedOrRemoved = new Set([...removed, ...[...after].filter((name) => !before.has(name))]);
+
+  const mergeList = <T>(
+    lists: [edited: T[], from: T[], onto: T[]],
+    key: (item: T) => string,
+    equal: (a: T[], b: T[]) => boolean,
+    steps: ReadonlySet<string>,
+  ): T[] => {
+    if (equal(lists[0], lists[1])) return lists[2];
+    const [e, f, o] = lists.map((list) => groupBy(list, key)) as [
+      Map<string, T[]>,
+      Map<string, T[]>,
+      Map<string, T[]>,
+    ];
+    const byStep = (name: string) =>
+      steps.has(name) || !equal(f.get(name) ?? [], o.get(name) ?? []);
+    const kept = [...e.keys()].filter((name) => !byStep(name));
+    // `onto` still has the columns the edits took out, such as one hidden.
+    // They stay out.
+    const placed = [...o.keys()].filter((name) => byStep(name) || e.has(name));
+    return mergeMissingColumns(kept, placed).flatMap(
+      (name) => (byStep(name) ? o : e).get(name) ?? [],
+    );
+  };
+  const mergeNames = (field: 'visibleColumns' | 'columnOrder' | 'pinnedColumns') =>
+    mergeList(
+      [edited[field], from[field], onto[field]],
+      (name) => name,
+      stringArraysEqual,
+      addedOrRemoved,
+    );
+  const mergeMap = <V>(
+    [e, f, o]: [edited: Map<string, V>, from: Map<string, V>, onto: Map<string, V>],
+    equal: (a: Map<string, V>, b: Map<string, V>) => boolean,
+  ): Map<string, V> => {
+    if (equal(e, f)) return o;
+    const only = (map: Map<string, V>, name: string) =>
+      new Map(map.has(name) ? [[name, map.get(name)!]] : []);
+    const byStep = (name: string) =>
+      addedOrRemoved.has(name) || !equal(only(f, name), only(o, name));
+    return new Map([
+      ...[...e].filter(([name]) => !byStep(name)),
+      ...[...o].filter(([name]) => byStep(name)),
+    ]);
+  };
+
+  const hiddenColumnInfo = new Map<string, HiddenColumnInfo>();
+  const neighbor = (name: string | null) => (name !== null && removed.has(name) ? null : name);
+  for (const [name, info] of mergeMap(
+    [edited.hiddenColumnInfo, from.hiddenColumnInfo, onto.hiddenColumnInfo],
+    hiddenInfoMapsEqual,
+  )) {
+    hiddenColumnInfo.set(name, {
+      ...info,
+      leftNeighbor: neighbor(info.leftNeighbor),
+      rightNeighbor: neighbor(info.rightNeighbor),
+    });
+  }
+
+  return {
+    filters: mergeList(
+      [edited.filters, from.filters, onto.filters],
+      (filter) => filter.column,
+      filtersEqual,
+      new Set([...addedOrRemoved, ...retyped]),
+    ),
+    sortColumns: mergeList(
+      [edited.sortColumns, from.sortColumns, onto.sortColumns],
+      (sort) => sort.column,
+      sortColumnsEqual,
+      addedOrRemoved,
+    ),
+    ...consistentColumnOrder(
+      mergeNames('visibleColumns'),
+      mergeNames('columnOrder'),
+      mergeNames('pinnedColumns'),
+    ),
+    columnWidths: mergeMap(
+      [edited.columnWidths, from.columnWidths, onto.columnWidths],
+      numberMapsEqual,
+    ),
+    hiddenColumnInfo,
+    derivedColumns: onto.derivedColumns,
+  };
 }
 
 /**

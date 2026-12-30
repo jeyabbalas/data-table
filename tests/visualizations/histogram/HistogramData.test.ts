@@ -285,7 +285,12 @@ describe('fetchHistogramData', () => {
     );
     expect(statsSQL).toContain('CAST(MIN(__dt_f) AS DOUBLE) as min');
     expect(statsSQL).toContain('CAST(MAX(__dt_f) AS DOUBLE) as max');
-    expect(statsSQL).toContain('CAST(APPROX_QUANTILE(__dt_f, 0.5) AS DOUBLE) as median');
+    // The three quartiles come from one aggregate, which DuckDB computes once
+    // however often it is written.
+    const quartiles = 'APPROX_QUANTILE(__dt_f, [0.25, 0.5, 0.75])';
+    expect(statsSQL).toContain(`CAST((${quartiles})[1] AS DOUBLE) as q1`);
+    expect(statsSQL).toContain(`CAST((${quartiles})[2] AS DOUBLE) as median`);
+    expect(statsSQL).toContain(`CAST((${quartiles})[3] AS DOUBLE) as q3`);
     expect(statsSQL).toContain('COUNT(DISTINCT __dt_f) as distinct_count');
     expect(statsSQL).toContain('COUNT(__dt_v) - COUNT(__dt_f) as non_finite_count');
     // Line 1 and the percentages still count every value.
@@ -293,6 +298,9 @@ describe('fetchHistogramData', () => {
     // Filtering the stats alone is not enough: casting an infinite bin index
     // to INTEGER fails, so the bin query leaves the non-finite rows out too.
     expect(binsSQL).toContain('WHERE "price" IS NOT NULL AND isfinite(CAST("price" AS DOUBLE))');
+    // DuckDB runs a HAVING on the bar's number as a filter on the scan, which
+    // works out the bar of every row twice.
+    expect(binsSQL).not.toContain('HAVING');
     expect(result.nonFiniteCount).toBe(30);
     expect(result.total).toBe(1035);
   });

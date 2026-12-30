@@ -406,9 +406,8 @@ function buildNumericTimeHistogramSQL(
       COUNT(*) as count
     FROM ${tbl}
     ${whereSQL}
-    GROUP BY bin_idx
-    HAVING bin_idx >= 0 AND bin_idx < ${numBins}
-    ORDER BY bin_idx
+    GROUP BY 1
+    ORDER BY 1
   `;
 }
 

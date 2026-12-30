@@ -67,6 +67,70 @@ describe('column stats — NULL semantics, return types, distinct counts', () =>
       expect(stats.median!).toBeLessThanOrEqual(3);
     });
 
+    describe('the quartiles', () => {
+      /** 5,000 values of a type, one in seven NULL, and their stats. */
+      const statsOf = async (type: string, value: string) => {
+        const t = tableName('quartiles');
+        await harness.conn.query(
+          `CREATE TABLE "${t}" AS
+           SELECT CASE WHEN i % 7 = 0 THEN NULL ELSE CAST(${value} AS ${type}) END AS v
+           FROM range(5000) r(i)`,
+        );
+        const checkFinite = type === 'FLOAT' || type === 'DOUBLE';
+        const { q1, median, q3 } = await fetchColumnStats(t, 'v', [], bridge, checkFinite);
+        return { table: t, quartiles: { q1, median, q3 } };
+      };
+      /** The same quartiles, each asked for by itself. */
+      const oneByOne = async (table: string, value: string) => {
+        const quantile = (q: number) => `CAST(APPROX_QUANTILE(${value}, ${q}) AS DOUBLE)`;
+        const [row] = await bridge.query(`
+          SELECT ${quantile(0.25)} AS q1, ${quantile(0.5)} AS median, ${quantile(0.75)} AS q3
+          FROM "${table}" WHERE isfinite(CAST(v AS DOUBLE))`);
+        return row as { q1: number; median: number; q3: number };
+      };
+
+      it.each([
+        ['TINYINT', '(i * 37 % 240) - 120'],
+        ['UTINYINT', 'i * 37 % 250'],
+        ['INTEGER', '(i * 7919 % 100003) - 50000'],
+        ['BIGINT', 'i * 7919 % 100003 + 1790000000000000000'],
+        ['UBIGINT', '18446744073709551615::HUGEINT - i * 7919 % 100003'],
+        ['HUGEINT', '(i * 7919 % 100003)::HUGEINT * 100000000000000000000'],
+        ['UHUGEINT', '(i * 7919 % 100003)::HUGEINT * 100000000000000000000'],
+        ['DOUBLE', "CASE WHEN i % 11 = 0 THEN 'NaN' ELSE (i * 7919 % 100003) / 7 END"],
+      ])('%s: they are the ones DuckDB gives one by one', async (type, value) => {
+        const { table, quartiles } = await statsOf(type, value);
+        expect(quartiles).toEqual(await oneByOne(table, 'v'));
+        expect(quartiles.q1!).toBeLessThan(quartiles.q3!);
+      });
+
+      it('FLOAT: they are those ones, as FLOATs', async () => {
+        const { table, quartiles } = await statsOf('FLOAT', '(i * 7919 % 100003) / 7');
+        const { q1, median, q3 } = await oneByOne(table, 'v');
+        expect(quartiles).toEqual({
+          q1: Math.fround(q1),
+          median: Math.fround(median),
+          q3: Math.fround(q3),
+        });
+      });
+
+      it.each([
+        ['DECIMAL(4,1)', '(i * 37 % 9000) / 10', 1],
+        ['DECIMAL(10,2)', '(i * 7919 % 100003) / 100', 2],
+        ['DECIMAL(18,4)', '(i * 7919 % 100003) / 100000', 4],
+        ['DECIMAL(38,18)', '(i * 7919 % 100003) / 1000', 9],
+      ])('%s: they keep their decimals', async (type, value, digits) => {
+        const { table, quartiles } = await statsOf(type, value);
+        // One by one, DuckDB rounds a DECIMAL's to whole numbers: 0 and 1
+        // for a column of 0.0000 to 1.0000.
+        const exact = await oneByOne(table, 'CAST(v AS DOUBLE)');
+        const unit = 10 ** -digits;
+        for (const name of ['q1', 'median', 'q3'] as const) {
+          expect(Math.abs(quartiles[name]! - exact[name])).toBeLessThanOrEqual(unit);
+        }
+      });
+    });
+
     it('integer columns are cast to DOUBLE: stats are JS numbers, not BigInt', async () => {
       const t = tableName('integer');
       await harness.conn.query(

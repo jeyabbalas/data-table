@@ -89,7 +89,10 @@ bridge keep their tables and continue working.
 
 - **Distinct `tableName` per table.** DuckDB creates one table per call;
   reusing a name replaces the previous one's data. `tableName: 'trips'` and
-  `tableName: 'users'` stay separate inside one DuckDB database. Never give
+  `tableName: 'users'` stay separate inside one DuckDB database. DuckDB
+  ignores the case of ASCII letters in a table's name, so `Trips` and `trips`
+  are the same name on a shared bridge: the second table replaces the first
+  one's data, and destroying either drops it for both. Never give
   a table a name another table on the bridge has had, even after that one
   cleared its session or loaded other data: it drops the tables it left
   behind by name when it next loads or is destroyed.

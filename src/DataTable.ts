@@ -56,6 +56,7 @@ import { createTableState } from './core/State';
 import { type Strings, type DeepPartial, defaultStrings, mergeStrings } from './core/Strings';
 import { isStylesheetLoaded } from './core/stylesheet';
 import type { TableEvents } from './core/TableEvents';
+import { sameTableName } from './core/tableNames';
 import type { ColumnSchema, Filter, SortColumn } from './core/types';
 import { UndoManager } from './core/UndoManager';
 import type { DataFormat } from './data/DataLoader';
@@ -1647,8 +1648,9 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
   // one behind landed, failed or was superseded.
   const strandedTables = new Set<string>();
   actions.setOnBaseTableReplaced((tableName) => strandedTables.add(tableName));
-  // The table names loads in flight are making. A reclaim leaves them alone:
-  // a stranded table of the same name is being replaced in place.
+  // The table names loads in flight are making, one entry for each load. A
+  // reclaim leaves them alone: a stranded table of the same name is being
+  // replaced in place.
   const loadingTableNames: string[] = [];
 
   /** Drop a base table, and with it the DuckDB table of its annotated rows. */
@@ -1752,22 +1754,26 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
       }
       // Reclaim the base table the load replaced now that the new one is
       // live, and any other left behind (see `strandedTables`), a
-      // superseded load's own included. Skip the live table's own name —
-      // `CREATE OR REPLACE TABLE` already replaced it atomically in the
-      // loader, and a redundant DROP would race with the live table — and
-      // any a load still in flight is making. Best-effort: a DROP failure
+      // superseded load's own included. Best-effort: a DROP failure
       // must not turn a successful load into a thrown error — we only leak
       // one orphan in that worst case.
-      const newBaseTableName = state.baseTableName.get() ?? state.tableName.get();
-      const reclaim = [...strandedTables];
-      strandedTables.clear();
       if (typeof bridge.dropTable === 'function') {
-        for (const name of reclaim) {
-          if (name === newBaseTableName) continue;
-          if (loadingTableNames.includes(name) && name !== targetTableName) {
-            strandedTables.add(name);
+        for (const name of [...strandedTables]) {
+          // Asked anew before each DROP: another load can start or land while
+          // one is awaited. A name another load is making stays, for that
+          // load to replace or to drop, and so does the table a load running
+          // now replaces, which one rejected for its options puts back.
+          if (!strandedTables.has(name)) continue;
+          if (sameTableName(name, actions.getReplacedTable())) continue;
+          if (sameTableName(name, state.baseTableName.get() ?? state.tableName.get())) {
+            // The live table: `CREATE OR REPLACE TABLE` replaced the one
+            // left behind.
+            strandedTables.delete(name);
             continue;
           }
+          const making = loadingTableNames.filter((loading) => sameTableName(loading, name));
+          if (making.length > (sameTableName(name, targetTableName) ? 1 : 0)) continue;
+          strandedTables.delete(name);
           try {
             await dropBaseTable(name);
           } catch (err) {

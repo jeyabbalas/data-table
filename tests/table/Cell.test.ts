@@ -703,5 +703,33 @@ describe('CellRenderer', () => {
       // US locale uses comma for thousands and period for decimal
       expect(result).toMatch(/1.?234/);
     });
+
+    it.each([undefined, 'en-US', 'de-DE', 'fr-CH', 'hi-IN', 'ar-EG'])(
+      'writes a decimal as Number.toLocaleString does (locale %s)',
+      (locale) => {
+        const localized = new CellRenderer({ locale });
+        // None the grid writes in scientific notation.
+        for (const value of [0, -0, 0.01, 0.5, -1.25, 12.34565, 1234.56789, 999999.99999, 1e5]) {
+          expect(localized.formatValue(value, 'decimal')).toBe(
+            value.toLocaleString(locale, { minimumFractionDigits: 0, maximumFractionDigits: 4 }),
+          );
+        }
+      },
+    );
+
+    it('makes one formatter for the decimals of all its cells', () => {
+      const made = vi.spyOn(Intl, 'NumberFormat');
+      // With options, `toLocaleString` makes a formatter each time.
+      const perValue = vi.spyOn(Number.prototype, 'toLocaleString');
+      try {
+        const localized = new CellRenderer({ locale: 'de-DE' });
+        for (let i = 0; i < 100; i++) localized.formatValue(i + 0.25, i % 2 ? 'float' : 'decimal');
+        expect(localized.formatValue(1234.5, 'float')).toBe('1.234,5');
+        expect(made.mock.calls.length + perValue.mock.calls.length).toBe(1);
+      } finally {
+        made.mockRestore();
+        perValue.mockRestore();
+      }
+    });
   });
 });

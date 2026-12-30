@@ -113,6 +113,11 @@ export interface CellOptions {
 export class CellRenderer {
   private readonly classPrefix: string;
   private readonly locale: string | undefined;
+  /**
+   * The formatter of every decimal cell, made for the first one: making one
+   * for each value took longer than all else a scroll step does.
+   */
+  private decimalFormat: Intl.NumberFormat | null = null;
 
   constructor(options: CellOptions = {}) {
     this.classPrefix = options.classPrefix ?? 'dt';
@@ -271,10 +276,11 @@ export class CellRenderer {
       if (scientific !== null) {
         return scientific;
       }
-      return value.toLocaleString(this.locale, {
+      this.decimalFormat ??= new Intl.NumberFormat(this.locale, {
         minimumFractionDigits: 0,
         maximumFractionDigits: 4,
       });
+      return this.decimalFormat.format(value);
     }
     return String(value);
   }

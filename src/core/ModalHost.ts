@@ -197,6 +197,17 @@ function deepActiveElement(): Element | null {
   return active;
 }
 
+/**
+ * Whether focus is on a control inside `dialog`; on the dialog itself does
+ * not count. Asked of the dialog's own root, which names the host of a
+ * shadow root for the focus inside it: a control that keeps its fields in one
+ * counts too.
+ */
+function focusIsInside(dialog: HTMLElement): boolean {
+  const active = (dialog.getRootNode() as Document | ShadowRoot).activeElement;
+  return !!active && active !== dialog && dialog.contains(active);
+}
+
 const FOCUSABLE_SELECTOR = [
   'a[href]',
   'button:not([disabled])',
@@ -401,9 +412,11 @@ export class ModalHost {
 
     // Initial focus. Deferred to the next frame so any lazy-rendered content
     // (CodeMirror, async form setup) has a chance to mount, and the target
-    // picked then, so it is one of the controls that did.
+    // picked then, so it is one of the controls that did. Focus that is on a
+    // control of the dialog by then stays there: its owner put it there after
+    // opening it (the SQL filter modal, on its editor), or the user did.
     const focusNow = () => {
-      if (!this._isOpen) return;
+      if (!this._isOpen || focusIsInside(dialog)) return;
       const target = this.resolveInitialFocus();
       if (!target) return;
       try {

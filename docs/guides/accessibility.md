@@ -549,9 +549,10 @@ outcomes, and where `F8` landed (see
 When a dialog opens (`role="dialog"`), focus moves to its designated field,
 or else to the first control inside it that is shown: one a stylesheet hides,
 such as the filter panel's Clear button before its column has a filter, is
-skipped. `Tab` cycles within the dialog, stopping once on a radio group as the
-browser does; `Escape` dismisses it and returns focus to the control that
-opened it.
+skipped. Focus that is already on a control of the dialog stays there, so an
+expression filter opened from its chip is ready to type in. `Tab` cycles
+within the dialog, stopping once on a radio group as the browser does;
+`Escape` dismisses it and returns focus to the control that opened it.
 
 - **Focus trap.** Tab can't escape the dialog while it's open.
 - **Keyboard deferral.** The grid's keyboard handler bails out while any of

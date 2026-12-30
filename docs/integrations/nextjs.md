@@ -2,48 +2,10 @@
 
 The library is browser-only — no SSR support. Next.js patterns for
 client-only components differ between the App Router (Next 13+) and the
-Pages Router. Both are covered here, after one step that both need.
-
-## First: serve the library's worker
-
-Next.js does not put the library's worker script where the browser can load
-it. The app builds, and then shows a blank page: `createDataTable()` rejects
-with a `WorkerInitError` coded `WORKER_CRASHED`. Serve a copy of the script
-from `public/`, and tell the library its URL.
-
-1. **Copy the script on every install.** Its file name changes with every
-   release, and it belongs to its version of the library, so let a
-   `postinstall` script look it up:
-
-   ```js
-   // scripts/copy-data-table-worker.mjs
-   import { copyFileSync, mkdirSync, readdirSync } from 'node:fs';
-
-   const assets = new URL('./assets/', import.meta.resolve('@jeyabbalas/data-table'));
-   const worker = readdirSync(assets).find((name) => /^worker-.*\.js$/.test(name));
-   const publicDir = new URL('../public/', import.meta.url);
-
-   mkdirSync(publicDir, { recursive: true });
-   copyFileSync(new URL(worker, assets), new URL('dt-worker.js', publicDir));
-   ```
-
-   ```json
-   {
-     "scripts": {
-       "postinstall": "node scripts/copy-data-table-worker.mjs"
-     }
-   }
-   ```
-
-   Run `npm install` once more to make the first copy, and add
-   `public/dt-worker.js` to `.gitignore`. In a Dockerfile, copy `scripts/`
-   before the install step.
-
-2. **Pass the URL** in every `createDataTable()` call, as the examples below
-   do: `bridgeOptions: { workerUrl: '/dt-worker.js' }`. With a `basePath` in
-   your Next.js config, put it in front: `'/my-base/dt-worker.js'`. A
-   `WorkerBridge` you create yourself takes the same option:
-   `new WorkerBridge({ workerUrl: '/dt-worker.js' })`.
+Pages Router. Both are covered here. Next.js serves the library's Web Worker
+by itself, with Turbopack and with webpack, in `next dev` and in
+`next build`; an app that ran 0.10.1 or older has
+[something to remove](#an-app-set-up-for-0101-or-older).
 
 ## App Router — Next 13+
 
@@ -69,7 +31,6 @@ export function DataTableView({ source }: { source: string }) {
     void createDataTable({
       container: hostRef.current,
       source,
-      bridgeOptions: { workerUrl: '/dt-worker.js' },
     })
       .then((t) => {
         if (cancelled) {
@@ -211,7 +172,7 @@ const bundles = {
 await createDataTable({
   container,
   source,
-  bridgeOptions: { workerUrl: '/dt-worker.js', duckdbBundles: bundles },
+  bridgeOptions: { duckdbBundles: bundles },
 });
 ```
 
@@ -238,6 +199,21 @@ worker. Size the table's container in a stylesheet: the policy drops
 `style` attributes. See
 [CSP and offline](../guides/csp-and-offline.md#the-content-security-policy).
 
+## An app set up for 0.10.1 or older
+
+Up to 0.10.1, Next.js could not find the library's worker script. The app
+built, and then showed a blank page: `createDataTable()` rejected with a
+`WorkerInitError` coded `WORKER_CRASHED`. This page had you copy the script to
+`public/dt-worker.js` on every install, and pass
+`bridgeOptions: { workerUrl: '/dt-worker.js' }`.
+
+From 0.10.2 on you need neither. An app that has both keeps working, as long
+as its `postinstall` script goes on copying the file, which belongs to one
+version of the library. To take them out, remove the `workerUrl` from every
+`createDataTable()` and `new WorkerBridge()` call, then the script and
+`public/dt-worker.js`. Keep both if an `assetPrefix` puts your scripts on
+another origin than the page: a browser starts no worker from there.
+
 ## Route-change cleanup
 
 Next.js unmounts route-component trees on navigation, which runs the
@@ -248,7 +224,7 @@ If session persistence is enabled (default), filters/columns restore.
 
 - **`'use client'` is non-inheritable.** Every component that touches browser-only APIs needs it or must be imported from one that has it.
 - **Don't import the library in a server component.** Even a top-level `import` evaluates during SSR. Confine library imports to client components.
-- **`WORKER_CRASHED`, or a blank page.** The worker's copy is missing, or its URL is: open `/dt-worker.js` in the browser, and see [First: serve the library's worker](#first-serve-the-librarys-worker).
+- **`WORKER_CRASHED`, or a blank page.** The library is 0.10.1 or older, or the app still passes the `workerUrl` it needed then, and the copy of the worker is gone: see [An app set up for 0.10.1 or older](#an-app-set-up-for-0101-or-older).
 - **`next/dynamic`'s loading state is your friend.** Render a skeleton or spinner during the client-only load instead of a blank area.
 - **Streaming SSR and React 18.** The library's mounting happens in `useEffect`, which only runs after hydration. Streaming doesn't change that — the table appears after the component hydrates.
 

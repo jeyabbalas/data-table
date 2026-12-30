@@ -67,8 +67,74 @@ function emitStylesTypeStubPlugin(): Plugin {
   };
 }
 
+/**
+ * Vite's library build writes the library's worker as
+ *
+ *     new Worker(new URL(new URL("assets/worker-X.js", import.meta.url).href,
+ *       "" + import.meta.url), { type: "module" })
+ *
+ * which a browser follows, and which several bundlers of the apps that
+ * install the library do not (see `bundlerFormsPlugin`).
+ */
+const VITE_WORKER =
+  /new Worker\(new URL\(\s*(?:\/\*[^*]*\*\/\s*)?new URL\("(assets\/worker-[\w-]+\.js)", import\.meta\.url\)\.href,\s*"" \+ import\.meta\.url\s*\), \{ type: "module" \}\)/g;
+
+/** `{ X } = await import(…)`, by which Vite 6 and older misread the import. */
+const DESTRUCTURED_IMPORT = /\}\s*=\s*await\s+import\([^)]*\)/;
+
+/**
+ * Plugin to put the built modules in the form that the bundlers of the apps
+ * that install the library expect. Fails the build when it cannot, rather
+ * than let a new Vite or rolldown bring either problem back unseen.
+ *
+ * - It writes the worker as `new Worker(new URL("./assets/worker-X.js",
+ *   import.meta.url), { type: "module" })`, the form Next.js, Nuxt, Vite,
+ *   webpack and Rspack all emit the file for. The `./` is part of it: Nuxt
+ *   has an alias named `assets`, which would take the path without it.
+ * - It refuses a `{ X } = await import(…)`. Vite 6 and older take the names
+ *   of such a statement for the module's exports, whatever comes after the
+ *   import, so with rolldown's `.then((e) => e.n)` there X is undefined.
+ *
+ * `tests/dist.bundler-forms.test.ts` checks both in `dist/`.
+ */
+function bundlerFormsPlugin(): Plugin {
+  return {
+    name: 'bundler-forms',
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
+        let workers = 0;
+        for (const chunk of Object.values(bundle)) {
+          if (chunk.type !== 'chunk') continue;
+          const code = chunk.code.replace(VITE_WORKER, (found, file: string) => {
+            workers += 1;
+            // As many lines as before, so the source map still fits.
+            const lines = '\n'.repeat(found.split('\n').length - 1);
+            return `new Worker(new URL("./${file}", import.meta.url), { type: "module" })${lines}`;
+          });
+          if (code !== chunk.code) chunk.code = code;
+          const misread = DESTRUCTURED_IMPORT.exec(code);
+          if (misread) {
+            this.error(
+              `${chunk.fileName} has \`${misread[0]}\`, which Vite 6 and older misread. ` +
+                'Await the import in one statement, and take its exports in another that ' +
+                'the bundler does not join to it, as `TableContainer.loadPanel` does.',
+            );
+          }
+        }
+        if (workers !== 1) {
+          this.error(
+            `Found ${workers} library workers to rewrite, not 1: Vite has changed how it ` +
+              'writes `new Worker(new URL(…))`. Bring VITE_WORKER in vite.config.ts up to date.',
+          );
+        }
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [buildStylesPlugin(), emitStylesTypeStubPlugin()],
+  plugins: [buildStylesPlugin(), emitStylesTypeStubPlugin(), bundlerFormsPlugin()],
   // Asset URLs (used by `new Worker(new URL(...), import.meta.url)` rewrites)
   // must be relative so they resolve correctly from the bundle's installed
   // location in `node_modules/@jeyabbalas/data-table/dist/`. The default `/`

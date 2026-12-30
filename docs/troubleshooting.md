@@ -129,7 +129,7 @@ The library uses a `--dt-stylesheet-loaded` CSS custom property as a load sentin
 
 The library needs `window`/`document`/`Worker`. Any SSR framework will attempt to render it on the server and crash or ship empty HTML.
 
-In Next.js and Nuxt, a table that is client-only and still blank is missing the library's worker: the console has a `WorkerInitError`, or `Failed to construct the library's worker`. Copy the worker to `public/` first, as the [Next.js](./integrations/nextjs.md#first-serve-the-librarys-worker) and [Nuxt](./integrations/nuxt.md#first-serve-the-librarys-worker) guides show, and pass its URL.
+In Next.js and Nuxt, a table that is client-only and still blank may be missing the library's worker: the console has a `WorkerInitError`, or `Failed to construct the library's worker`. Up to 0.10.1 neither served it: upgrade to 0.10.2 or later. An app that still passes the `workerUrl` it needed then must keep the copy of the worker current, or drop both ([Next.js](./integrations/nextjs.md#an-app-set-up-for-0101-or-older), [Nuxt](./integrations/nuxt.md#an-app-set-up-for-0101-or-older)). Nuxt 3's dev server needs [a setting](./integrations/nuxt.md#nuxt-3-leave-the-library-out-of-pre-bundling).
 
 Fix for Next.js App Router:
 
@@ -149,7 +149,6 @@ export default function TablePage() {
       const t = await createDataTable({
         container: ref.current,
         source: '/data.csv',
-        bridgeOptions: { workerUrl: '/dt-worker.js' }, // the copy in public/
       });
       if (cancelled) {
         await t.destroy();
@@ -205,7 +204,7 @@ Two workers are involved. The library's worker is a module worker, the `assets/w
 | `WORKER_INIT_TIMEOUT`, after `initializeTimeoutMs` (30 s by default)                                                                                         | DuckDB's `mainModule`, the `.wasm`, did not load or compile. See below.                                                                                                                                                                                                                          | Fix the cause the console names.                                                                                                         |
 | `LoadError`, `LOAD_PARSE_FAILED`, on every load, a CSV's too, about an `XMLHttpRequest`                                                                      | DuckDB cannot fetch its ICU extension, which every load needs: `extensions.duckdb.org` is out of reach, or blocked by `connect-src`.                                                                                                                                                             | Mirror the extensions, and set an absolute `custom_extension_repository` before anything loads. A relative one fails with `Invalid URL`. |
 
-The second row has a cause that no policy is part of: a build tool that moves the library away from its worker file. `vite dev` does with Vite 5, 6 and 7: [leave the library out of pre-bundling](./integrations/vite.md#vite-5-6-and-7-leave-the-library-out-of-pre-bundling). [Next.js](./integrations/nextjs.md#first-serve-the-librarys-worker) and [Nuxt](./integrations/nuxt.md#first-serve-the-librarys-worker) do in every build: serve a copy of the worker, and pass its URL as `bridgeOptions.workerUrl`.
+The second row has a cause that no policy is part of: a build tool that moves the library away from its worker file. `vite dev` does with Vite 5, 6 and 7, and so does Nuxt 3's dev server: leave the library out of pre-bundling, in [Vite](./integrations/vite.md#vite-5-6-and-7-leave-the-library-out-of-pre-bundling) or in [Nuxt](./integrations/nuxt.md#nuxt-3-leave-the-library-out-of-pre-bundling). With the library at 0.10.1 or older, Next.js and Nuxt do in every build: upgrade.
 
 A `.wasm` that does not load or compile times out instead of failing at once: DuckDB-WASM leaves that error unhandled, in DuckDB's worker, so nothing reports it but the timeout. DevTools' console has it, in Chromium's words (other browsers word them differently). The causes:
 

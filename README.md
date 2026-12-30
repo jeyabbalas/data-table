@@ -302,13 +302,22 @@ import { onMounted, onBeforeUnmount, ref } from 'vue';
 import { createDataTable, type DataTable } from '@jeyabbalas/data-table';
 import '@jeyabbalas/data-table/styles';
 
+const props = defineProps<{ source: File | string }>();
 const host = ref<HTMLElement | null>(null);
 let table: DataTable | undefined;
+let cancelled = false;
 
 onMounted(async () => {
-  if (host.value) table = await createDataTable({ container: host.value, source: props.source });
+  if (!host.value) return;
+  const created = await createDataTable({ container: host.value, source: props.source });
+  if (cancelled) {
+    await created.destroy(); // the component went away while the table was loading
+    return;
+  }
+  table = created;
 });
 onBeforeUnmount(async () => {
+  cancelled = true;
   if (table && !table.isDestroyed()) await table.destroy();
 });
 </script>

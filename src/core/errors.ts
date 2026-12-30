@@ -268,9 +268,14 @@ export class ConfigurationError extends DataTableError {
  *
  * @example
  * useEffect(() => {
+ *   let cancelled = false;
  *   let table: DataTable | undefined;
- *   createDataTable(opts).then((t) => { table = t; });
+ *   void createDataTable(opts).then((t) => {
+ *     if (cancelled) void t.destroy(); // unmounted while it was loading
+ *     else table = t;
+ *   });
  *   return () => {
+ *     cancelled = true;
  *     if (table && !table.isDestroyed()) void table.destroy();
  *   };
  * }, []);

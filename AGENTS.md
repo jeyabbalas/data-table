@@ -298,13 +298,22 @@ useEffect(() => {
 
 ```ts
 let table: DataTable | undefined;
+let cancelled = false;
 onMounted(async () => {
-  table = await createDataTable({ container: el.value, source });
+  const t = await createDataTable({ container: el.value!, source });
+  if (cancelled) {
+    await t.destroy(); // the component went away while the table was loading
+    return;
+  }
+  table = t;
 });
 onBeforeUnmount(async () => {
+  cancelled = true;
   await table?.destroy();
 });
 ```
+
+Every framework needs the `cancelled` flag: without it, a page left while the table loads keeps the table and its two workers running until the tab closes. For Svelte, Solid and Nuxt, copy the recipes in [`docs/integrations/`](./docs/integrations/).
 
 ### (h) Sharing a worker / store / presets across two tables
 

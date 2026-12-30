@@ -23,7 +23,7 @@
  *   root entry · ESM               11.84 kB   →  12.1 kB cap (2.2 %)
  *   advanced entry · ESM            2.14 kB   →   2.25 kB cap (5.1 %)
  *   stylesheet                     23.64 kB   →  23.7 kB cap (0.3 %)
- *   lazy ExportDialog chunk       120.15 kB   → 123 kB   cap (2.4 %)
+ *   lazy ExportDialog chunk       120.20 kB   → 123 kB   cap (2.4 %)
  *   lazy SQLFilterModal chunk       2.55 kB   →   2.6 kB cap (2.0 %)
  *   lazy DerivedColumnModal         3.80 kB   →   3.95 kB cap (3.9 %)
  *   lazy DerivedColumnEditPanel     3.22 kB   →   3.3 kB cap (2.5 %)
@@ -135,7 +135,7 @@
  * saved session need since left it at 119.17 kB. A filter panel that shows
  * the filter in force, whichever part of the table made it, and keeps it
  * over incomplete input, with long ids kept digit for digit from the panel
- * to DuckDB, took it to 120.15 kB, and the cap to 123 kB.
+ * to DuckDB, took it to 120.20 kB, and the cap to 123 kB.
  *
  * AnnotatedRowsTable chunk history. New with the annotated-rows filter, at
  * 2.25 kB: the DuckDB table of a table's annotated rows, kept current with

@@ -10,7 +10,7 @@
  * It cuts between graphemes, at every width.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 
 import { findSlotAtX, truncateText } from '../../src/visualizations/utils';
 
@@ -156,13 +156,40 @@ describe('truncateText', () => {
     expect(truncateText(ctx, '', 10)).toBe('');
   });
 
-  it('measures the text, then once per grapheme it drops', () => {
-    // 20 families: 20 graphemes, 160 UTF-16 units.
-    const text = FAMILY.repeat(20);
+  it('fits text longer than a first look takes in, whole or cut', () => {
+    const { ctx } = context();
+    for (const length of [31, 32, 33, 63, 64, 65, 200]) {
+      const text = 'x'.repeat(length);
+      expect(truncateText(ctx, text, length * 5)).toBe(text);
+      expect(truncateText(ctx, text, length * 5 - 1)).toBe('x'.repeat(length - 2) + '…');
+      expect(truncateText(ctx, text, 50)).toBe('x'.repeat(9) + '…');
+    }
+  });
+
+  it.each([
+    ['letters', 'x', 100],
+    ['emoji sequences', FAMILY, 100],
+  ])('reads no more of a long text than its label can hold: %s', (_, character, width) => {
+    // A cell can hold a document. Its label is redrawn on every hover, so
+    // its cost must not grow with the text.
+    const long = character.repeat(100_000 / character.length);
     const { ctx, measured } = context();
-    // Two families and `…` are 85 px.
-    expect(truncateText(ctx, text, 100)).toBe(FAMILY.repeat(2) + '…');
-    expect(measured).toHaveLength(1 + 18);
-    expect(measured[0]).toBe(text);
+    const cut = truncateText(ctx, long, width);
+    const fits = Math.floor((width / 5 - 1) / character.length);
+    expect(cut).toBe(character.repeat(fits) + '…');
+    expect(measured.length).toBeLessThanOrEqual(8);
+    const units = measured.reduce((sum, text) => sum + text.length, 0);
+    expect(units).toBeLessThan(1000);
+  });
+
+  it('cuts between code points where the runtime has no Intl.Segmenter', async () => {
+    vi.stubGlobal('Intl', { ...Intl, Segmenter: undefined });
+    vi.resetModules();
+    const { truncateText: withoutSegmenter } = await import('../../src/visualizations/utils');
+    vi.unstubAllGlobals();
+    const { ctx } = context();
+    expect(withoutSegmenter(ctx, '📍📍📍', 25)).toBe('📍📍…');
+    expect(withoutSegmenter(ctx, '📍📍📍', 30)).toBe('📍📍📍');
+    expect(withoutSegmenter(ctx, 'x'.repeat(100_000), 50)).toBe('x'.repeat(9) + '…');
   });
 });

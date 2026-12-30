@@ -110,24 +110,23 @@ export function drawSegmentRect(
 }
 
 /**
- * Where each character of `text` ends, in UTF-16 units, first to last.
- * Characters are graphemes where the runtime has `Intl.Segmenter`, so an
- * emoji sequence, a flag or a letter with its accent is one character,
- * else code points, as the filter chips cut their values.
+ * Where each character of `text` ends, in UTF-16 units, first to last, read
+ * as far as the caller asks. Characters are graphemes where the runtime has
+ * `Intl.Segmenter`, so an emoji sequence, a flag or a letter with its accent
+ * is one character, else code points, as the filter chips cut their values.
  */
-function characterEnds(text: string): number[] {
+function* characterEnds(text: string): Generator<number, void> {
   const segmenter = graphemeSegmenter();
-  const ends: number[] = [];
   if (segmenter) {
-    for (const { index, segment } of segmenter.segment(text)) {
-      ends.push(index + segment.length);
-    }
+    for (const { index, segment } of segmenter.segment(text)) yield index + segment.length;
   } else {
     let end = 0;
-    for (const point of text) ends.push((end += point.length));
+    for (const point of text) yield (end += point.length);
   }
-  return ends;
 }
+
+/** How many characters `truncateText` looks at first: about what a label holds. */
+const FIRST_LOOK = 32;
 
 /**
  * Truncate text to fit within maxWidth, appending ellipsis (…) if needed.
@@ -137,6 +136,9 @@ function characterEnds(text: string): number[] {
  * flag or a letter with its combining accent is kept whole or dropped
  * whole. Cutting UTF-16 units could end the text on half a surrogate pair,
  * which a canvas draws as the replacement character, U+FFFD.
+ *
+ * Its cost goes with `maxWidth`, not with the text: a cell can hold a whole
+ * document, and a chart draws its labels again on every hover.
  */
 export function truncateText(
   ctx: CanvasRenderingContext2D,
@@ -144,14 +146,31 @@ export function truncateText(
   maxWidth: number,
 ): string {
   if (maxWidth <= 0) return '';
-  if (ctx.measureText(text).width <= maxWidth) return text;
-  const ellipsis = '\u2026';
-  // Drop characters from the end until the rest and the ellipsis fit: one
-  // measure per character dropped, and the text segmented once.
-  const ends = characterEnds(text);
-  for (let i = ends.length - 2; i >= 0; i--) {
-    const truncated = text.slice(0, ends[i]) + ellipsis;
-    if (ctx.measureText(truncated).width <= maxWidth) return truncated;
+  const fits = (candidate: string): boolean => ctx.measureText(candidate).width <= maxWidth;
+
+  // Look at twice as many characters each time, until they no longer fit or
+  // are the whole text. A text that starts too wide is too wide.
+  const characters = characterEnds(text);
+  const ends: number[] = [];
+  for (let look = FIRST_LOOK; ; look *= 2) {
+    while (ends.length < look) {
+      const next = characters.next();
+      if (next.done) break;
+      ends.push(next.value);
+    }
+    const end = ends[ends.length - 1] ?? 0;
+    if (!fits(text.slice(0, end))) break;
+    if (end === text.length) return text;
   }
-  return '';
+
+  // The most of those characters that fit with the ellipsis: some, not all.
+  const cut = (count: number): string => text.slice(0, ends[count - 1]) + '\u2026';
+  let most = 0;
+  let tooMany = ends.length;
+  while (tooMany - most > 1) {
+    const middle = (most + tooMany) >> 1;
+    if (fits(cut(middle))) most = middle;
+    else tooMany = middle;
+  }
+  return most > 0 ? cut(most) : '';
 }

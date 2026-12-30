@@ -192,6 +192,7 @@ Only the `dist/` directory ships to npm (`files: ["dist"]` in `package.json`).
 - `npm run check:css-vars` — runs the CSS-variable sync check in isolation (useful after editing `src/styles/`).
 - `npm run check:dts` — type-checks the declarations already in `dist/` (after a build).
 - `npm run check:apps` — installs the packed `dist/` in real apps and opens them (after a build; see [The library in real apps](#the-library-in-real-apps)).
+- `npm run cdn:pins` — writes the CodeMirror versions of `package-lock.json` into the import map of [`docs/integrations/cdn.md`](./docs/integrations/cdn.md), and the map's hash into the policy there. Run it with every CodeMirror update: `tests/cdn-guide-import-map.test.ts` fails until the guide follows. Run it too after moving the guide to a new release of the library, whose version is in the same map.
 - `npm run docs:api` — regenerates [`docs/api/`](./docs/api/) from source JSDoc via [typedoc](https://typedoc.org/) + `typedoc-plugin-markdown`. Commit the resulting files alongside source changes so GitHub renders the refreshed reference without a build step.
 - `npm run docs:api:check` — runs typedoc in non-emit mode to verify that generation succeeds (useful in a pre-commit or CI step after JSDoc edits).
 
@@ -224,7 +225,7 @@ examples/               # 14 runnable single-feature examples
 docs/                   # API reference, guides, concepts, integrations, troubleshooting
 demo/                   # integrated showcase app
 shortcuts/              # the demo's keyboard shortcuts page
-scripts/                # checks (check-css-vars.mjs, check-dts.mjs, check-apps.mjs), strip-css.mjs
+scripts/                # checks (check-css-vars.mjs, check-dts.mjs, check-apps.mjs), cdn-pins.mjs, strip-css.mjs
 vite.config.ts          # library build (targets dist/)
 vite.demo.config.ts     # demo + examples dev/build (targets demo-dist/)
 vitest.config.ts        # test runner config

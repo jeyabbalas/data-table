@@ -323,6 +323,11 @@ export async function waitForFilledBody(
  * left edge is the left edge of the view (or as near as the table's width
  * allows). Every visible column has a header, mounted or not, so the jump
  * can be measured from it.
+ *
+ * Returns two animation frames later. The browser fires the scroll event in
+ * the next frame, and only then does the header row follow the body, and
+ * the headers that come into view get their controls and charts: measured
+ * before that, a chart is where it was.
  */
 export async function scrollToColumn(
   page: Page,
@@ -330,7 +335,7 @@ export async function scrollToColumn(
   root = `#${NESTED_HOST_ID}`,
 ): Promise<void> {
   await page.evaluate(
-    ({ root, column }) => {
+    async ({ root, column }) => {
       const host = document.querySelector(root)!;
       const scroller = host.querySelector('.dt-body-scroll')!;
       const header = Array.from(host.querySelectorAll('.dt-col-header[data-column]')).find(
@@ -339,6 +344,9 @@ export async function scrollToColumn(
       if (!header) throw new Error(`scrollToColumn: no header for ${column}`);
       scroller.scrollLeft +=
         header.getBoundingClientRect().left - scroller.getBoundingClientRect().left;
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      await frame();
+      await frame();
     },
     { root, column },
   );

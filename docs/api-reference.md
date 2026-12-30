@@ -584,6 +584,8 @@ Returned by `createDataTable()`. Source: `DataTable` in `src/DataTable.ts`.
 
 Each `loadStart` is followed by at most one `loadComplete` or `loadError`. A load that a newer `loadData()` or `clearSession()` supersedes before it ends fires neither: its promise resolves, or rejects if the load itself failed, and the table shows the newer load or the cleared state.
 
+A load opens at the first row, unless it brings new data under the same `tableName`: that keeps the row at the top of the view, or shows the last rows if there are fewer now ([Replacing the dataset](./guides/loading-data.md#replacing-the-dataset)).
+
 ---
 
 ## State signals

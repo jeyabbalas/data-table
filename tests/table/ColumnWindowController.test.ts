@@ -316,15 +316,12 @@ describe('ColumnWindowController', () => {
 
   it('puts a saved position back on both scrollers', () => {
     bodyScroll.scrollLeft = 350;
-    bodyScroll.scrollTop = 64;
     const saved = controller.savePosition();
     bodyScroll.scrollLeft = 0;
-    bodyScroll.scrollTop = 0;
     headerScroll.scrollLeft = 0;
 
     controller.restorePosition(saved);
     expect(bodyScroll.scrollLeft).toBe(350);
-    expect(bodyScroll.scrollTop).toBe(64);
     expect(headerScroll.scrollLeft).toBe(350);
   });
 
@@ -681,7 +678,7 @@ describe('the columns to mount', () => {
     controller.revealColumn('j');
     expect(bodyScroll.scrollLeft).toBe(700);
     expect(mounted()).toBe('e f g h i j');
-    controller.restorePosition({ left: 0, top: 0 });
+    controller.restorePosition(0);
     expect(mounted()).toBe('a b c d e f');
   });
 

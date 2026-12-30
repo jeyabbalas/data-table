@@ -71,12 +71,6 @@ export interface ColumnWindowControllerOptions {
   onBodyResize?: (() => void) | undefined;
 }
 
-/** The body's scroll position, as {@link ColumnWindowController.savePosition} saw it. */
-export interface ScrollPosition {
-  left: number;
-  top: number;
-}
-
 /**
  * Where `scrollLeft` has to go for `column` to be in view, or `null` when it
  * already is, is pinned, is not visible, or there is no view to scroll.
@@ -442,14 +436,16 @@ export class ColumnWindowController {
     return true;
   }
 
-  /** Where the body is scrolled, for {@link restorePosition} after a rebuild. */
-  savePosition(): ScrollPosition {
-    return { left: this.bodyScroll.scrollLeft, top: this.bodyScroll.scrollTop };
+  /** How far the body is scrolled sideways, for {@link restorePosition} after a rebuild. */
+  savePosition(): number {
+    return this.bodyScroll.scrollLeft;
   }
 
   /**
-   * Put the body back where {@link savePosition} found it, and the header
-   * with it.
+   * Put the body back sideways where {@link savePosition} found it, and the
+   * header with it. How far down it is belongs to the body's
+   * `VirtualScroller`: above its height cap, `scrollTop` alone does not say
+   * which rows are in view.
    *
    * For a rebuild of what is inside the scrollers. Emptying them clamps both
    * to 0 as soon as anything reads layout, so the position has to be put back
@@ -458,12 +454,9 @@ export class ColumnWindowController {
    * keyboard bringing a moved column into view), and a second rebuild before
    * then saved the clamped 0 and put that back instead.
    */
-  restorePosition(position: ScrollPosition): void {
+  restorePosition(left: number): void {
     if (this.destroyed) return;
-    this.bodyScroll.scrollLeft = position.left;
-    this.bodyScroll.scrollTop = position.top;
-    this.syncHeaderScroll();
-    this.update('kept');
+    this.scrollBodyTo(left);
   }
 
   /**

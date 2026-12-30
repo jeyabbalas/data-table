@@ -147,6 +147,14 @@ export interface TableBodyOptions {
    * @internal
    */
   onInspectCell?: ((cell: { row: number; column: string }) => void) | undefined;
+  /**
+   * Vertical position to open at, in the row space of
+   * `VirtualScroller.getVirtualScrollTop`: where the body this one replaces
+   * was, or 0 for new data. Default: wherever `scrollContainer` is.
+   *
+   * @internal
+   */
+  initialVirtualScrollTop?: number | undefined;
 }
 
 /**
@@ -486,6 +494,7 @@ export class TableBody {
       rowHeight: this.rowHeight,
       classPrefix: this.classPrefix,
       externalScrollContainer: options.scrollContainer,
+      initialVirtualScrollTop: options.initialVirtualScrollTop,
     });
 
     // Delegated annotation hover/focus listeners on the scroll container.
@@ -594,8 +603,14 @@ export class TableBody {
     });
     this.unsubscribes.push(unsubSort);
 
-    // Re-fetch and scroll to top when filters change
+    // Re-fetch and scroll to top when filters change. A body built by the
+    // first signal of a batch hears of the filters the batch set too, though
+    // it opened with them: a load turned away for its options puts its table
+    // back that way, and has to keep its place.
+    let knownFilters = this.state.filters.get();
     const unsubFilters = this.state.filters.subscribe((filters) => {
+      if (filters === knownFilters) return;
+      knownFilters = filters;
       if (!this.destroyed) {
         // A body cursor points at a row index the new result set may not
         // have; a header cursor is unaffected, and clearing it would yank
@@ -608,8 +623,9 @@ export class TableBody {
         }
 
         const scrollTop = this.virtualScroller.getScrollTop();
-        if (scrollTop === 0) {
-          // Already at top — refresh data instantly
+        if (scrollTop === 0 || this.actions?.isRestoringSession()) {
+          // Already at top, or where the table was before a load under the
+          // same name, with the filters it had: refresh data instantly
           this.invalidateCacheAndRefresh();
         } else {
           // Animate scroll to top, then refresh data

@@ -1940,17 +1940,20 @@ export class StateActions {
    * `pinnedColumns` takes the block's new order, so a pinned column hidden
    * and shown again goes back to its place in it. A name given twice counts
    * once, at its first place: the table has one header and one place for
-   * it.
+   * it. A name the table does not have is ignored: an order saved earlier may
+   * name a column the data has since lost.
    */
   setColumnOrder(columns: string[]): void {
     this.throwIfDestroyed('setColumnOrder');
     this.captureForUndo();
     const pinned = this.state.pinnedColumns.get();
+    const order = this.state.columnOrder.get();
+    // The header row leaves out a name the table does not have, and the rows
+    // do not: once shown, it would move the cells after it off their headers.
+    const known = new Set(order);
+    const given = [...new Set(columns)].filter((c) => known.has(c));
     // Hidden columns go back at their relative positions.
-    const newOrder = pinnedColumnsFirst(
-      mergeMissingColumns([...new Set(columns)], this.state.columnOrder.get()),
-      pinned,
-    );
+    const newOrder = pinnedColumnsFirst(mergeMissingColumns(given, order), pinned);
     const pinnedSet = new Set(pinned);
     const newPinned = [
       ...newOrder.filter((c) => pinnedSet.has(c)),
@@ -2923,6 +2926,8 @@ export class StateActions {
    * `scope: 'filtered'`. For `scope: 'selected'` the values are returned in
    * positional order within the current filter/sort view (same semantics as
    * the export "selected rows" scope) — not strict selection insertion order.
+   * Every call reads from DuckDB: no result is kept in the query cache.
+   *
    * With an annotated filter in force ({@link StateActions.showAnnotatedRows}),
    * a `'filtered'` read keeps the rows the annotations in the store single
    * out, even in the moment before the view catches up with a change to
@@ -2998,6 +3003,9 @@ export class StateActions {
    * @throws `QueryError` with `code: 'NO_TABLE'` when no table is loaded
    *   while the schema still names the column, which a table built by
    *   `createDataTable` never leaves.
+   * @throws `QueryError` with `code: 'QUERY_RUNTIME'` when DuckDB returns an
+   *   error, or the JSON text it wrote for a nested value cannot be read to
+   *   its end: a part of a value is never returned as the whole.
    */
   async getColumnValues(
     name: string,
@@ -3098,8 +3106,14 @@ export class StateActions {
       // Skip ORDER BY when scope='all' has no filter and no sort: the loaders
       // inject __rowid__ in scan order, so the natural scan order already
       // matches and an explicit ORDER BY would be a redundant N log N pass.
+      // Not with derived columns: the view that holds them gives its rows in
+      // the order of its last ordered window, or as its join with a vector's
+      // helper table left them, out of order from some 300,000 rows on.
       const needsExplicitOrder =
-        scope !== 'all' || where !== '' || this.state.sortColumns.get().length > 0;
+        scope !== 'all' ||
+        where !== '' ||
+        this.state.sortColumns.get().length > 0 ||
+        this.state.derivedColumns.get().length > 0;
       const value = valueReadSQL(read, entry, quotedCol);
       if (needsExplicitOrder && pagination) {
         // The page's rows are picked by rowid first, and the value read for
@@ -3118,12 +3132,10 @@ export class StateActions {
       valKey = 'val';
     }
 
-    // A nested column's JSON text can run to megabytes a row (a 768-float
-    // embedding is some 15,000 characters): the query cache must not keep it.
-    const rows =
-      read === 'json'
-        ? await this.bridge.query<Record<string, unknown>>(sql, signal, { cache: false })
-        : await this.bridge.query<Record<string, unknown>>(sql, signal);
+    // Past the query cache: a million numbers are some 44 MB of row objects
+    // there, five times the array returned, held until the next filter, sort
+    // or derived-column change, and a nested column's JSON text far more.
+    const rows = await this.bridge.query<Record<string, unknown>>(sql, signal, { cache: false });
     this.throwIfDestroyed('getColumnValues');
     return materializeColumn(rows, valKey, entry);
   }
@@ -3195,6 +3207,9 @@ export class StateActions {
    *   `createDataTable` never leaves.
    * @throws `QueryError` with `code: 'QUERY_ABORTED'` when `options.signal`
    *   aborts the read.
+   * @throws `QueryError` with `code: 'QUERY_RUNTIME'` when DuckDB returns an
+   *   error, or the JSON text it wrote for a nested value cannot be read to
+   *   its end: a part of a value is never returned as the whole.
    * @throws `DestroyedError` if the table was destroyed before or during the
    *   call.
    */

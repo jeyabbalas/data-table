@@ -184,7 +184,7 @@ await table.actions.addDerivedColumn({
 });
 ```
 
-Vector length MUST equal `state.totalRows.get()`, or `VECTOR_LENGTH_MISMATCH` is emitted.
+Vector length MUST equal `state.totalRows.get()`, or `VECTOR_LENGTH_MISMATCH` is emitted. `NaN` is stored as `NULL`, `±Infinity` stays in a `'float'` column, and a `'timestamp'` text with an offset is stored in UTC ([`docs/guides/derived-columns.md`](./docs/guides/derived-columns.md)).
 
 ### (e) Event wiring
 
@@ -370,7 +370,7 @@ const tags = await table.actions.getColumnValues('tags'); // e.g. [['red', 'gree
 const point = await table.actions.getCellValue(10, 'point'); // { x: 1.5, y: -0.5, tier: 'gold' }
 ```
 
-A MAP value is a `Map`, which `JSON.stringify` writes as `{}`, and a bigint makes `JSON.stringify` throw; convert first (`Object.fromEntries(map)`). Errors: `COLUMN_NOT_FOUND`, `NO_TABLE`, `INVALID_PAGINATION`, `INVALID_ROWID` (`getCellValue`: also a rowid no row has), `QUERY_ABORTED` — all `QueryError` ([`docs/api-reference.md#column-values-read-only-export`](./docs/api-reference.md#column-values-read-only-export)).
+A MAP value is a `Map`, which `JSON.stringify` writes as `{}`, and a bigint makes `JSON.stringify` throw; convert first (`Object.fromEntries(map)`). Errors: `COLUMN_NOT_FOUND`, `NO_TABLE`, `INVALID_PAGINATION`, `INVALID_ROWID` (`getCellValue`: also a rowid no row has), `QUERY_ABORTED`, `QUERY_RUNTIME` (DuckDB failed, or a nested value could not be read to its end) — all `QueryError` ([`docs/api-reference.md#column-values-read-only-export`](./docs/api-reference.md#column-values-read-only-export)).
 
 `__rowid__` is reserved and synthesized at load — sources containing a column named `__rowid__` reject with `LoadError('LOAD_RESERVED_COLUMN_NAME')`. The column is hidden in the grid by default; toggle with `actions.showColumn('__rowid__')`. Excluded from default exports unless the user ticks "Include system columns" in the export dialog.
 

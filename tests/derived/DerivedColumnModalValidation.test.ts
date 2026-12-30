@@ -138,6 +138,22 @@ describe('parseVectorValues — Integer validation', () => {
     expect(result.error).toContain('not a valid integer');
   });
 
+  // A JS number holds every digit only up to 2^53.
+  it.each([
+    { typed: ['9007199254740993', '7'] },
+    { typed: ['7', '-9007199254740993', '1234567890123456789'] },
+    { typed: ['-9223372036854775808', '9223372036854775807'] },
+  ])('keeps the digits as typed when one is past 2^53: $typed', ({ typed }) => {
+    expect(parse(typed, 'integer')).toEqual({ success: true, values: typed });
+  });
+
+  it('gives numbers up to 2^53', () => {
+    expect(parse(['9007199254740991', '-9007199254740991'], 'integer')).toEqual({
+      success: true,
+      values: [Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER],
+    });
+  });
+
   it('reports the correct line number for errors', () => {
     const result = parse(['1', '2', '3.5'], 'integer');
     expect(result.success).toBe(false);
@@ -183,6 +199,38 @@ describe('parseVectorValues — Float validation', () => {
       success: true,
       values: [42, -7, 0],
     });
+  });
+
+  it('accepts every way to write a number', () => {
+    expect(parse(['+5', '.5', '5.', '-.5', '1E5', '+2.50e+2'], 'float')).toEqual({
+      success: true,
+      values: [5, 0.5, 5, -0.5, 1e5, 250],
+    });
+  });
+
+  // Each starts with a number, which parseFloat would read, leaving the rest.
+  it.each([
+    '1,234.50',
+    '12,000',
+    '3,14',
+    '12 kg',
+    '3.5%',
+    '1.2.3',
+    '1 234',
+    '1_000',
+    '0x1F',
+    '1e',
+    '5e1.5',
+    '1e400',
+  ])('rejects "%s" instead of storing the number it starts with', (line) => {
+    expect(parse(['7.25', line], 'float')).toEqual({
+      success: false,
+      error: `Line 2: "${line}" is not a valid float`,
+    });
+  });
+
+  it('rejects an empty line', () => {
+    expect(parse(['1.5', '', '2.5'], 'float').error).toBe('Line 2: "" is not a valid float');
   });
 
   it('rejects "Infinity"', () => {

@@ -193,11 +193,14 @@ the fetch epoch; a second SQL-keyed copy would only add a second
 staleness domain. Keeping scroll SQL out of the LRU also means a fast
 scroll no longer evicts the header-stats and histogram entries the cache
 exists to serve. The batches of CSV, JSON and clipboard exports skip it
-too, as `getCellValue`, the value inspector and `getColumnValues` of a nested
-column do: nothing reads a batch twice, and a nested column's batch is
-megabytes of JSON text (a 30,000-row CSV export of one `FLOAT[768]` column
-left 460 MB in the cache when it went through it), which would also evict
-the chart and stats results the cache is for.
+too, as `getCellValue`, `getColumnValues` and the value inspector do: nothing
+reads a batch twice, and a nested column's batch is megabytes of JSON text (a
+30,000-row CSV export of one `FLOAT[768]` column left 460 MB in the cache
+when it went through it), which would also evict the chart and stats results
+the cache is for. A plain column is large there too: the cache holds rows, so
+each million numbers `getColumnValues` read took about 44 MB of it, next to
+the 8 MB of the array returned. Calling `getColumnValues` again runs its query
+again, so keep the array if you need it twice.
 
 The same options object carries `priority: 'high' | 'elevated' | 'normal'`,
 the query's place in the worker's serial dispatch queue. Viewport fetches go

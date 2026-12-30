@@ -43,6 +43,32 @@ import type {
 /** Batch size for vector INSERT statements */
 const VECTOR_BATCH_SIZE = 1000;
 
+/** The end of a timestamp's text that has a UTC offset: `:05+05:30`, `:05.25-0730`, `:05+00` */
+const UTC_OFFSET = /:\d+(\.\d*)?[+-]\d\d(:?\d\d){0,2}\s*$/;
+
+/**
+ * The SQL literal of a vector's value, for the INSERT into its helper table.
+ * It is {@link formatSQLValue}'s, but for two kinds of value:
+ *
+ * - A float vector's infinities, which DOUBLE holds. `formatSQLValue` writes
+ *   NULL for them, and for `NaN`, which stays NULL here: a `Float64Array` has
+ *   no other way to say that a value is missing.
+ * - A timestamp's text with a UTC offset, `2024-01-02T03:04:05+05:30`: the
+ *   same instant in UTC, as the cells of a TIMESTAMP WITH TIME ZONE column
+ *   show one. DuckDB's cast to TIMESTAMP drops the offset, and one by way of
+ *   TIMESTAMPTZ gives the time in the session's zone, which
+ *   `sourceOptions.timezone` sets.
+ */
+function vectorValueSQL(value: unknown, vectorType: VectorDataType): string {
+  if (vectorType === 'float' && (value === Infinity || value === -Infinity)) {
+    return `'${value}'::DOUBLE`;
+  }
+  const literal = formatSQLValue(value);
+  return vectorType === 'timestamp' && typeof value === 'string' && UTC_OFFSET.test(value)
+    ? `make_timestamp(epoch_us(${literal}::TIMESTAMPTZ))`
+    : literal;
+}
+
 /**
  * A query that binds `select`, and so reports its errors, without reading a
  * row or returning its columns. The result of `select` itself would have to
@@ -860,7 +886,7 @@ export class DerivedColumnManager {
       const end = Math.min(i + VECTOR_BATCH_SIZE, values.length);
       const parts: string[] = [];
       for (let j = i; j < end; j++) {
-        parts.push(`(${j}, ${formatSQLValue(values[j])})`);
+        parts.push(`(${j}, ${vectorValueSQL(values[j], def.vectorType)})`);
       }
       await this.bridge.query(
         `INSERT INTO ${quoteIdentifier(tableName)} VALUES ${parts.join(', ')}`,

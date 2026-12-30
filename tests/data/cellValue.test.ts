@@ -3,12 +3,15 @@
  * mocked bridge. The SQL it sends (with and without a cap), the rowid and
  * cap it accepts, and what it makes of the row that comes back. The values
  * themselves are read on real DuckDB in tests/core/nestedValueReads.duckdb.test.ts.
+ * And what readJsonValue makes of text it cannot read to its end; the values
+ * it reads are cellValue.duckdb.test.ts's subject.
  */
 import { describe, expect, it, vi } from 'vitest';
 
+import { parseDuckDBType } from '@/core/duckdbType';
 import { QueryError } from '@/core/errors';
 import type { ColumnSchema } from '@/core/types';
-import { fetchCellJson, isRowId, rowIdLiteral } from '@/data/cellValue';
+import { fetchCellJson, isRowId, readJsonValue, rowIdLiteral } from '@/data/cellValue';
 import type { WorkerBridge } from '@/data/WorkerBridge';
 
 const TAGS: ColumnSchema = {
@@ -176,6 +179,31 @@ describe('fetchCellJson', () => {
     const aborted = new QueryError('Query aborted', { code: 'QUERY_ABORTED' });
     const bridge = { query: vi.fn().mockRejectedValue(aborted) } as unknown as WorkerBridge;
     await expect(fetchCellJson(bridge, 't', TAGS, 0)).rejects.toBe(aborted);
+  });
+});
+
+describe('readJsonValue', () => {
+  it.each([
+    ['text cut short', '["a","b', 'VARCHAR[]'],
+    [
+      'a word it does not know',
+      '{"day":1,"rate":oops,"src":"ecb"}',
+      'STRUCT(day DATE, rate INTEGER)',
+    ],
+    ['more text after the value', '[1] 2', 'HUGEINT[]'],
+    ['text that JSON.parse, tried first, refuses too', '[1.5,oops]', 'DOUBLE[]'],
+    ['no text', '', 'VARCHAR[]'],
+  ])('throws on %s, rather than give a part of the value', (_what, text, type) => {
+    for (const mode of ['value', 'export'] as const) {
+      let error: unknown;
+      try {
+        readJsonValue(text, parseDuckDBType(type), mode);
+      } catch (err) {
+        error = err;
+      }
+      expect(error).toBeInstanceOf(QueryError);
+      expect(error).toMatchObject({ code: 'QUERY_RUNTIME', details: { type } });
+    }
   });
 });
 

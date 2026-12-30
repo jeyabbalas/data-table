@@ -35,6 +35,12 @@ export interface VectorColumnDef {
   kind: 'vector';
   name: string;
   vectorType: VectorDataType;
+  /**
+   * One value for each row of the table, in row order. `NaN` is stored as
+   * NULL, a missing value; `±Infinity` stays in a `'float'` column. DuckDB
+   * rounds a fraction in an `'integer'` column, whose integers past 2^53 are
+   * given as text. A `'timestamp'` text with a UTC offset is stored in UTC.
+   */
   values: ArrayLike<number> | ArrayLike<string> | ArrayLike<boolean>;
 }
 

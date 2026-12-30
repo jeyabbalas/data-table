@@ -3,6 +3,8 @@ import { StateActions } from '@/core/Actions';
 import { createTableState, initializeColumnsFromSchema } from '@/core/State';
 import type { TableState } from '@/core/State';
 import type { ColumnSchema } from '@/core/types';
+import { WorkerBridge } from '@/data/WorkerBridge';
+import { createMockWorker } from '../helpers/mockWorker';
 
 /**
  * Mock WorkerBridge for getColumnValues.
@@ -319,14 +321,53 @@ describe('StateActions.getColumnValues', () => {
   });
 
   // -------------------------------------------------------------------------
-  // AbortSignal is forwarded
+  // AbortSignal is forwarded, and the query cache left out
   // -------------------------------------------------------------------------
 
   it('forwards the AbortSignal to bridge.query', async () => {
     const controller = new AbortController();
     harness.setRowProducer(async () => []);
     await actions.getColumnValues('id', { signal: controller.signal });
-    expect(harness.bridge.query).toHaveBeenCalledWith(expect.any(String), controller.signal);
+    expect(harness.bridge.query).toHaveBeenCalledWith(expect.any(String), controller.signal, {
+      cache: false,
+    });
+  });
+
+  it.each(['__rowid__', 'id', 'name', 'price', 'big'])(
+    'reads %s past the query cache, in every scope',
+    async (column) => {
+      // The cache would keep a copy of the whole column, as row objects,
+      // until the next filter, sort or derived-column change.
+      state.selectedRows.set(new Set([0]));
+      for (const scope of ['all', 'filtered', 'selected'] as const) {
+        await actions.getColumnValues(column, { scope });
+      }
+      expect(harness.bridge.query).toHaveBeenCalledTimes(3);
+      for (const [, , options] of harness.bridge.query.mock.calls as unknown[][]) {
+        expect(options).toEqual({ cache: false });
+      }
+    },
+  );
+
+  it('rejects a read whose signal was aborted before it, as one read before does not answer it', async () => {
+    const mock = createMockWorker({
+      onMessage: (msg) =>
+        msg.type === 'query'
+          ? { id: msg.id, type: 'result', payload: { rows: [{ val: 7 }] } }
+          : undefined,
+    });
+    const bridge = new WorkerBridge({ workerFactory: () => mock.worker });
+    await bridge.initialize();
+    actions = new StateActions(state, bridge);
+
+    expect(Array.from(await actions.getColumnValues('id'))).toEqual([7]);
+    await expect(
+      actions.getColumnValues('id', { signal: AbortSignal.abort() }),
+    ).rejects.toMatchObject({ name: 'QueryError', code: 'QUERY_ABORTED' });
+    // Asked again, the worker is asked again.
+    await actions.getColumnValues('id');
+    expect(mock.posted.filter((m) => m.type === 'query')).toHaveLength(2);
+    bridge.terminate();
   });
 
   // -------------------------------------------------------------------------

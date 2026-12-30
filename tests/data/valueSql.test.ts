@@ -48,10 +48,13 @@ const needed = (list: string, size = 'len') =>
   ` lambda n: len(list_filter(range(1, len(n) + 1),` +
   ` lambda i: coalesce(list_sum(n[1:i - 1]), 0) < 1001)))[1]`;
 
+/** An entry's value, by function: a dotted `e1.value` would read a column named `e1`. */
+const ENTRY_VALUE = "struct_extract(e1, 'value')";
+
 /** The first `count` entries of the map `"c"`, copied out, each value read as `value`. */
-const entries = (count: string | number, value = 'e1.value') =>
+const entries = (count: string | number, value = ENTRY_VALUE) =>
   `map_from_entries(list_transform(list_resize(map_entries("c"), least(cardinality("c"), ${count})),` +
-  ` lambda e1: {'key': e1.key, 'value': ${value}}))`;
+  ` lambda e1: {'key': struct_extract(e1, 'key'), 'value': ${value}}))`;
 
 const LIST_TEXT = preview(items('"c"', 32, 'x1'), 'len("c")', ']');
 
@@ -142,7 +145,7 @@ describe('gridValueSQL', () => {
     expect(grid('MAP(DATE, INTEGER[])')).toBe(
       capped(
         preview(
-          entries(needed('map_values("c")'), items('e1.value', 1001, 'x2')),
+          entries(needed('map_values("c")'), items(ENTRY_VALUE, 1001, 'x2')),
           'cardinality("c")',
           '}',
         ),
@@ -190,6 +193,36 @@ describe('gridValueSQL', () => {
         `lambda x1: CASE WHEN x1 IS NULL THEN NULL ELSE struct_pack("s" := CASE WHEN struct_extract_at(x1, 1) IS NULL`,
       );
       expect(sql).toContain(items('struct_extract_at(struct_extract_at(x1, 1), 1)', 1001, 'x4'));
+    });
+
+    it('and read out of another value, named once for a wide one or two lists', () => {
+      // Each time it is named, DuckDB makes room for all of its fields.
+      expect(grid('STRUCT(s STRUCT(a INTEGER[], b INTEGER[]))')).toBe(
+        capped(
+          `CAST(CASE WHEN "c" IS NULL THEN NULL ELSE struct_pack("s" :=` +
+            ` list_transform([struct_extract_at("c", 1)], lambda s2: CASE WHEN s2 IS NULL THEN NULL` +
+            ` ELSE struct_pack("a" := ${items('struct_extract_at(s2, 1)', 1001, 'x3')},` +
+            ` "b" := ${items('struct_extract_at(s2, 2)', 1001, 'x3')}) END)[1]) END AS VARCHAR)`,
+        ),
+      );
+      const inner = (scalars: number) =>
+        `STRUCT(s STRUCT(${Array.from({ length: scalars }, (_, i) => `f${i} INTEGER, `).join('')}v INTEGER[]))`;
+      expect(grid(inner(8))).toContain('lambda s2: ');
+      // A narrow one with one list is cheaper named for each field.
+      expect(grid(inner(7))).not.toContain('lambda s2: ');
+    });
+
+    it('in a one-item list when it has a fixed-size array, which a CASE cannot return', () => {
+      const rebuilt = capped(
+        `CAST((CASE WHEN "c" IS NULL THEN NULL ELSE [struct_pack("e" := struct_extract_at("c", 1),` +
+          ` "v" := ${items('struct_extract_at("c", 2)', 1001, 'x2')})] END)[1] AS VARCHAR)`,
+      );
+      expect(grid('STRUCT(e FLOAT[3], v INTEGER[])')).toBe(rebuilt);
+      expect(grid('STRUCT(e STRUCT(a FLOAT[3]), v INTEGER[])')).toBe(rebuilt);
+      expect(grid('STRUCT(e UNION(a FLOAT[3], b INTEGER), v INTEGER[])')).toBe(rebuilt);
+      // A CASE returns an array that is inside a list or a map.
+      expect(grid('STRUCT(e FLOAT[3][], v INTEGER[])')).toContain(' ELSE struct_pack(');
+      expect(grid('STRUCT(e MAP(INTEGER, FLOAT[3]), v INTEGER[])')).toContain(' ELSE struct_pack(');
     });
 
     it('but not when a field is named with the empty string, which SQL cannot write', () => {

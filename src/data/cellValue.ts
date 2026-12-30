@@ -274,9 +274,13 @@ function holdsNativeValuesOnly(type: DuckDBTypeNode): boolean {
  * holding `NaN`, say, is read losslessly after all. A `FLOAT[768]`
  * embedding reads about twice as fast.
  *
+ * @param text - The whole text: a value that cannot be read to its end is an
+ *   error, never a part of itself.
  * @param type - The column's parsed type (`parseDuckDBType(originalType)`).
  * @param mode - As `materialize` takes it: `'value'` for value reads,
  *   `'export'` for JSON export files.
+ * @throws `QueryError` with `code: 'QUERY_RUNTIME'` and `details: { type }`,
+ *   the type's text, when `text` ends early or is not what `to_json` writes.
  *
  * @example
  * ```ts
@@ -301,9 +305,16 @@ export function readJsonValue(
       try {
         return JSON.parse(text) as unknown;
       } catch {
-        // NaN or ±Infinity, which JSON cannot hold, or text cut short.
+        // NaN or ±Infinity, which JSON cannot hold, or text nothing can read.
       }
     }
   }
-  return materialize(parseJsonTree(text).root, type, mode);
+  const { root, truncated } = parseJsonTree(text);
+  if (truncated) {
+    throw new QueryError(
+      'Could not read a nested value: the JSON text DuckDB wrote for it ends early or is not valid',
+      { code: 'QUERY_RUNTIME', details: { type: type?.sqlType } },
+    );
+  }
+  return materialize(root, type, mode);
 }

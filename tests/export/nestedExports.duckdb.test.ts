@@ -583,6 +583,56 @@ describe('scalars read as text', () => {
   });
 });
 
+describe('a DECIMAL whose digits are all after the point, inside a value', () => {
+  // DuckDB's JSON text for one starts at the point, `.250000000000000000`,
+  // which is not JSON: a reader that stopped there dropped it and all that
+  // came after it.
+  let t: ExportTable;
+
+  beforeAll(async () => {
+    await harness.conn.query(
+      `CREATE OR REPLACE TABLE fractions AS SELECT * FROM (VALUES
+         (0::BIGINT, 'EUR',
+          [{'day': 1, 'rate': 0.25::DECIMAL(18,18), 'src': 'ecb'},
+           {'day': 2, 'rate': -0.5::DECIMAL(18,18), 'src': 'fed'}],
+          CAST(0.25::DECIMAL(2,2) AS VARIANT)),
+         (1::BIGINT, 'USD', [], CAST([-0.5::DECIMAL(2,2)] AS VARIANT)),
+         (2::BIGINT, 'CHF', NULL, CAST(-0.5::DECIMAL(2,2) AS VARIANT))
+       ) t("__rowid__", ccy, quotes, v)`,
+    );
+    t = { name: 'fractions', schema: await describeSchema('fractions') };
+  });
+
+  it('is read whole by JSON export', async () => {
+    const json = await exportToJSON(t.name, { scope: 'all', format: 'array' }, contextFor(t));
+    expect(JSON.parse(json)).toEqual([
+      {
+        ccy: 'EUR',
+        quotes: [
+          { day: 1, rate: 0.25, src: 'ecb' },
+          { day: 2, rate: -0.5, src: 'fed' },
+        ],
+        v: 0.25,
+      },
+      { ccy: 'USD', quotes: [], v: [-0.5] },
+      { ccy: 'CHF', quotes: null, v: -0.5 },
+    ]);
+  });
+
+  it('is written to CSV as standard JSON, every digit kept', async () => {
+    const csv = await exportToCSV(t.name, { scope: 'all' }, contextFor(t));
+    const rows = parseDelimited(csv, ',');
+    expect(columnOf(rows, 'quotes')).toEqual([
+      '[{"day":1,"rate":0.250000000000000000,"src":"ecb"},' +
+        '{"day":2,"rate":-0.500000000000000000,"src":"fed"}]',
+      '[]',
+      '',
+    ]);
+    // A number, so not taken for a formula either.
+    expect(columnOf(rows, 'v')).toEqual(['0.25', '[-0.50]', '-0.50']);
+  });
+});
+
 describe('scalars Arrow carries inexactly', () => {
   let t: ExportTable;
 

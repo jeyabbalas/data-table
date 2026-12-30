@@ -18,6 +18,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { settle } from './helpers/demo';
+import { frames } from './helpers/inspector';
 import { HOST_ID, type TestWindow, mountTable } from './helpers/table';
 
 test('the SQL filter modal offers Remove when editing a filter, and only then', async ({
@@ -85,6 +86,26 @@ test('updating an expression filter gives focus back to the filter bar', async (
 
   await expect(modal).toHaveCount(0);
   await expect(page.locator('.dt-filter-expression-btn')).toBeFocused();
+});
+
+test('an expression filter opened from its chip is ready to type in', async ({ page }) => {
+  await mountTable(page, { columns: 6, rows: 50 });
+  const modal = page.locator('.dt-sql-filter-modal-backdrop--open');
+  await page.evaluate(() => {
+    const w = window as unknown as { __dt: import('../../src/index').DataTable };
+    w.__dt.actions.addRawSQLFilter('"c0" > 10', 'c0 over 10');
+  });
+
+  await page.locator('.dt-filter-chip-label--sql').click();
+  await expect(modal).toBeVisible();
+  // A dialog takes focus a frame after it opens. This one took it from the
+  // editor, and gave it to the Close button, where Enter closed the dialog.
+  await frames(page);
+  const editor = modal.locator('.cm-content');
+  await expect(editor).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('"c0" > 20');
+  await expect(editor).toHaveText('"c0" > 20');
 });
 
 /** Two tables on one page, on `window.__dtA` and `window.__dtB`. */

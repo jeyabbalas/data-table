@@ -549,6 +549,59 @@ describe('ModalHost — controls hidden by a stylesheet', () => {
   });
 });
 
+describe('ModalHost — focus put in the dialog as it opens', () => {
+  // The host gives the dialog focus a frame after it opened.
+  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+  it('stays on the control the caller gave it to', async () => {
+    const { backdrop, dialog } = makeModalPair();
+    const [first, second, third] = Array.from(dialog.querySelectorAll('button'));
+    const host = new ModalHost();
+    host.open({ mode: 'modal', element: backdrop, dialog });
+    third!.focus();
+    await nextFrame();
+    expect(document.activeElement).toBe(third);
+    host.close();
+
+    // An `initialFocus` too: the user may have clicked another field by then.
+    host.open({ mode: 'modal', element: backdrop, dialog, initialFocus: first! });
+    second!.focus();
+    await nextFrame();
+    expect(document.activeElement).toBe(second);
+    host.close();
+  });
+
+  it('goes on from the dialog itself, and from outside it', async () => {
+    const { backdrop, dialog } = makeModalPair();
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    const host = new ModalHost();
+    for (const el of [dialog, outside]) {
+      host.open({ mode: 'modal', element: backdrop, dialog });
+      el.focus();
+      expect(document.activeElement).toBe(el);
+      await nextFrame();
+      expect(document.activeElement).toBe(dialog.querySelector('button'));
+      host.close();
+    }
+  });
+
+  it('stays in a control that keeps its fields in a shadow root', async () => {
+    const { backdrop, dialog } = makeModalPair();
+    const editor = document.createElement('div');
+    dialog.appendChild(editor);
+    const field = document.createElement('textarea');
+    editor.attachShadow({ mode: 'open' }).appendChild(field);
+    const host = new ModalHost();
+    host.open({ mode: 'modal', element: backdrop, dialog });
+    field.focus();
+    await nextFrame();
+    expect(document.activeElement).toBe(editor);
+    expect(editor.shadowRoot!.activeElement).toBe(field);
+    host.close();
+  });
+});
+
 describe('ModalHost — a radio group at the end of the dialog', () => {
   function dialogEndingInRadios(checked: number | null) {
     const { backdrop, dialog } = makeModalPair();
@@ -730,6 +783,18 @@ describe('ModalHost — inside a shadow root', () => {
     buttonsOf(panel)[1]!.focus();
     host.close();
     expect(shadow.activeElement).toBe(opener);
+  });
+
+  it('leaves focus on the control the caller gave it to', async () => {
+    const { shadow, opener, panel } = shadowPanel();
+    opener.focus();
+    const host = new ModalHost();
+    host.open({ mode: 'panel', element: panel });
+    const last = buttonsOf(panel)[2]!;
+    last.focus();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(shadow.activeElement).toBe(last);
+    host.close();
   });
 
   it('gives focus back to `returnFocus` in the shadow root', () => {

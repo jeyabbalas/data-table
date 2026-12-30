@@ -167,6 +167,22 @@ await table.actions.addDerivedColumn({
 `ArrayLike<boolean>` whose length equals the row count of the base table. A
 shorter or longer array is a validation error.
 
+How values are stored:
+
+- **Missing values.** `NaN` is stored as `NULL`, so a `Float64Array` can say
+  that a value is missing.
+- **`±Infinity`** stays in a `float` column. The `integer` and `decimal` types
+  have no such value and store `NULL`.
+- **Fractions** in an `integer` column are rounded, `1.5` to 2: use `float` to
+  keep them. A `decimal` column is a `DECIMAL(18,6)`, and rounds to six
+  decimals.
+- **Integers past 2^53** lose digits as JavaScript numbers. Give them as text,
+  `'9007199254740993'`, which keeps every digit.
+- **A `timestamp` with a UTC offset** is converted to UTC, as cells show
+  times: `'2024-01-02T03:04:05+05:30'` is stored as `2024-01-01 21:34:05`.
+  Text without an offset is stored as written. A `date` or a `time` drops the
+  offset and keeps the day, or the time of day, as written.
+
 Vector values are stored in a DuckDB helper table,
 `__dt_vec_<m>_<name>_<n>__`, whose two numbers keep apart the helper tables
 of every table on one bridge, and persist across page reloads when session
@@ -204,7 +220,8 @@ a JSON key in the wrong case reads NULL in every row. `extract` reads the value
 or a union's `'tag'`; `jsonLeaf` says how a value inside JSON reads
 (`'string'`, `'number'`, `'boolean'` or `'json'`; `'number'` and `'boolean'`
 cast the value's text, so `"12.5"` reads as 12.5 and `1`, `0` and `"true"` as
-booleans). The default name, such as
+booleans). A `'number'` is a `DOUBLE`, which rounds integers past 2^53: read
+long ids as `'string'`, which keeps every digit. The default name, such as
 `point_x`, needs no quoting and gets `_2`, `_3` when taken; pass `name` to
 choose one. Extracts of one column stay together in the order made
 (`point, point_x, point_y`), a pinned source's go right after the pinned
@@ -244,7 +261,9 @@ text or number field (not the "Read as" select) or `Ctrl/Cmd+Enter` adds it.
 
 The value inspector does the same for the node it is on: its footer's "Add as
 column", "Add length as column", "Add size as column" and "Add tag as column",
-a row's "+" on hover, or `Ctrl/Cmd+Enter`. From either, the column goes right
+a row's "+" on hover, or `Ctrl/Cmd+Enter`. Inside JSON it reads the value as
+the kind of the one shown: a number as `'number'`, or, for an integer past
+2^53, as `'string'`. From either, the column goes right
 after its source as one undo entry, the cursor moves to it, on its header
 from the panel or on the inspected row from the inspector, the view scrolls
 to it and the live region says "Column point_x added". A failure stays in
@@ -555,4 +574,4 @@ if (!existing.includes('revenue_per_user')) {
 - State model: [Concepts → State model](../concepts/state-model.md) for snapshot shape and reconciliation timing
 - Events: [Events guide — `derivedChange`](./events.md)
 - API reference: [Derived columns](../api-reference.md#derived-columns)
-- Source: `src/derived/types.ts:1-58`, `src/derived/DerivedColumnManager.ts`, `src/core/Actions.ts` (`addDerivedColumn` … `removeDerivedColumn`)
+- Source: `src/derived/types.ts`, `src/derived/DerivedColumnManager.ts`, `src/core/Actions.ts` (`addDerivedColumn` … `removeDerivedColumn`)

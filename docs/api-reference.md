@@ -701,12 +701,12 @@ table.actions.addFilter({ type: 'pattern', column: 'name', pattern: 'smith', mod
 
 ### Column order / pin / width
 
-| Method             | Signature                                 | Notes                                                       |
-| ------------------ | ----------------------------------------- | ----------------------------------------------------------- |
-| `setColumnOrder`   | `(columns: string[]) => void`             | Pinned columns are kept first. A repeated name counts once. |
-| `toggleColumnPin`  | `(column: string) => void`                | Moves to / from the pinned group.                           |
-| `setColumnWidth`   | `(column: string, width: number) => void` | Padding and border included; drawn at 50 px at least.       |
-| `resetColumnWidth` | `(column: string) => void`                |                                                             |
+| Method             | Signature                                 | Notes                                                                                                      |
+| ------------------ | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `setColumnOrder`   | `(columns: string[]) => void`             | Pinned columns are kept first. A repeated name counts once, and a name the table does not have is ignored. |
+| `toggleColumnPin`  | `(column: string) => void`                | Moves to / from the pinned group.                                                                          |
+| `setColumnWidth`   | `(column: string, width: number) => void` | Padding and border included; drawn at 50 px at least.                                                      |
+| `resetColumnWidth` | `(column: string) => void`                |                                                                                                            |
 
 ### Derived columns
 
@@ -749,7 +749,7 @@ await table.actions.addNestedFieldColumn('doc', ['a.b', 0], { jsonLeaf: 'number'
 | the same, `jsonLeaf: 'number'`                       | `TRY_CAST(json_extract_string("doc", '$."a.b"[0]') AS DOUBLE)` | `doc_a_b_0`       |
 | JSON `['tags']` of `doc`, `extract: 'length'`        | `json_array_length("doc", '$.tags')`                           | `doc_tags_length` |
 
-- **Options.** `extract`: `'value'` (default), `'length'` (a list's, array's or JSON array's length, a map's number of entries), or `'tag'` (a union's member tag). `jsonLeaf`, for a value inside JSON or a VARIANT: `'string'` (default; a JSON string unquoted, anything else as its JSON text), `'number'` or `'boolean'`, the value's text cast with `TRY_CAST` (so a string holding a number reads as one, `"12.5"` as 12.5, and `1`, `0`, `"true"` and `"yes"` as booleans; NULL where the text does not cast), or `'json'`. `name`: the column's name; refused, as in `addDerivedColumn`, when another column has it in any letter case.
+- **Options.** `extract`: `'value'` (default), `'length'` (a list's, array's or JSON array's length, a map's number of entries), or `'tag'` (a union's member tag). `jsonLeaf`, for a value inside JSON or a VARIANT: `'string'` (default; a JSON string unquoted, anything else as its JSON text), `'number'` or `'boolean'`, the value's text cast with `TRY_CAST` (so a string holding a number reads as one, `"12.5"` as 12.5, and `1`, `0`, `"true"` and `"yes"` as booleans; NULL where the text does not cast), or `'json'`. `'number'` is a `DOUBLE`, which rounds integers past 2^53: read long ids as `'string'`, which keeps every digit, as the value inspector's "Add as column" does when the value shown is such a number. `name`: the column's name; refused, as in `addDerivedColumn`, when another column has it in any letter case.
 - **Default name.** The column's name and one part per step, joined by `_`, in lowercase ASCII letters, digits and `_`, so it needs no quoting; `_2`, `_3`, … after it when another column has that name, ignoring case.
 - **Placement and undo.** The column goes right after its source, past the extracts already made of it (`point, point_x, point_y`); for a pinned source, right after the pinned columns, unpinned. One undo entry.
 - **Failures** resolve `{ success: false, error }` and never reject: a column that is not in the schema or is neither nested nor JSON, an option it does not know, a path that does not fit the type (the message names the step; see the path codes in [troubleshooting](./troubleshooting.md#error-code-reference)), a name that is taken, an expression DuckDB refuses, a destroyed table, or new data loaded first. It runs in its turn, as `addDerivedColumn` does.
@@ -786,7 +786,9 @@ Notes:
 - Empty selection + `scope: 'selected'` returns an empty array of the column's kind (no throw).
 - `__rowid__` is queryable by name even though it's hidden in the grid by default.
 - Pagination is enforced by SQL (`LIMIT` / `OFFSET`) — not slicing afterwards.
-- A nested column's values are read as JSON text and skip the query cache; `BIGINT`-family columns are read as text and parsed, which is slower than reading numbers.
+- Every read skips the query cache, so the same call made twice runs its query twice: keep the array if you need it again.
+- A nested column's values are read as JSON text; `BIGINT`-family columns are read as text and parsed, which is slower than reading numbers.
+- With a derived column in the table, any column is read with an `ORDER BY` on `__rowid__`: DuckDB gives the rows of the derived-column VIEW in another order after a window function such as `NTILE(100) OVER (ORDER BY price)`, or beside a vector column in a large table.
 - A `DATE` or `TIMESTAMP` is epoch milliseconds, a timestamp's digits past the millisecond as a fraction, and DuckDB's `infinity` and `-infinity` are `Infinity` and `-Infinity`. Past ±2^53 ms, after year 287396 or before 283458 BC, the number is the nearest one.
 - With an [annotated filter](#annotatedfilter) in force, a `'filtered'` read first brings the table of annotated rows up to date, so it keeps the rows the annotations in the store single out, even in the moment before the view catches up with a change to them; the export dialog's "filtered rows" does the same. A `'selected'` read, and an export of the selected rows, read the selected positions as the view shows them, which bringing it up to date could give to other rows.
 
@@ -799,6 +801,7 @@ Errors (`QueryError`, except the last):
 | `INVALID_ROWID`      | `scope: 'selected'` and a row in `state.selectedRows` is not a non-negative integer.                               |
 | `NO_TABLE`           | No table is loaded while the schema still names the column, which a table built by `createDataTable` never leaves. |
 | `QUERY_ABORTED`      | `opts.signal` aborted the read.                                                                                    |
+| `QUERY_RUNTIME`      | DuckDB returned an error, or the JSON text it wrote for a nested value could not be read to its end.               |
 | `DESTROYED`          | `DestroyedError`: the table was destroyed before or during the call.                                               |
 
 See [`examples/10-column-export/`](../examples/10-column-export/) for a runnable demo, including `BigInt64Array` ergonomics for `__rowid__`.
@@ -847,6 +850,7 @@ Errors (`QueryError`, except the last):
 | `INVALID_ROWID`    | `rowId` is not a non-negative integer (a safe integer, or a bigint within the BIGINT range), or no row has it. `details.rowId` echoes it. |
 | `NO_TABLE`         | No table is loaded while the schema still names the column, which a table built by `createDataTable` never leaves.                        |
 | `QUERY_ABORTED`    | `options.signal` aborted the read.                                                                                                        |
+| `QUERY_RUNTIME`    | DuckDB returned an error, or the JSON text it wrote for a nested value could not be read to its end.                                      |
 | `DESTROYED`        | `DestroyedError`: the table was destroyed before or during the call.                                                                      |
 
 ### Annotation navigation
@@ -1040,7 +1044,7 @@ table.on('error', ({ error, source }) => {
 | `WORKER_TERMINATED`               | `WorkerTerminatedError` | `src/data/WorkerBridge.ts`                                                                                        | Worker terminated mid-flight.                                                                                                                                                                                                                                                                                                                                                                                    |
 | `WORKER_PROTOCOL_VIOLATION`       | `WorkerInitError`       | `src/data/WorkerBridge.ts`                                                                                        | A worker message the bridge cannot read. One without a string id, or not deserializable, rejects every pending request; a malformed reply, its own.                                                                                                                                                                                                                                                              |
 | `BRIDGE_NOT_READY`                | `ConfigurationError`    | `src/core/Actions.ts`, `src/worker/duckdb.ts`, `src/data/WorkerBridge.ts`                                         | Bridge used before init (`await createDataTable()` not yet resolved).                                                                                                                                                                                                                                                                                                                                            |
-| `QUERY_RUNTIME`                   | `QueryError`            | various viz + query sites                                                                                         | DuckDB returned an error at query time.                                                                                                                                                                                                                                                                                                                                                                          |
+| `QUERY_RUNTIME`                   | `QueryError`            | various viz + query sites                                                                                         | DuckDB returned an error at query time; or a value read, or a JSON export, met a nested value whose JSON text it could not read to its end.                                                                                                                                                                                                                                                                      |
 | `QUERY_ABORTED`                   | `QueryError`            | `src/data/WorkerBridge.ts`, `src/annotations/AnnotationNavigator.ts`                                              | Query aborted via `AbortSignal` or bridge teardown; or a navigation (`nextAnnotation`, `previousAnnotation`, `revealRow`) overtaken by a newer one, a cursor move or a view change.                                                                                                                                                                                                                              |
 | `QUERY_CANCELLED`                 | `QueryError`            | `src/worker/dispatcher.ts`                                                                                        | DuckDB stopped a query, load or export that was running when its `AbortSignal` fired.                                                                                                                                                                                                                                                                                                                            |
 | `SQL_SYNTAX`                      | `SQLValidationError`    | `src/core/Actions.ts`                                                                                             | Raw-SQL filter / derived-column expression failed WHERE-clause validation.                                                                                                                                                                                                                                                                                                                                       |
@@ -1320,6 +1324,8 @@ await table.actions.addDerivedColumn({
 ```
 
 Vector columns materialize a helper table in DuckDB; the main table becomes a VIEW so existing queries transparently see the new column.
+
+`NaN` is stored as `NULL`, a missing value; `±Infinity` stays in a `float` column. A fraction in an `integer` column is rounded, and integers past 2^53 keep every digit when given as text. A `timestamp` text with a UTC offset is stored in UTC. See [Vector columns](./guides/derived-columns.md#vector-columns).
 
 ---
 

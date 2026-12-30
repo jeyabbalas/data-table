@@ -11,7 +11,8 @@
  * of that: it rounds integers past 2^53, moves integer-like keys (`"2"`,
  * `"1"`) to the front, keeps one of two equal keys, and throws on the bare
  * `NaN`, `Infinity` and `-Infinity` that `to_json` writes for a double that
- * is not finite.
+ * is not finite, and on the `.25` it writes for a DECIMAL whose digits are
+ * all after the point.
  *
  * So the text is read here instead. {@link parseJsonTree} turns it into a
  * {@link JsonNode} tree that keeps all of it: entries in order, number
@@ -68,7 +69,7 @@ export interface JsonStringNode {
  * `170141183460469231731687303715884105727`. A number that is not finite is
  * the word DuckDB wrote for it: `NaN`, `Infinity` or `-Infinity` from
  * `to_json`, and in values of DuckDB's JSON type also `nan`, `inf`, `-inf`,
- * `INF`, … in any case.
+ * `INF`, … in any case. A `.25` DuckDB wrote is `0.25`, as JSON has it.
  */
 export interface JsonNumberNode {
   readonly kind: 'number';
@@ -155,8 +156,10 @@ function isLetter(c: number): boolean {
 
 /**
  * The end of the JSON number that starts at `start`, or -1 when the text
- * there is not a whole number: `-`, `1.`, `1e+`, `.5`. Follows the JSON
- * grammar, so a leading zero ends the number (`01` is `0`, then `1`).
+ * there is not a whole number: `-`, `1.`, `1e+`. Follows the JSON grammar,
+ * so a leading zero ends the number (`01` is `0`, then `1`), except that a
+ * number may start at its point: `.25`, `-.25`. DuckDB writes a DECIMAL so
+ * when all its digits are after the point: a DECIMAL(18,18), say.
  */
 function numberEnd(text: string, start: number): number {
   let i = start;
@@ -167,7 +170,7 @@ function numberEnd(text: string, start: number): number {
   } else if (c >= DIGIT_1 && c <= DIGIT_9) {
     do c = text.charCodeAt(++i);
     while (isDigit(c));
-  } else {
+  } else if (c !== DOT) {
     return -1;
   }
   if (c === DOT) {
@@ -272,10 +275,12 @@ const EXPECT_NEXT = 4;
  * Reads standard JSON plus what DuckDB writes and accepts beyond it: the
  * words `NaN`, `Infinity` and `-Infinity` that `to_json` writes for doubles
  * that are not finite, read as numbers (in any case, and `inf` and
- * `infinity` too, which values of DuckDB's JSON type may hold), and a
- * trailing comma before `]` or `}`. String escapes are decoded, `\uXXXX`
- * included; a surrogate pair written as two escapes becomes the one
- * character, and a lone surrogate escape stays that code unit.
+ * `infinity` too, which values of DuckDB's JSON type may hold), the `.25`
+ * it writes for a DECIMAL whose digits are all after the point, read as
+ * `0.25`, and a trailing comma before `]` or `}`. String escapes are
+ * decoded, `\uXXXX` included; a surrogate pair written as two escapes
+ * becomes the one character, and a lone surrogate escape stays that code
+ * unit.
  *
  * Never throws. When the text ends early or is malformed, reading stops
  * there: every open container is closed, what was read is kept, and
@@ -479,10 +484,12 @@ export function parseJsonTree(text: string): JsonParseResult {
       expect = EXPECT_ITEM;
       continue;
     }
-    if (isDigit(c) || (c === MINUS && isDigit(text.charCodeAt(i + 1)))) {
+    const first = c === MINUS ? text.charCodeAt(i + 1) : c;
+    if (isDigit(first) || first === DOT) {
       const end = numberEnd(text, i);
       if (end < 0) break;
-      add({ kind: 'number', raw: text.slice(i, end) });
+      const written = text.slice(i, end);
+      add({ kind: 'number', raw: first === DOT ? written.replace('.', '0.') : written });
       i = end;
       expect = EXPECT_NEXT;
       continue;
@@ -1017,10 +1024,10 @@ export function prettyJson(node: JsonNode, indent = 2): string {
 
 /**
  * A quick test for text that may need {@link toStandardJson}'s pass: a word
- * for a number that is not finite, or a trailing comma. Either may also be
- * inside a string; the pass tells.
+ * for a number that is not finite, a trailing comma, or a number that starts
+ * at its point. Each may also be inside a string; the pass tells.
  */
-const MAY_NEED_WORK = /nan|inf|,\s*[\]}]/i;
+const MAY_NEED_WORK = /nan|inf|,\s*[\]}]|(?:^|[[:,-])\s*\.\d/i;
 
 /** The index after the string whose content starts at `from`, or the text's length. */
 function afterString(text: string, from: number): number {
@@ -1040,11 +1047,12 @@ function afterString(text: string, from: number): number {
  * Make raw `to_json` text standard JSON, without building a tree: outside
  * strings, the words for numbers that are not finite (`NaN`, `Infinity`,
  * `-Infinity`, and DuckDB's other spellings, `nan`, `-inf`, `INF`, …)
- * become `null`, and a trailing comma before `]` or `}` (which values of
- * DuckDB's JSON type may hold) is dropped. Everything else is kept
- * character for character, so number digits are untouched: a HUGEINT keeps
- * all 39 digits, for a reader that can use them. Strings are never
- * touched, even when they read `"NaN"`.
+ * become `null`, a number that starts at its point (`.25`, for a DECIMAL
+ * whose digits are all after it) gets its zero, and a trailing comma before
+ * `]` or `}` (which values of DuckDB's JSON type may hold) is dropped.
+ * Everything else is kept character for character, so number digits are
+ * untouched: a HUGEINT keeps all 39 digits, for a reader that can use them.
+ * Strings are never touched, even when they read `"NaN"`.
  *
  * One pass; text with nothing to change comes back as the same string.
  * Used for CSV cells and the clipboard.
@@ -1099,7 +1107,11 @@ export function toStandardJson(text: string): string {
       i = end;
       continue;
     }
+    if (c === DOT && isDigit(text.charCodeAt(i + 1)) && !isDigit(text.charCodeAt(i - 1))) {
+      out += text.slice(copied, i) + '0';
+      copied = i;
+    }
     i++;
   }
-  return copied === 0 ? text : out + text.slice(copied);
+  return out + text.slice(copied);
 }

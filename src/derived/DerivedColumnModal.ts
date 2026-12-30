@@ -753,25 +753,30 @@ export class DerivedColumnModal {
       return { success: true, values };
     }
 
-    // integer or float
-    const values: number[] = [];
-    for (let i = 0; i < lines.length; i++) {
-      if (vectorType === 'integer') {
+    if (vectorType === 'integer') {
+      const values: number[] = [];
+      for (let i = 0; i < lines.length; i++) {
         if (!/^-?\d+$/.test(lines[i]!)) {
           return { success: false, error: m.vectorInvalidInteger(i + 1, lines[i]!) };
         }
-        const num = parseInt(lines[i]!, 10);
-        if (isNaN(num)) {
-          return { success: false, error: m.vectorInvalidInteger(i + 1, lines[i]!) };
-        }
-        values.push(num);
-      } else {
-        const num = parseFloat(lines[i]!);
-        if (isNaN(num) || !Number.isFinite(num)) {
-          return { success: false, error: m.vectorInvalidFloat(i + 1, lines[i]!) };
-        }
-        values.push(num);
+        values.push(Number(lines[i]));
       }
+      // A number past 2^53 is not the one typed: the text keeps every digit.
+      return {
+        success: true,
+        values: values.every((v) => Number.isSafeInteger(v)) ? values : lines,
+      };
+    }
+
+    // float: the whole line is a number, where parseFloat reads the 1 of `1,234.50`
+    const re = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
+    const values: number[] = [];
+    for (let i = 0; i < lines.length; i++) {
+      const num = re.test(lines[i]!) ? Number(lines[i]) : NaN;
+      if (!Number.isFinite(num)) {
+        return { success: false, error: m.vectorInvalidFloat(i + 1, lines[i]!) };
+      }
+      values.push(num);
     }
     return { success: true, values };
   }

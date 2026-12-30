@@ -6,18 +6,21 @@
 
 # Class: SQLValidationError
 
-Defined in: [core/errors.ts:165](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/errors.ts#L165)
+Defined in: [core/errors.ts:168](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L168)
 
-SQL expression failed user-facing validation (raw-SQL filter modal etc.).
+A raw-SQL filter that is empty, or an identifier that cannot be quoted.
+Thrown to the caller, not emitted as an `error` event. SQL that DuckDB
+refuses is not one of these: `actions.validateSQLFilter` resolves
+`{ valid: false, error }` for it.
 
 ## Example
 
 ```ts
-table.on('error', ({ error, source }) => {
-  if (source === 'sql-validation' && error instanceof SQLValidationError) {
-    showInlineErrorInEditor(error.message);
-  }
-});
+try { table.actions.addRawSQLFilter(input.value); }
+catch (err) {
+  if (err instanceof SQLValidationError) showInlineErrorInEditor(err.message);
+  else throw err;
+}
 ```
 
 ## Extends
@@ -30,7 +33,7 @@ table.on('error', ({ error, source }) => {
 
 > **new SQLValidationError**(`message`, `options?`): `SQLValidationError`
 
-Defined in: [core/errors.ts:166](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/errors.ts#L166)
+Defined in: [core/errors.ts:169](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L169)
 
 #### Parameters
 
@@ -56,7 +59,7 @@ Defined in: [core/errors.ts:166](https://github.com/jeyabbalas/data-table/blob/f
 
 > `readonly` **code**: `string`
 
-Defined in: [core/errors.ts:56](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/errors.ts#L56)
+Defined in: [core/errors.ts:56](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L56)
 
 #### Inherited from
 
@@ -68,7 +71,7 @@ Defined in: [core/errors.ts:56](https://github.com/jeyabbalas/data-table/blob/f3
 
 > `readonly` `optional` **details?**: `Record`\<`string`, `unknown`\>
 
-Defined in: [core/errors.ts:57](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/errors.ts#L57)
+Defined in: [core/errors.ts:57](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L57)
 
 #### Inherited from
 
@@ -80,7 +83,7 @@ Defined in: [core/errors.ts:57](https://github.com/jeyabbalas/data-table/blob/f3
 
 > **toJSON**(): `object`
 
-Defined in: [core/errors.ts:66](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/errors.ts#L66)
+Defined in: [core/errors.ts:66](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L66)
 
 #### Returns
 

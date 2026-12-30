@@ -6,19 +6,22 @@
 
 # Class: ExportError
 
-Defined in: [core/errors.ts:243](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/errors.ts#L243)
+Defined in: [core/errors.ts:249](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L249)
 
 Export-pipeline failure (CSV / JSON / Parquet / clipboard).
+
+The export helpers of `/advanced` reject with it, or with a `QueryError`
+when reading the rows fails. No `error` event fires, and the export dialog
+shows its own failures.
 
 ## Example
 
 ```ts
-table.on('error', ({ error, source }) => {
-  if (source === 'export' && error instanceof ExportError) {
-    if (error.code === 'CLIPBOARD_UNAVAILABLE') toast('Clipboard blocked by browser.');
-    else toast(`Export failed: ${error.message}`);
-  }
-});
+try { download(await exportFromState(table.state, table.bridge)); }
+catch (err) {
+  if (err instanceof ExportError && err.code === 'NO_TABLE_LOADED') toast('Load a file first.');
+  else toast(`Export failed: ${(err as Error).message}`);
+}
 ```
 
 ## Extends
@@ -31,7 +34,7 @@ table.on('error', ({ error, source }) => {
 
 > **new ExportError**(`message`, `options?`): `ExportError`
 
-Defined in: [core/errors.ts:244](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/errors.ts#L244)
+Defined in: [core/errors.ts:250](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L250)
 
 #### Parameters
 
@@ -57,7 +60,7 @@ Defined in: [core/errors.ts:244](https://github.com/jeyabbalas/data-table/blob/f
 
 > `readonly` **code**: `string`
 
-Defined in: [core/errors.ts:56](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/errors.ts#L56)
+Defined in: [core/errors.ts:56](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L56)
 
 #### Inherited from
 
@@ -69,7 +72,7 @@ Defined in: [core/errors.ts:56](https://github.com/jeyabbalas/data-table/blob/f3
 
 > `readonly` `optional` **details?**: `Record`\<`string`, `unknown`\>
 
-Defined in: [core/errors.ts:57](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/errors.ts#L57)
+Defined in: [core/errors.ts:57](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L57)
 
 #### Inherited from
 
@@ -81,7 +84,7 @@ Defined in: [core/errors.ts:57](https://github.com/jeyabbalas/data-table/blob/f3
 
 > **toJSON**(): `object`
 
-Defined in: [core/errors.ts:66](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/errors.ts#L66)
+Defined in: [core/errors.ts:66](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L66)
 
 #### Returns
 

@@ -6,9 +6,9 @@
 
 # Type Alias: VisualizationConstructor
 
-> **VisualizationConstructor** = (`container`, `column`, `options`) => [`BaseVisualization`](../../advanced/classes/BaseVisualization.md)
+> **VisualizationConstructor** = new (`container`, `column`, `options`) => [`BaseVisualization`](../../advanced/classes/BaseVisualization.md)
 
-Defined in: [visualizations/VisualizationRegistry.ts:30](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/visualizations/VisualizationRegistry.ts#L30)
+Defined in: [visualizations/VisualizationRegistry.ts:30](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/visualizations/VisualizationRegistry.ts#L30)
 
 Constructor signature for visualization classes.
 

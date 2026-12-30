@@ -8,7 +8,7 @@
 
 > **isIntervalType**(`type`): `boolean`
 
-Defined in: [visualizations/VisualizationRegistry.ts:78](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/visualizations/VisualizationRegistry.ts#L78)
+Defined in: [visualizations/VisualizationRegistry.ts:78](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/visualizations/VisualizationRegistry.ts#L78)
 
 Check if a column type is interval (suitable for interval histogram).
 

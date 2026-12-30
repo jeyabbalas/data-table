@@ -6,7 +6,7 @@
 
 # Class: AutoSave
 
-Defined in: [persistence/AutoSave.ts:67](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/persistence/AutoSave.ts#L67)
+Defined in: [persistence/AutoSave.ts:67](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/AutoSave.ts#L67)
 
 Listens to `TableState` mutations and writes a snapshot to the
 [SessionStore](../../index/classes/SessionStore.md) on a debounced cadence so the table re-mounts in the
@@ -20,7 +20,7 @@ directly.
 
 > **new AutoSave**(`state`, `store`, `options?`): `AutoSave`
 
-Defined in: [persistence/AutoSave.ts:108](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/persistence/AutoSave.ts#L108)
+Defined in: [persistence/AutoSave.ts:108](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/AutoSave.ts#L108)
 
 #### Parameters
 
@@ -46,7 +46,7 @@ Defined in: [persistence/AutoSave.ts:108](https://github.com/jeyabbalas/data-tab
 
 > **destroy**(): `void`
 
-Defined in: [persistence/AutoSave.ts:282](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/persistence/AutoSave.ts#L282)
+Defined in: [persistence/AutoSave.ts:282](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/AutoSave.ts#L282)
 
 Permanently disable auto-save and clean up.
 
@@ -60,7 +60,7 @@ Permanently disable auto-save and clean up.
 
 > **disable**(): `void`
 
-Defined in: [persistence/AutoSave.ts:205](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/persistence/AutoSave.ts#L205)
+Defined in: [persistence/AutoSave.ts:205](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/AutoSave.ts#L205)
 
 Unsubscribe from all signals and flush any pending save.
 
@@ -74,7 +74,7 @@ Unsubscribe from all signals and flush any pending save.
 
 > **enable**(): `void`
 
-Defined in: [persistence/AutoSave.ts:121](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/persistence/AutoSave.ts#L121)
+Defined in: [persistence/AutoSave.ts:121](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/AutoSave.ts#L121)
 
 Subscribe to all persistent state signals and begin auto-saving.
 
@@ -88,7 +88,7 @@ Subscribe to all persistent state signals and begin auto-saving.
 
 > **flushPendingSave**(): `void`
 
-Defined in: [persistence/AutoSave.ts:263](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/persistence/AutoSave.ts#L263)
+Defined in: [persistence/AutoSave.ts:263](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/AutoSave.ts#L263)
 
 If a debounced save is pending, or an asynchronous one is under way,
 save now, synchronously: the state they would write, and newer. Uses

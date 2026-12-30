@@ -6,7 +6,7 @@
 
 # Class: LoadError
 
-Defined in: [core/errors.ts:149](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/errors.ts#L149)
+Defined in: [core/errors.ts:149](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L149)
 
 Data-loading failure: fetch, parse, schema detection, abort.
 
@@ -15,7 +15,7 @@ Data-loading failure: fetch, parse, schema detection, abort.
 ```ts
 try { await table.loadData(file); }
 catch (err) {
-  if (err instanceof LoadError && err.code === 'PARSE_FAILED') {
+  if (err instanceof LoadError && err.code === 'LOAD_PARSE_FAILED') {
     toast('That file does not look like a valid CSV/JSON/Parquet.');
   }
 }
@@ -31,7 +31,7 @@ catch (err) {
 
 > **new LoadError**(`message`, `options?`): `LoadError`
 
-Defined in: [core/errors.ts:150](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/errors.ts#L150)
+Defined in: [core/errors.ts:150](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L150)
 
 #### Parameters
 
@@ -57,7 +57,7 @@ Defined in: [core/errors.ts:150](https://github.com/jeyabbalas/data-table/blob/f
 
 > `readonly` **code**: `string`
 
-Defined in: [core/errors.ts:56](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/errors.ts#L56)
+Defined in: [core/errors.ts:56](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L56)
 
 #### Inherited from
 
@@ -69,7 +69,7 @@ Defined in: [core/errors.ts:56](https://github.com/jeyabbalas/data-table/blob/f3
 
 > `readonly` `optional` **details?**: `Record`\<`string`, `unknown`\>
 
-Defined in: [core/errors.ts:57](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/errors.ts#L57)
+Defined in: [core/errors.ts:57](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L57)
 
 #### Inherited from
 
@@ -81,7 +81,7 @@ Defined in: [core/errors.ts:57](https://github.com/jeyabbalas/data-table/blob/f3
 
 > **toJSON**(): `object`
 
-Defined in: [core/errors.ts:66](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/errors.ts#L66)
+Defined in: [core/errors.ts:66](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L66)
 
 #### Returns
 

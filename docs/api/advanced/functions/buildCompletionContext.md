@@ -8,7 +8,7 @@
 
 > **buildCompletionContext**(`columns`, `options?`): [`CompletionContext`](../../index/interfaces/CompletionContext.md)
 
-Defined in: [sql-editor/extensions.ts:96](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/sql-editor/extensions.ts#L96)
+Defined in: [sql-editor/extensions.ts:96](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/sql-editor/extensions.ts#L96)
 
 Build a `CompletionContext` from any column-like array.
 
@@ -17,12 +17,12 @@ Accepts inputs as terse as `[{name: 'foo'}]` or as full as
 `originalType` wins (matches the data-table's internal behavior). Unknown
 types fall back to an empty string. `isDerived` defaults to `false`.
 
-**System columns:** if you obtain columns from
-`actions.getCompletionContext()`, the synthetic `__rowid__` is already
-filtered. If you pull columns from `actions.tableSchema` (or some other
-raw source), filter rows where `name === '__rowid__'` before passing
-them in — otherwise the synthetic id will appear in the autocomplete
-dropdown.
+**System columns:** nothing filters the synthetic `__rowid__` out, neither
+this function nor `actions.getCompletionContext()`, so with the columns of
+a table it appears in the autocomplete dropdown. An expression can use
+it, as in `hash(__rowid__)`. To leave it out, drop the column named
+`'__rowid__'` from what you pass on, here or in the `context` you give
+`createSqlExtensions`.
 
 ## Parameters
 

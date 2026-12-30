@@ -6,7 +6,7 @@
 
 # Interface: Strings
 
-Defined in: [core/Strings.ts:39](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/Strings.ts#L39)
+Defined in: [core/Strings.ts:39](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Strings.ts#L39)
 
 Typed shape of every user-facing string the library renders. Pass a
 `messages: DeepPartial<Strings>` override to [createDataTable](../functions/createDataTable.md) to
@@ -21,7 +21,7 @@ directly so locale grammar stays inside the consumer's translation.
 
 > **a11y**: `object`
 
-Defined in: [core/Strings.ts:366](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/Strings.ts#L366)
+Defined in: [core/Strings.ts:366](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Strings.ts#L366)
 
 #### ascending
 
@@ -486,7 +486,7 @@ Column-header aria-label fragments.
 
 > **annotations**: `object`
 
-Defined in: [core/Strings.ts:450](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/Strings.ts#L450)
+Defined in: [core/Strings.ts:450](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Strings.ts#L450)
 
 #### navigation
 
@@ -683,7 +683,7 @@ A severity's name, wherever one is shown or announced.
 
 > **common**: `object`
 
-Defined in: [core/Strings.ts:43](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/Strings.ts#L43)
+Defined in: [core/Strings.ts:43](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Strings.ts#L43)
 
 #### apply
 
@@ -747,7 +747,7 @@ Defined in: [core/Strings.ts:43](https://github.com/jeyabbalas/data-table/blob/f
 
 > **derived**: `object`
 
-Defined in: [core/Strings.ts:293](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/Strings.ts#L293)
+Defined in: [core/Strings.ts:293](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Strings.ts#L293)
 
 #### addButtonLabel
 
@@ -1162,7 +1162,7 @@ Modal: "New Derived Column".
 
 > **errors**: `object`
 
-Defined in: [core/Strings.ts:735](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/Strings.ts#L735)
+Defined in: [core/Strings.ts:735](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Strings.ts#L735)
 
 #### stylesheetMissing
 
@@ -1174,7 +1174,7 @@ Defined in: [core/Strings.ts:735](https://github.com/jeyabbalas/data-table/blob/
 
 > **export**: `object`
 
-Defined in: [core/Strings.ts:240](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/Strings.ts#L240)
+Defined in: [core/Strings.ts:240](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Strings.ts#L240)
 
 #### cancelButton
 
@@ -1324,7 +1324,7 @@ Label on the "include system columns (e.g. __rowid__)" checkbox.
 
 > **filters**: `object`
 
-Defined in: [core/Strings.ts:63](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/Strings.ts#L63)
+Defined in: [core/Strings.ts:63](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Strings.ts#L63)
 
 #### activeFiltersLabel
 
@@ -1997,7 +1997,7 @@ Inline regex/UUID validation messages.
 
 > **presets**: `object`
 
-Defined in: [core/Strings.ts:218](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/Strings.ts#L218)
+Defined in: [core/Strings.ts:218](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Strings.ts#L218)
 
 #### closeLabel
 
@@ -2107,7 +2107,7 @@ Defined in: [core/Strings.ts:218](https://github.com/jeyabbalas/data-table/blob/
 
 > **statistics**: `object`
 
-Defined in: [core/Strings.ts:510](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/Strings.ts#L510)
+Defined in: [core/Strings.ts:510](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Strings.ts#L510)
 
 #### allNull
 
@@ -2445,7 +2445,7 @@ Truncation suffix for a long multi-select value list (total = selected values).
 
 > **values**: `object`
 
-Defined in: [core/Strings.ts:573](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/Strings.ts#L573)
+Defined in: [core/Strings.ts:573](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Strings.ts#L573)
 
 #### addAsColumn
 

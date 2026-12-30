@@ -6,7 +6,7 @@
 
 # Interface: AnnotatedFilter
 
-Defined in: [filters/FilterTypes.ts:224](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/filters/FilterTypes.ts#L224)
+Defined in: [filters/FilterTypes.ts:224](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterTypes.ts#L224)
 
 Keeps the rows that have annotations: the rows with a row-scope or a
 cell-scope annotation in `table.annotations`, of the severities
@@ -43,7 +43,7 @@ table.state.filters.get();
 
 > **column**: `"__annotated__"`
 
-Defined in: [filters/FilterTypes.ts:227](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/filters/FilterTypes.ts#L227)
+Defined in: [filters/FilterTypes.ts:227](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterTypes.ts#L227)
 
 Synthetic key, the same for every annotated filter: it filters no column.
 
@@ -53,7 +53,7 @@ Synthetic key, the same for every annotated filter: it filters no column.
 
 > `optional` **severities?**: [`AnnotationSeverity`](../type-aliases/AnnotationSeverity.md)[]
 
-Defined in: [filters/FilterTypes.ts:232](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/filters/FilterTypes.ts#L232)
+Defined in: [filters/FilterTypes.ts:232](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterTypes.ts#L232)
 
 The severities whose annotations keep a row. Left out or empty, an
 annotation of any severity does.
@@ -64,7 +64,7 @@ annotation of any severity does.
 
 > `optional` **table?**: `string`
 
-Defined in: [filters/FilterTypes.ts:240](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/filters/FilterTypes.ts#L240)
+Defined in: [filters/FilterTypes.ts:240](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterTypes.ts#L240)
 
 The base table whose annotated rows the filter keeps: the DuckDB table
 the data loaded into, not a derived-column view. `actions.addFilter`
@@ -78,4 +78,4 @@ filter keeps no row.
 
 > **type**: `"annotated"`
 
-Defined in: [filters/FilterTypes.ts:225](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/filters/FilterTypes.ts#L225)
+Defined in: [filters/FilterTypes.ts:225](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterTypes.ts#L225)

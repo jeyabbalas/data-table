@@ -6,7 +6,7 @@
 
 # Class: TableContainer
 
-Defined in: [table/TableContainer.ts:342](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L342)
+Defined in: [table/TableContainer.ts:342](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L342)
 
 TableContainer manages the DOM structure and lifecycle for the data table.
 
@@ -27,7 +27,7 @@ table.destroy();
 
 > **new TableContainer**(`container`, `state`, `actions?`, `bridge?`, `options?`): `TableContainer`
 
-Defined in: [table/TableContainer.ts:499](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L499)
+Defined in: [table/TableContainer.ts:499](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L499)
 
 #### Parameters
 
@@ -61,7 +61,7 @@ Defined in: [table/TableContainer.ts:499](https://github.com/jeyabbalas/data-tab
 
 > **announce**(`message`): `void`
 
-Defined in: [table/TableContainer.ts:1427](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L1427)
+Defined in: [table/TableContainer.ts:1427](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L1427)
 
 Speak a transient message through the table's second polite live region.
 
@@ -98,7 +98,7 @@ container.announce('Price 220 pixels wide');
 
 > **destroy**(): `void`
 
-Defined in: [table/TableContainer.ts:3375](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L3375)
+Defined in: [table/TableContainer.ts:3375](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L3375)
 
 Destroy the table container and clean up resources
 
@@ -112,7 +112,7 @@ Destroy the table container and clean up resources
 
 > **extractColumn**(`request`): `Promise`\<\{ `error?`: `string`; `name?`: `string`; `success`: `boolean`; \}\>
 
-Defined in: [table/TableContainer.ts:2923](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L2923)
+Defined in: [table/TableContainer.ts:2923](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L2923)
 
 Add a column that reads one part of a nested or JSON column, as
 `actions.addNestedFieldColumn(column, path, options)` does, and show it:
@@ -162,7 +162,7 @@ await container.extractColumn({ column: 'tags', path: [], extract: 'length', row
 
 > **getBodyContainer**(): `HTMLElement`
 
-Defined in: [table/TableContainer.ts:3254](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L3254)
+Defined in: [table/TableContainer.ts:3254](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L3254)
 
 Get the body container element
 
@@ -176,7 +176,7 @@ Get the body container element
 
 > **getColorScheme**(): [`ColorScheme`](../../index/type-aliases/ColorScheme.md)
 
-Defined in: [table/TableContainer.ts:1211](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L1211)
+Defined in: [table/TableContainer.ts:1211](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L1211)
 
 Returns the currently-applied color scheme.
 
@@ -190,7 +190,7 @@ Returns the currently-applied color scheme.
 
 > **getColumnHeaders**(): [`ColumnHeader`](ColumnHeader.md)[]
 
-Defined in: [table/TableContainer.ts:3354](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L3354)
+Defined in: [table/TableContainer.ts:3354](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L3354)
 
 Get all column header instances, one per visible column, in order.
 Useful for accessing visualization containers in each header.
@@ -210,7 +210,7 @@ most a derived column's f(x) icon and a column name with a tooltip.
 
 > **getDimensions**(): `object`
 
-Defined in: [table/TableContainer.ts:3280](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L3280)
+Defined in: [table/TableContainer.ts:3280](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L3280)
 
 Get current container dimensions
 
@@ -232,7 +232,7 @@ Get current container dimensions
 
 > **getElement**(): `HTMLElement`
 
-Defined in: [table/TableContainer.ts:3223](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L3223)
+Defined in: [table/TableContainer.ts:3223](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L3223)
 
 Get the root element
 
@@ -246,7 +246,7 @@ Get the root element
 
 > **getFilterBar**(): [`FilterBar`](FilterBar.md) \| `null`
 
-Defined in: [table/TableContainer.ts:3361](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L3361)
+Defined in: [table/TableContainer.ts:3361](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L3361)
 
 Get the filter bar instance
 
@@ -260,7 +260,7 @@ Get the filter bar instance
 
 > **getFilterPanel**(): [`FilterPanel`](FilterPanel.md) \| `null`
 
-Defined in: [table/TableContainer.ts:3368](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L3368)
+Defined in: [table/TableContainer.ts:3368](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L3368)
 
 Get the filter panel instance
 
@@ -274,7 +274,7 @@ Get the filter panel instance
 
 > **getGridElement**(): `HTMLElement`
 
-Defined in: [table/TableContainer.ts:3240](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L3240)
+Defined in: [table/TableContainer.ts:3240](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L3240)
 
 Get the ARIA grid element — the keyboard cursor's tab stop.
 
@@ -299,7 +299,7 @@ table.getContainer().getGridElement().focus();
 
 > **getHeaderRow**(): `HTMLElement`
 
-Defined in: [table/TableContainer.ts:3247](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L3247)
+Defined in: [table/TableContainer.ts:3247](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L3247)
 
 Get the header row element
 
@@ -313,7 +313,7 @@ Get the header row element
 
 > **getHeaderScroll**(): `HTMLElement`
 
-Defined in: [table/TableContainer.ts:3273](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L3273)
+Defined in: [table/TableContainer.ts:3273](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L3273)
 
 Get the header scroll element
 
@@ -330,7 +330,7 @@ It should be synced with the body scroll.
 
 > **getInstanceId**(): `string`
 
-Defined in: [table/TableContainer.ts:3305](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L3305)
+Defined in: [table/TableContainer.ts:3305](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L3305)
 
 The instance identifier actually mixed into this table's element IDs.
 
@@ -356,7 +356,7 @@ const cellId = `dt-${container.getInstanceId()}-cell-0-1`;
 
 > **getOptions**(): `Required`\<[`TableContainerOptions`](../interfaces/TableContainerOptions.md)\>
 
-Defined in: [table/TableContainer.ts:3287](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L3287)
+Defined in: [table/TableContainer.ts:3287](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L3287)
 
 Get the resolved options
 
@@ -370,7 +370,7 @@ Get the resolved options
 
 > **getPortalTarget**(): `HTMLElement`
 
-Defined in: [table/TableContainer.ts:3188](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L3188)
+Defined in: [table/TableContainer.ts:3188](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L3188)
 
 Where fixed-position modals owned by this table mount. Returns the
 `portalTarget` option if supplied, otherwise `document.body`. Exposed
@@ -388,7 +388,7 @@ without re-implementing the fallback.
 
 > **getScrollContainer**(): `HTMLElement`
 
-Defined in: [table/TableContainer.ts:3263](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L3263)
+Defined in: [table/TableContainer.ts:3263](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L3263)
 
 Get the scroll container element (body scroll)
 
@@ -404,7 +404,7 @@ This is the container that handles both horizontal and vertical scrolling for th
 
 > **getTableBody**(): [`TableBody`](TableBody.md) \| `null`
 
-Defined in: [table/TableContainer.ts:3319](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L3319)
+Defined in: [table/TableContainer.ts:3319](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L3319)
 
 Get the table body instance
 
@@ -418,7 +418,7 @@ Get the table body instance
 
 > **isDestroyed**(): `boolean`
 
-Defined in: [table/TableContainer.ts:3312](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L3312)
+Defined in: [table/TableContainer.ts:3312](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L3312)
 
 Check if the container has been destroyed
 
@@ -432,7 +432,7 @@ Check if the container has been destroyed
 
 > **onResize**(`callback`): () => `void`
 
-Defined in: [table/TableContainer.ts:1328](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L1328)
+Defined in: [table/TableContainer.ts:1328](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L1328)
 
 Subscribe to resize events
 
@@ -456,7 +456,7 @@ Unsubscribe function
 
 > **openValueInspector**(`cell`): `boolean`
 
-Defined in: [table/TableContainer.ts:2702](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L2702)
+Defined in: [table/TableContainer.ts:2702](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L2702)
 
 Open the value inspector on a body cell: the whole of a nested (LIST,
 ARRAY, STRUCT, MAP, UNION, VARIANT) or JSON value as a keyboard tree, in
@@ -510,7 +510,7 @@ container.openValueInspector({ row: 12, column: 'tags' });
 
 > **render**(): `void`
 
-Defined in: [table/TableContainer.ts:2066](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L2066)
+Defined in: [table/TableContainer.ts:2066](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L2066)
 
 Render the table container
 
@@ -527,7 +527,7 @@ placeholder content for the body (to be implemented in Task 3.4).
 
 > **setColorScheme**(`scheme`): `void`
 
-Defined in: [table/TableContainer.ts:1204](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L1204)
+Defined in: [table/TableContainer.ts:1204](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L1204)
 
 Switch the light/dark theme for this container at runtime. Updates the
 `data-dt-color-scheme` attribute on the root element; open body-portalled
@@ -550,7 +550,7 @@ when they were opened) and re-sync automatically.
 
 > **whenBodyReady**(): `Promise`\<`void`\>
 
-Defined in: [table/TableContainer.ts:3206](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableContainer.ts#L3206)
+Defined in: [table/TableContainer.ts:3206](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableContainer.ts#L3206)
 
 Resolves once the surviving `TableBody` has painted the rows in view:
 its first fetch, and the refetch a restored session's sort or filters

@@ -6,7 +6,7 @@
 
 # Interface: TableBodyOptions
 
-Defined in: [table/TableBody.ts:44](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableBody.ts#L44)
+Defined in: [table/TableBody.ts:44](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableBody.ts#L44)
 
 Options for configuring the TableBody
 
@@ -16,7 +16,7 @@ Options for configuring the TableBody
 
 > `optional` **annotationPopover?**: [`AnnotationPopover`](../classes/AnnotationPopover.md)
 
-Defined in: [table/TableBody.ts:107](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableBody.ts#L107)
+Defined in: [table/TableBody.ts:107](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableBody.ts#L107)
 
 Shared popover singleton used to display cell-scope annotations on
 hover / focus of an annotated cell.
@@ -27,7 +27,7 @@ hover / focus of an annotated cell.
 
 > `optional` **annotations?**: [`AnnotationStore`](../classes/AnnotationStore.md)
 
-Defined in: [table/TableBody.ts:92](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableBody.ts#L92)
+Defined in: [table/TableBody.ts:92](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableBody.ts#L92)
 
 Shared annotation store. When provided, the body applies
 `dt-row--annotated` / `dt-cell--annotated` classes at render time and
@@ -40,7 +40,7 @@ keeps the rendered rows in step with its `change` events (see
 
 > `optional` **classPrefix?**: `string`
 
-Defined in: [table/TableBody.ts:48](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableBody.ts#L48)
+Defined in: [table/TableBody.ts:48](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableBody.ts#L48)
 
 CSS class prefix (default: 'dt')
 
@@ -50,7 +50,7 @@ CSS class prefix (default: 'dt')
 
 > `optional` **fetchBlockSize?**: `number`
 
-Defined in: [table/TableBody.ts:120](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableBody.ts#L120)
+Defined in: [table/TableBody.ts:120](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableBody.ts#L120)
 
 Rows fetched per block. Default: 128. Clamped to [16, 1024].
 
@@ -67,7 +67,7 @@ dedupe keys stable.
 
 > `optional` **gridElement?**: `HTMLElement`
 
-Defined in: [table/TableBody.ts:69](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableBody.ts#L69)
+Defined in: [table/TableBody.ts:69](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableBody.ts#L69)
 
 The owning `.dt-grid` element. Used as the rescue landing spot for real
 DOM focus when a row that holds it is about to be detached: virtualization
@@ -81,7 +81,7 @@ rescue is simply skipped.
 
 > `optional` **instanceId?**: `string`
 
-Defined in: [table/TableBody.ts:54](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableBody.ts#L54)
+Defined in: [table/TableBody.ts:54](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableBody.ts#L54)
 
 Per-instance identifier mixed into cell DOM ids so two tables on the same
 page don't collide. Required for `aria-activedescendant` to resolve;
@@ -93,7 +93,7 @@ without it cells are rendered without ids.
 
 > `optional` **messages?**: [`Strings`](../../index/interfaces/Strings.md)
 
-Defined in: [table/TableBody.ts:109](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableBody.ts#L109)
+Defined in: [table/TableBody.ts:109](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableBody.ts#L109)
 
 Resolved i18n strings (used for the placeholder-row label). Defaults to English.
 
@@ -103,7 +103,7 @@ Resolved i18n strings (used for the placeholder-row label). Defaults to English.
 
 > `optional` **onRowsRendered?**: () => `void`
 
-Defined in: [table/TableBody.ts:61](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableBody.ts#L61)
+Defined in: [table/TableBody.ts:61](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableBody.ts#L61)
 
 Called after every pass that materializes or recycles row elements.
 `TableContainer` uses it to re-point `aria-activedescendant`, whose target
@@ -120,7 +120,7 @@ without the cursor itself changing.
 
 > `optional` **prefetch?**: `boolean`
 
-Defined in: [table/TableBody.ts:138](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableBody.ts#L138)
+Defined in: [table/TableBody.ts:138](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableBody.ts#L138)
 
 Speculatively fetch one block beyond the viewport in the current scroll
 direction while the pipeline is otherwise idle. Default: true.
@@ -134,7 +134,7 @@ Prefetches run at 'normal' worker priority, so visible-block fetches
 
 > `optional` **rowCacheRows?**: `number`
 
-Defined in: [table/TableBody.ts:130](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableBody.ts#L130)
+Defined in: [table/TableBody.ts:130](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableBody.ts#L130)
 
 Maximum rows kept in the in-memory row cache. Default: 2048. Rounded up
 to whole blocks, with a floor of 4 blocks.
@@ -150,7 +150,7 @@ scroll traffic.
 
 > `optional` **rowHeight?**: `number`
 
-Defined in: [table/TableBody.ts:46](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableBody.ts#L46)
+Defined in: [table/TableBody.ts:46](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableBody.ts#L46)
 
 Fixed height per row in pixels (default: 32)
 
@@ -160,7 +160,7 @@ Fixed height per row in pixels (default: 32)
 
 > `optional` **scrollContainer?**: `HTMLElement`
 
-Defined in: [table/TableBody.ts:75](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/table/TableBody.ts#L75)
+Defined in: [table/TableBody.ts:75](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/TableBody.ts#L75)
 
 External scroll container for unified scrolling.
 When provided, VirtualScroller will use this container for scroll events

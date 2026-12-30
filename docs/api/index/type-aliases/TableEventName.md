@@ -8,6 +8,6 @@
 
 > **TableEventName** = keyof [`TableEvents`](TableEvents.md)
 
-Defined in: [core/TableEvents.ts:166](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/TableEvents.ts#L166)
+Defined in: [core/TableEvents.ts:171](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/TableEvents.ts#L171)
 
 Keys of the event map.

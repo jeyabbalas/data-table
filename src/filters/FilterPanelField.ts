@@ -15,6 +15,7 @@ import { type Strings, defaultStrings } from '../core/Strings';
 import type { ColumnSchema } from '../core/types';
 import { outlinedColumnType } from '../nested/typeOutline';
 import type { Filter } from './FilterTypes';
+import { readTypedNumber } from './typedNumbers';
 
 /**
  * Options for FilterPanelField
@@ -495,16 +496,17 @@ export class FilterPanelField {
     const val2 = inputs[1]?.value.trim();
 
     if (!val1) return null;
-    const num1 = parseFloat(val1);
-    if (isNaN(num1)) return null;
+    // Digits a number would lose stay text, where the column can hold them.
+    const num1 = readTypedNumber(val1, this.column.originalType);
+    if (Number.isNaN(num1)) return null;
 
     const col = this.column.name;
 
     switch (mode) {
       case 'between': {
         if (!val2) return null;
-        const num2 = parseFloat(val2);
-        if (isNaN(num2)) return null;
+        const num2 = readTypedNumber(val2, this.column.originalType);
+        if (Number.isNaN(num2)) return null;
         // Allow min > max — DuckDB will correctly return 0 rows
         return { type: 'range', column: col, min: num1, max: num2, maxInclusive: true };
       }

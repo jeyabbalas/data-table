@@ -12,6 +12,7 @@ import type { ColumnSchema, Filter } from '../core/types';
 import { annotatedFiltersFor } from './annotatedFilters';
 import { jsonFiltersAsText } from './jsonFilters';
 import { timeOfDayRanges } from './timeFilters';
+import { numbersThatFit } from './typedNumbers';
 
 /**
  * `filters`, as a session restore (its filters, and its undo and redo
@@ -23,6 +24,9 @@ import { timeOfDayRanges } from './timeFilters';
  *   day without an offset compares the time of day, and a range's
  *   `valueType: 'time'` on a column that is not TIME or TIME WITH TIME ZONE
  *   goes ({@link timeOfDayRanges});
+ * - a number given as text, as the filter panel keeps the digits of a long
+ *   id, is a number again on a column that cannot hold it
+ *   ({@link numbersThatFit});
  * - given `baseTable`, the table they come back to, an annotated filter
  *   keeps its annotated rows ({@link annotatedFiltersFor}).
  *
@@ -33,6 +37,9 @@ export function normalizeRestoredFilters(
   schema: readonly ColumnSchema[],
   baseTable?: string | null,
 ): Filter[] {
-  const restored = timeOfDayRanges(jsonFiltersAsText(filters, schema), schema);
+  const restored = numbersThatFit(
+    timeOfDayRanges(jsonFiltersAsText(filters, schema), schema),
+    schema,
+  );
   return baseTable ? annotatedFiltersFor(restored, baseTable) : restored;
 }

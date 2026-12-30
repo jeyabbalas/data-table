@@ -6,7 +6,7 @@ import { FilterPanelField } from '@/filters/FilterPanelField';
 import { createTableState } from '@/core/State';
 import { StateActions } from '@/core/Actions';
 import type { TableState } from '@/core/State';
-import type { ColumnSchema } from '@/core/types';
+import type { ColumnSchema, Filter } from '@/core/types';
 
 // Mock WorkerBridge
 const mockBridge = {
@@ -201,6 +201,75 @@ describe('FilterPanelField', () => {
       });
 
       field.destroy();
+    });
+
+    // As numbers, 1790000000000000350 is 1790000000000000300: another row.
+    describe('a number longer than a JavaScript number', () => {
+      const ID = '1790000000000000350';
+      const NEXT = '1790000000000000351';
+      const idColumn: ColumnSchema = {
+        name: 'id',
+        type: 'integer',
+        nullable: true,
+        originalType: 'BIGINT',
+      };
+
+      /** Types into the panel of `column`, applies, and returns the filter in force. */
+      function apply(column: ColumnSchema, mode: string, ...typed: string[]): Filter | undefined {
+        const field = createField(column, state, actions);
+        const el = field.getElement();
+        el.querySelector('select')!.value = mode;
+        const inputs = el.querySelectorAll<HTMLInputElement>('input[type="number"]');
+        typed.forEach((text, i) => (inputs[i]!.value = text));
+        field.applyFilter();
+        field.destroy();
+        return state.filters.get()[0];
+      }
+
+      it.each<[string, string[], Filter]>([
+        ['eq', [ID], { type: 'point', column: 'id', value: ID }],
+        ['neq', [ID], { type: 'not-set', column: 'id', values: [ID], includeNull: true }],
+        ['gt', [ID], { type: 'range', column: 'id', min: ID, max: Infinity, minExclusive: true }],
+        ['gte', [ID], { type: 'range', column: 'id', min: ID, max: Infinity }],
+        ['lt', [ID], { type: 'range', column: 'id', min: -Infinity, max: ID }],
+        ['lte', [ID], { type: 'range', column: 'id', min: -Infinity, max: ID, maxInclusive: true }],
+        [
+          'between',
+          [ID, NEXT],
+          { type: 'range', column: 'id', min: ID, max: NEXT, maxInclusive: true },
+        ],
+        [
+          'between',
+          ['5', ID],
+          { type: 'range', column: 'id', min: 5, max: ID, maxInclusive: true },
+        ],
+      ])('keeps its digits: %s %j', (mode, typed, expected) => {
+        expect(apply(idColumn, mode, ...typed)).toEqual(expected);
+      });
+
+      it('stays a number where the column cannot hold it, which would fail every query', () => {
+        const small = { ...idColumn, originalType: 'INTEGER' };
+        expect(apply(small, 'eq', ID)).toEqual({ type: 'point', column: 'id', value: Number(ID) });
+      });
+
+      it('is shown as typed when the panel opens again, and applied unchanged', () => {
+        const filter: Filter = {
+          type: 'range',
+          column: 'id',
+          min: ID,
+          max: NEXT,
+          maxInclusive: true,
+        };
+        actions.addFilter(filter);
+        const field = createField(idColumn, state, actions);
+        const inputs = field
+          .getElement()
+          .querySelectorAll<HTMLInputElement>('input[type="number"]');
+        expect([...inputs].map((input) => input.value)).toEqual([ID, NEXT]);
+        field.applyFilter();
+        expect(state.filters.get()).toEqual([filter]);
+        field.destroy();
+      });
     });
 
     it('should not apply filter when input is empty', () => {

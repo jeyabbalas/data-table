@@ -11,7 +11,9 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { formatSQLValue } from '@/filters/FilterSQL';
+import type { Filter } from '@/core/types';
+import { filterToSQL, formatSQLValue } from '@/filters/FilterSQL';
+import { readTypedNumber } from '@/filters/typedNumbers';
 
 import { createNodeDuckDB, type NodeDuckDBHarness } from '../helpers/duckdbNode';
 
@@ -75,5 +77,64 @@ describe('a number as DuckDB reads its literal', () => {
     ['twelve digits on a DECIMAL(38,20)', 'DECIMAL(38,20)', 12],
   ])('finds what was typed: %s', async (_name, type, digits) => {
     expect(await notFound(type, make(1000, typed(digits)))).toEqual([]);
+  });
+});
+
+describe('a number typed with more digits than a JavaScript number holds', () => {
+  /** The rows of a column of `type` a filter keeps, as text. */
+  async function kept(type: string, texts: string[], filter: Filter): Promise<string[]> {
+    const rows = texts.map((text) => `(CAST('${text}' AS ${type}))`).join(', ');
+    const result = await harness.conn.query(
+      `SELECT CAST(v AS VARCHAR) AS s FROM (VALUES ${rows}) x(v)
+       WHERE ${filterToSQL(filter)} ORDER BY v`,
+    );
+    return result.toArray().map((row) => String(row.s));
+  }
+
+  it.each([
+    ['BIGINT', ['1790000000000000349', '1790000000000000350', '1790000000000000351']],
+    ['UBIGINT', ['18446744073709551613', '18446744073709551614', '18446744073709551615']],
+    [
+      'UHUGEINT',
+      [
+        '340282366920938463463374607431768211453',
+        '340282366920938463463374607431768211454',
+        '340282366920938463463374607431768211455',
+      ],
+    ],
+    ['DECIMAL(18,3)', ['123456789012345.677', '123456789012345.678', '123456789012345.679']],
+    [
+      'DECIMAL(38,20)',
+      ['0.12345678901234567891', '0.12345678901234567892', '0.12345678901234567893'],
+    ],
+  ] as [string, [string, string, string]][])(
+    'keeps the right rows of a %s in every comparison',
+    async (type, texts) => {
+      const [below, typedText, above] = texts;
+      const v = readTypedNumber(typedText, type);
+      const column = 'v';
+      const compared = async (filter: Filter) => kept(type, texts, filter);
+      expect(await compared({ type: 'point', column, value: v })).toEqual([typedText]);
+      expect(await compared({ type: 'not-set', column, values: [v], includeNull: true })).toEqual([
+        below,
+        above,
+      ]);
+      const range = { type: 'range', column, min: -Infinity, max: Infinity } as const;
+      expect(await compared({ ...range, min: v, minExclusive: true })).toEqual([above]);
+      expect(await compared({ ...range, min: v })).toEqual([typedText, above]);
+      expect(await compared({ ...range, max: v })).toEqual([below]);
+      expect(await compared({ ...range, max: v, maxInclusive: true })).toEqual([below, typedText]);
+      expect(await compared({ ...range, min: v, max: v, maxInclusive: true })).toEqual([typedText]);
+    },
+  );
+
+  it('matches nothing, and fails no query, past what the column can hold', async () => {
+    for (const text of ['9223372036854775808', '99999999999999999999']) {
+      const value = readTypedNumber(text, 'BIGINT');
+      expect(await kept('BIGINT', ['1', '2'], { type: 'point', column: 'v', value })).toEqual([]);
+    }
+    const value = readTypedNumber('1.2345678901234567', 'DECIMAL(18,3)');
+    const filter: Filter = { type: 'point', column: 'v', value };
+    expect(await kept('DECIMAL(18,3)', ['1.235', '1.234'], filter)).toEqual([]);
   });
 });

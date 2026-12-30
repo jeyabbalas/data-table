@@ -181,6 +181,42 @@ describe.each(['update', 'replace'] as const)('a derived column edited by an %s'
 });
 
 /**
+ * The filter panel holds an id longer than a JavaScript number as text. A
+ * narrower type cannot hold it, and its cast failed every query.
+ */
+describe.each(['update', 'replace'] as const)('a long id across an %s', (by) => {
+  const ID = '1790000000000000350';
+
+  it('stays a filter that runs when the column gets narrower', async () => {
+    const table = await tableWith(`n::BIGINT + ${ID} - 3`);
+    await table.actions.addDerivedColumn({ kind: 'expression', name: 'reader', expression: 'c' });
+    const filters: Filter[] = [
+      { type: 'point', column: 'c', value: ID },
+      { type: 'range', column: 'reader', min: ID, max: Infinity },
+    ];
+    for (const filter of filters) table.actions.addFilter(filter);
+    expect(await filteredCount(table)).toBe(1);
+
+    await edit(table, by, `(n + 1)::HUGEINT + ${ID} - 4`);
+    expect(typeOf(table)).toBe('HUGEINT');
+    expect(table.state.filters.get()).toEqual(filters);
+    expect(await filteredCount(table)).toBe(1);
+
+    await edit(table, by, 'n::INTEGER');
+    expect(typeOf(table)).toBe('INTEGER');
+    expect(table.state.filters.get()).toEqual([
+      { type: 'point', column: 'c', value: Number(ID) },
+      { type: 'range', column: 'reader', min: Number(ID), max: Infinity },
+    ]);
+    expect(await filteredCount(table)).toBe(0);
+
+    await table.actions.undo();
+    expect(table.state.filters.get()).toEqual(filters);
+    expect(await filteredCount(table)).toBe(1);
+  });
+});
+
+/**
  * The columns that read an edited one: DuckDB gives them their new type at
  * once, and the schema kept the old one. `due_copy`, reading a `due` made a
  * date, was drawn as `1.70e+12` and exported as milliseconds, and a range

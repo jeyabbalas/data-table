@@ -203,6 +203,29 @@ describe('Histogram — committed-selection emission (continuous)', () => {
     viz.destroy();
   });
 
+  // The filter panel keeps the digits of a long id as text, which read as an
+  // open end and marked every bar.
+  it.each<[string, Filter, string]>([
+    ['both bounds', { type: 'range', column: 'v', min: '10', max: '20' }, '5 rows (25.0%)'],
+    ['a lower bound', { type: 'range', column: 'v', min: '20', max: Infinity }, '3 rows (15.0%)'],
+    ['an upper bound', { type: 'range', column: 'v', min: -Infinity, max: '10' }, '9 rows (45.0%)'],
+    ['a point', { type: 'point', column: 'v', value: '12' }, '5 rows (25.0%)'],
+  ])('a filter that gives %s as text marks the bars it covers', async (_what, filter, stats) => {
+    const viz = makeViz([filter]);
+    await settled(viz);
+    expect(lastStats()).toContain(stats);
+    viz.destroy();
+  });
+
+  it('a point filter on no bar takes the earlier selection away', async () => {
+    const viz = makeViz([{ type: 'range', column: 'v', min: 0, max: 10 }]);
+    await settled(viz);
+    expect(lastStats()).toContain('9 rows');
+    await viz.updateFilters([{ type: 'point', column: 'v', value: '1790000000000000350' }]);
+    expectCleared();
+    viz.destroy();
+  });
+
   it('committed detail is byte-stable when another column’s filter changes the foreground', async () => {
     const viz = makeViz([{ type: 'range', column: 'v', min: 0, max: 10 }]);
     await settled(viz);
@@ -343,6 +366,16 @@ describe('Histogram — committed-selection emission (discrete)', () => {
     const viz = makeViz([{ type: 'set', column: 'v', values: [1, 2] }]);
     await settled(viz);
     expect(lastStats()).toContain('14 rows (70.0%)');
+    viz.destroy();
+  });
+
+  it.each<[string, Filter]>([
+    ['point', { type: 'point', column: 'v', value: '2' }],
+    ['set', { type: 'set', column: 'v', values: ['2'] }],
+  ])('a %s filter that gives its digits as text maps to the same bin', async (_type, filter) => {
+    const viz = makeViz([filter]);
+    await settled(viz);
+    expect(lastStats()).toContain('5 rows (25.0%)');
     viz.destroy();
   });
 });

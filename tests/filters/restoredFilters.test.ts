@@ -17,6 +17,8 @@ const SCHEMA: ColumnSchema[] = [
   column('pickup', 'TIME WITH TIME ZONE'),
   column('day', 'DATE'),
   column('tags', 'VARCHAR[]'),
+  column('id', 'BIGINT'),
+  column('count', 'INTEGER'),
 ];
 
 describe('normalizeRestoredFilters', () => {
@@ -27,6 +29,8 @@ describe('normalizeRestoredFilters', () => {
       { type: 'range', column: 'pickup', min: '20:00:00+00', max: '23:00:00+00' },
       { type: 'range', column: 'day', min: '2024-01-01', max: '2024-02-01', valueType: 'time' },
       { type: 'point', column: 'tags', value: '[a, b]' },
+      { type: 'point', column: 'id', value: '1790000000000000350' },
+      { type: 'point', column: 'count', value: '1790000000000000350' },
     ];
     expect(normalizeRestoredFilters(filters, SCHEMA)).toEqual([
       { type: 'point', column: 'doc', value: 'abc', valueType: 'text' },
@@ -34,6 +38,8 @@ describe('normalizeRestoredFilters', () => {
       { type: 'range', column: 'pickup', min: '20:00:00+00', max: '23:00:00+00' },
       { type: 'range', column: 'day', min: '2024-01-01', max: '2024-02-01' },
       { type: 'point', column: 'tags', value: '[a, b]' },
+      { type: 'point', column: 'id', value: '1790000000000000350' },
+      { type: 'point', column: 'count', value: Number('1790000000000000350') },
     ]);
   });
 

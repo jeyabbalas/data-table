@@ -34,6 +34,7 @@ import {
 import type { FilterPresetManager } from '../filters/FilterPresets';
 import { filtersToWhereClause, quoteIdentifier } from '../filters/FilterSQL';
 import { normalizeRestoredFilters } from '../filters/restoredFilters';
+import { numbersThatFit } from '../filters/typedNumbers';
 import { restoreStateFromSnapshot } from '../persistence/serialization';
 import type { RestoreIssue } from '../persistence/serialization';
 import type { SessionStore } from '../persistence/SessionStore';
@@ -742,7 +743,10 @@ export class StateActions {
           const after = types.get(column.name);
           if (after && derivedTypeChanged(column, after)) retyped.add(column.name);
         }
-        const rebase = (edited: StateSnapshot) => rebaseSnapshot(edited, from, onto, retyped);
+        const rebase = (edited: StateSnapshot) => {
+          const rebased = rebaseSnapshot(edited, from, onto, retyped);
+          return { ...rebased, filters: numbersThatFit(rebased.filters, this.state.schema.get()) };
+        };
         if (gesture) this.layoutGestureSnapshot = rebase(gesture);
         applySnapshot(this.state, rebase(now));
         entries.splice(0, entries.length, ...entries.map(rebase));
@@ -1550,8 +1554,10 @@ export class StateActions {
    * given `valueType: 'time'`, so that it compares the time of day its
    * column's chart shows rather than the instant; and a range filter's
    * `valueType: 'time'` on a column that is not TIME or TIME WITH TIME ZONE,
-   * where the cast would fail every query, goes. An annotated filter keeps
-   * the annotated rows of this table, whichever table it was saved on.
+   * where the cast would fail every query, goes. Digits given as text that
+   * their column cannot hold are a number, for the same reason. An annotated
+   * filter keeps the annotated rows of this table, whichever table it was
+   * saved on.
    *
    * Columns the preset does not carry forward have lost their filter, so they
    * are notified — outside the suppression window, since the callback may
@@ -2864,6 +2870,7 @@ export class StateActions {
             this.onFilterRemoveCallback?.(def.name);
           }
         }
+        this.fitNumberFilters();
       });
 
       this.emitDerivedChange('updated', def.name);
@@ -3009,6 +3016,7 @@ export class StateActions {
           this.onFilterRemoveCallback?.(name);
         }
       }
+      this.fitNumberFilters();
     });
 
     this.emitDerivedChange('replaced', name);
@@ -3029,6 +3037,17 @@ export class StateActions {
       this.state.filters.set(filters.filter((f) => f.column !== before.name));
       this.onFilterRemoveCallback?.(before.name);
     }
+  }
+
+  /**
+   * Make the kept filters fit the schema an edit of a derived column left: a
+   * long id held as text is a number on a column that cannot hold it any
+   * more, where the text would fail every query.
+   */
+  private fitNumberFilters(): void {
+    const filters = this.state.filters.get();
+    const fitted = numbersThatFit(filters, this.state.schema.get());
+    if (fitted !== filters) this.state.filters.set(fitted);
   }
 
   /**
@@ -3938,7 +3957,8 @@ function newColumnNameError(name: string, others: readonly string[]): string | n
  * DECIMAL of any precision and scale, by its value (`5::TINYINT = 5.4` is
  * false, as `5::BIGINT = 5.4` is), and the filters the filter panel and the
  * charts make on them hold numbers. So an INTEGER made BIGINT keeps its
- * filters.
+ * filters. The panel holds a number with more digits than a JavaScript
+ * number keeps as text, which `numbersThatFit` makes fit the new type.
  */
 function derivedTypeChanged(
   before: ColumnSchema,

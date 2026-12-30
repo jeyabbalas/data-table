@@ -54,7 +54,7 @@ Every filter has a `type` discriminator and a `column` field; the rest varies.
 { type: 'range', column: 'pickup_time', min: '01:30:00', max: '06:00:00', valueType: 'time' }
 ```
 
-- `min`/`max` accept `number | string | Date`. Pass `Date` for date/timestamp columns, `string` for times (`'09:30'`, `'24:00:00'`) and `string` for intervals (with `valueType: 'interval'`).
+- `min`/`max` accept `number | string | Date`. Pass `Date` for date/timestamp columns, `string` for times (`'09:30'`, `'24:00:00'`) and `string` for intervals (with `valueType: 'interval'`). A number too long for a JavaScript number goes in as text too; see the [gotcha on long ids](#gotchas).
 - `maxInclusive` (default `false`) switches the upper bound from `<` to `<=`. Histogram brushes set this for the last bin, and an INTERVAL brush on every brush, since its bounds are values its bars hold.
 - `minExclusive` (default `false`) switches the lower bound from `>=` to `>`.
 - `valueType: 'time'` compares the column's time of day, `CAST(col AS TIME)`. Give it to a range on a `TIME WITH TIME ZONE` column, which its chart draws by time of day as written: compared as `TIME WITH TIME ZONE`, a bound such as `'01:30:00'` takes the offset of DuckDB's session time zone and rows compare by instant, so in a UTC session `01:30:00+05:30` (20:00 UTC the day before) falls outside `'01:30:00'` to `'06:00:00'`. The chart's brush and the filter panel set it on these columns. A session restore (its filters and its undo and redo entries) and `loadFilterPreset` give it to a range filter on one that has no `valueType` when both its bounds are times without an offset (`'01:30:00'`, or open), as the panel and the brush write them; a bound with an offset (`'20:00:00+00'`) names an instant, and such a filter keeps comparing instants. They also take `valueType: 'time'` off a range filter whose column is not `TIME` or `TIME WITH TIME ZONE`, where the cast would fail every query (`src/filters/timeFilters.ts`). `addFilter` changes nothing, and the chart draws no brush for a range on a `TIME WITH TIME ZONE` column without `valueType: 'time'`, since it keeps rows by instant rather than by the times of day its bars stand for. Don't use it on a `TIME_NS` column: the cast rounds to microseconds, so `23:59:59.9999999` becomes `24:00:00`.
@@ -389,6 +389,7 @@ if (params.has('country')) {
 ## Gotchas
 
 - **`addFilter` replaces per column.** Two `range` filters on `age` can't coexist — the second one wins. Use `raw-sql` if you need an `AND` across the same column.
+- **Long ids need text.** A JavaScript number keeps 15 to 17 significant digits, so `value: 1790000000000000350` filters on `1790000000000000300`, another row or none. On an integer or `DECIMAL` column give the digits as a string, `value: '1790000000000000350'`, in point, set, not-set and range filters. The filter panel does this for a typed number that needs it, so read a filter's `value`, `min` or `max` as `number | string`. Text the column cannot hold fails every query, so keep a number that is too large for the type a `number` (`src/filters/typedNumbers.ts`).
 - **`includeNull: true` adds `OR col IS NULL` to `not-set` filters.** That makes the filter _looser_, not tighter. Read it as "anything except these values, OR a NULL."
 - **Regex patterns don't support backreferences or lookarounds.** DuckDB uses RE2-style semantics.
 - **Date matching is exact.** `{ type: 'point', column: 'created_at', value: new Date(...) }` matches the exact timestamp including milliseconds. Use a `range` filter for day-granularity matching.
@@ -405,4 +406,4 @@ if (params.has('country')) {
 - Filter presets: [Filter presets guide](./filter-presets.md) for save/load/export/import of named filter sets
 - Annotations: [Annotations guide](./annotations.md) for the annotations the `annotated` filter keeps rows by
 - API reference: [Filter types](../api-reference.md#filter-types), [State actions](../api-reference.md#actions-methods)
-- Source: `src/filters/FilterTypes.ts:10-256`, `src/core/Actions.ts` (`addFilter` … `getFiltersSQL`, `showAnnotatedRows`, `hideAnnotatedRows`), `src/filters/FilterSQL.ts`, `src/filters/annotatedFilters.ts`
+- Source: `src/filters/FilterTypes.ts:10-266`, `src/core/Actions.ts` (`addFilter` … `getFiltersSQL`, `showAnnotatedRows`, `hideAnnotatedRows`), `src/filters/FilterSQL.ts`, `src/filters/annotatedFilters.ts`

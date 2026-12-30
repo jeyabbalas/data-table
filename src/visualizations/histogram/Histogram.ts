@@ -89,6 +89,16 @@ function formatAxisValue(value: number): string {
   });
 }
 
+/**
+ * Where a filter's value lies on the axis. Digits given as text count as the
+ * number they say: the filter panel keeps those of a long id that way, since
+ * a number would lose some. `NaN` for a value that is no number.
+ */
+function numberOnAxis(value: unknown): number {
+  if (typeof value === 'number') return value;
+  return typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
+}
+
 // =========================================
 // Histogram Class
 // =========================================
@@ -476,40 +486,39 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
         this.syncBrushFromNumericRange(ownFilter, data.bins);
         break;
       case 'point': {
-        const value = ownFilter.value;
-        if (typeof value === 'number' && Number.isFinite(value)) {
-          this.selectedNull = false;
-          let found = false;
-          for (let i = 0; i < data.bins.length; i++) {
-            const bin = data.bins[i]!;
-            if (bin.x0 === bin.x1) {
-              // Discrete bin: exact match
-              if (value === bin.x0) {
-                this.setBrushFromBinRange(i, i);
-                found = true;
-                break;
-              }
-            } else {
-              // Continuous bin: range match (last bin is inclusive on both ends)
-              const isLast = i === data.bins.length - 1;
-              if (value >= bin.x0 && (isLast ? value <= bin.x1 : value < bin.x1)) {
-                this.setBrushFromBinRange(i, i);
-                found = true;
-                break;
-              }
+        // A value that is no number is on no bar, so none stays selected.
+        const value = numberOnAxis(ownFilter.value);
+        this.selectedNull = false;
+        let found = false;
+        for (let i = 0; i < data.bins.length; i++) {
+          const bin = data.bins[i]!;
+          if (bin.x0 === bin.x1) {
+            // Discrete bin: exact match
+            if (value === bin.x0) {
+              this.setBrushFromBinRange(i, i);
+              found = true;
+              break;
+            }
+          } else {
+            // Continuous bin: range match (last bin is inclusive on both ends)
+            const isLast = i === data.bins.length - 1;
+            if (value >= bin.x0 && (isLast ? value <= bin.x1 : value < bin.x1)) {
+              this.setBrushFromBinRange(i, i);
+              found = true;
+              break;
             }
           }
-          if (!found) {
-            if (this.brushState.committed) this.clearBrushStateOnly();
-            this.selectedBin = null;
-          }
+        }
+        if (!found) {
+          if (this.brushState.committed) this.clearBrushStateOnly();
+          this.selectedBin = null;
         }
         break;
       }
       case 'set': {
         // Discrete histograms emit set filters for multi-bin brush selections
-        const values = ownFilter.values as number[];
-        if (values && values.length > 0) {
+        const values = ownFilter.values.map(numberOnAxis);
+        if (values.length > 0) {
           let minIdx = Infinity;
           let maxIdx = -Infinity;
           for (const val of values) {
@@ -552,10 +561,10 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
   }
 
   private syncBrushFromNumericRange(filter: RangeFilter, bins: { x0: number; x1: number }[]): void {
-    const filterMin =
-      typeof filter.min === 'number' && Number.isFinite(filter.min) ? filter.min : -Infinity;
-    const filterMax =
-      typeof filter.max === 'number' && Number.isFinite(filter.max) ? filter.max : Infinity;
+    const min = numberOnAxis(filter.min);
+    const max = numberOnAxis(filter.max);
+    const filterMin = Number.isFinite(min) ? min : -Infinity;
+    const filterMax = Number.isFinite(max) ? max : Infinity;
 
     let startIdx = -1;
     let endIdx = -1;

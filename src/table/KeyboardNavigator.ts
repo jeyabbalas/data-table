@@ -1094,8 +1094,8 @@ export class KeyboardNavigator {
 
     try {
       await copyRowsToClipboard(Array.from(selectedRows), this.state, bridge);
-    } catch {
-      // Keyboard shortcuts fail silently — copy UI lives elsewhere.
+    } catch (error) {
+      if (!this.destroyed) console.error('Error copying the selected rows:', error);
     }
   }
 }

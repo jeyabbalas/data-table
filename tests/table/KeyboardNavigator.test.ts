@@ -107,6 +107,43 @@ describe('KeyboardNavigator', () => {
     nav.destroy();
   });
 
+  // ---- Copy ----
+
+  it('Ctrl+C logs why the selected rows could not be copied', async () => {
+    const state = createTableState();
+    initializeColumnsFromSchema(state, schema);
+    state.tableName.set('t');
+    state.totalRows.set(100);
+    state.selectedRows.set(new Set([2, 5]));
+    const failure = new Error('Out of Memory Error');
+    const bridge = { query: vi.fn().mockRejectedValue(failure) } as unknown as WorkerBridge;
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    const nav = new KeyboardNavigator({
+      rootElement: root,
+      bodyScroll: document.createElement('div'),
+      state,
+      actions: new StateActions(state, bridge),
+      getTableBody: () => makeStubBody(),
+      getBridge: () => bridge,
+    });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    keydown(root, { key: 'c', ctrlKey: true });
+    await vi.waitFor(() =>
+      expect(logged).toHaveBeenCalledWith('Error copying the selected rows:', failure),
+    );
+
+    // Not for a table taken off the page meanwhile, as its worker may be gone.
+    logged.mockClear();
+    keydown(root, { key: 'c', ctrlKey: true });
+    nav.destroy();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(bridge.query).toHaveBeenCalledTimes(2);
+    expect(logged).not.toHaveBeenCalled();
+    logged.mockRestore();
+  });
+
   // ---- Home / End ----
 
   it('Home → first column, same row', () => {

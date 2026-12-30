@@ -449,11 +449,14 @@ await Promise.all([a, b]);
 An `undo` called while an add runs waits for the add and undoes it; another
 `undo` or `redo` called while one waits or runs resolves `false`, and so do
 `undo`, `redo` and `resetToInitial` called while a load is under way, which
-would act on the session the load restores. A change still waiting or running
-when `loadData` or `clearSession` is called was meant for the old data and
-does not apply: an add or update resolves `{ success: false }`, a replacement
-resolves a `NOT_FOUND` error, a removal rejects with one, and an undo, redo or
-reset resolves `false`.
+would act on the session the load restores. A filter, a sort or a column
+change made while an `undo`, `redo` or `resetToInitial` rebuilds the derived
+columns is kept, unless it is of a derived column that goes, and the next
+`undo` takes it back. A change still waiting or running when `loadData` or
+`clearSession` is called was meant for the old data and does not apply: an add
+or update resolves `{ success: false }`, a replacement resolves a `NOT_FOUND`
+error, a removal rejects with one, and an undo, redo or reset resolves
+`false`.
 
 ## How the VIEW works
 

@@ -562,10 +562,15 @@ written its changes. Two changes running together would share the
 add runs therefore waits for the add, which by then has pushed its undo
 entry, and undoes it. A derived-column change pushes its undo entry once its
 DuckDB work has succeeded, just before its state update, so an edit made
-meanwhile keeps its own entry. `loadData()` and `clearSession()` turn away
-the changes asked for before them: they were meant for the data being
-replaced. An undo, redo or reset asked for during a load is refused, since
-it would act on the session the load restores.
+meanwhile keeps its own entry. So does one made while an undo, a redo or a
+reset waits for DuckDB, such as a filter added meanwhile: the step then
+writes only what it changes, the edits are made to the state it leaves
+(`rebaseSnapshot`), and their entries come after it. As after any edit,
+there is then nothing to redo. An edit made while a load runs has no entry:
+it would hold the data being replaced. `loadData()` and `clearSession()`
+turn away the changes asked for before them: they were meant for the data
+being replaced. An undo, redo or reset asked for during a load is refused,
+since it would act on the session the load restores.
 
 ## Annotation overlay (`AnnotationStore`)
 

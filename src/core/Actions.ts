@@ -68,7 +68,13 @@ import type {
   ColumnHeaderTooltipContent,
 } from './types';
 import { ROWID_COLUMN } from './types';
-import { captureSnapshot, applySnapshot, derivedColumnsEqual, snapshotsEqual } from './UndoManager';
+import {
+  captureSnapshot,
+  applySnapshot,
+  derivedColumnsEqual,
+  rebaseSnapshot,
+  snapshotsEqual,
+} from './UndoManager';
 import type { StateSnapshot, UndoManager } from './UndoManager';
 
 /** Shared empty "after" list for clearFilters' removal notification. */
@@ -282,6 +288,11 @@ export class StateActions {
   private lastSelectedIndex: number | null = null;
   private undoManager: UndoManager | undefined;
   private suppressUndoCapture = false;
+  /**
+   * The undo entries of the edits made while an undo, a redo or a reset waits
+   * for DuckDB, `null` while none does; see {@link landStep}.
+   */
+  private editsMeanwhile: StateSnapshot[] | null = null;
   /** An undo or redo is waiting for its turn or running; another is dropped. */
   private undoRedoInProgress = false;
   private layoutGestureSnapshot: StateSnapshot | null = null;
@@ -643,16 +654,96 @@ export class StateActions {
   // =========================================
 
   /**
-   * Capture state snapshot before a mutation, if undo is enabled.
-   *
-   * `layoutGestureActive` is checked separately from `suppressUndoCapture`
-   * rather than folded into it: `toggleColumnPin` clears `suppressUndoCapture`
-   * in a `finally`, which would clobber a column-layout gesture that happened
-   * to be open around it.
+   * Capture state snapshot before a mutation, if undo is enabled. Not in a
+   * column-layout gesture, which is one entry, pushed as it ends.
    */
   private captureForUndo(): void {
     if (!this.undoManager || this.suppressUndoCapture || this.layoutGestureActive) return;
-    this.undoManager.push(captureSnapshot(this.state));
+    this.pushUndoEntry(captureSnapshot(this.state));
+  }
+
+  /**
+   * Push the undo entry of an edit. Not while a load is under way: the entry
+   * would hold the data it replaces, or the empty table before the new data,
+   * and undoing it would blank the grid. While an undo, a redo or a reset
+   * waits for DuckDB, the entry waits for the step to land.
+   */
+  private pushUndoEntry(snapshot: StateSnapshot): void {
+    if (this.openLoads > 0) return;
+    if (this.editsMeanwhile) this.editsMeanwhile.push(snapshot);
+    else this.undoManager?.push(snapshot);
+  }
+
+  /** Run `work`, whose changes to the state push no undo entries. */
+  private withoutUndoCapture<T>(work: () => T): T {
+    const suppressed = this.suppressUndoCapture;
+    this.suppressUndoCapture = true;
+    try {
+      return work();
+    } finally {
+      this.suppressUndoCapture = suppressed;
+    }
+  }
+
+  /**
+   * The state an undo, a redo or a reset starts from. With a column-layout
+   * gesture open, that is the state the gesture opened on: what it has
+   * changed so far is an edit with no undo entry yet, which the step keeps.
+   */
+  private stepStart(): StateSnapshot {
+    const current = captureSnapshot(this.state);
+    const gesture = this.layoutGestureSnapshot;
+    return gesture && derivedColumnsEqual(gesture.derivedColumns, current.derivedColumns)
+      ? gesture
+      : current;
+  }
+
+  /**
+   * Land an undo, a redo or a reset once DuckDB has rebuilt the derived
+   * columns: write its state with `apply`, in one batch with the edits made
+   * since `from`, its {@link stepStart}. Those are made to the new state
+   * instead (see `rebaseSnapshot`), each with its undo entry, after the step:
+   * the next undo takes the last of them back, and not the step. One that
+   * changes nothing there, such as a filter on a derived column the step
+   * removes, leaves no entry.
+   *
+   * @param typesBefore - The schema at `from`.
+   * @param beforeEntries - Run before those entries are pushed.
+   */
+  private landStep(
+    from: StateSnapshot,
+    typesBefore: readonly ColumnSchema[],
+    apply: () => void,
+    beforeEntries?: () => void,
+  ): void {
+    const entries = this.editsMeanwhile ?? [];
+    this.editsMeanwhile = null;
+    // The step has set the derived columns already, and no edit does.
+    const now = { ...captureSnapshot(this.state), derivedColumns: from.derivedColumns };
+    this.withoutUndoCapture(() =>
+      batch(() => {
+        apply();
+        const gesture = this.layoutGestureSnapshot;
+        if (entries.length === 0 && !gesture && snapshotsEqual(now, from)) return;
+        const onto = captureSnapshot(this.state);
+        const types = new Map(this.state.schema.get().map((column) => [column.name, column]));
+        const retyped = new Set<string>();
+        for (const column of typesBefore) {
+          const after = types.get(column.name);
+          if (after && derivedTypeChanged(column, after)) retyped.add(column.name);
+        }
+        const rebase = (edited: StateSnapshot) => rebaseSnapshot(edited, from, onto, retyped);
+        if (gesture) this.layoutGestureSnapshot = rebase(gesture);
+        applySnapshot(this.state, rebase(now));
+        entries.splice(0, entries.length, ...entries.map(rebase));
+      }),
+    );
+    beforeEntries?.();
+    if (entries.length === 0) return;
+    const landed = captureSnapshot(this.state);
+    entries.forEach((entry, i) => {
+      if (!snapshotsEqual(entry, entries[i + 1] ?? landed)) this.undoManager?.push(entry);
+    });
   }
 
   /**
@@ -753,6 +844,12 @@ export class StateActions {
    * or redo waits or runs, while a load is under way (it would undo the
    * session the load restores), and when new data is loaded before its turn.
    *
+   * An edit made while DuckDB rebuilds the derived columns, such as a filter
+   * added meanwhile, is kept, unless it is of a column the undo takes away,
+   * and has its own undo entry, after the undo: the next undo takes it back,
+   * and, as after any edit, there is nothing to redo. An edit made while a
+   * load runs has none.
+   *
    * @throws `DestroyedError` if the table was destroyed before or during
    *   the call.
    */
@@ -788,15 +885,15 @@ export class StateActions {
       // New data cleared the stacks the step was asked of.
       if (epoch !== this.loadEpoch) return false;
       if (step === 'undo' ? !undoManager.canUndo : !undoManager.canRedo) return false;
-      this.suppressUndoCapture = true;
 
       const prevDerived = this.state.derivedColumns.get();
-      const prevFilters = this.state.filters.get();
-      const current = captureSnapshot(this.state);
+      const prevSchema = this.state.schema.get();
+      const current = this.stepStart();
       const snapshot = step === 'undo' ? undoManager.undo(current) : undoManager.redo(current);
       if (!snapshot) return false;
 
       const derivedChanged = !derivedColumnsEqual(prevDerived, snapshot.derivedColumns);
+      this.editsMeanwhile = [];
 
       // Reconcile DuckDB state BEFORE applying snapshot signals.
       // This ensures VIEW exists before visibleColumns/columnOrder reference derived cols.
@@ -807,7 +904,8 @@ export class StateActions {
       if (epoch !== this.loadEpoch) return false;
 
       // Apply view-state signals + tableName atomically in a single batch
-      batch(() => {
+      const prevFilters = this.state.filters.get();
+      this.landStep(current, prevSchema, () => {
         applySnapshot(this.state, snapshot);
         if (derivedChanged) {
           const baseTable = this.state.baseTableName.get();
@@ -823,13 +921,15 @@ export class StateActions {
         }
       });
 
-      this.notifyRemovedFilters(prevFilters, this.state.filters.get());
+      this.withoutUndoCapture(() =>
+        this.notifyRemovedFilters(prevFilters, this.state.filters.get()),
+      );
       this.reportSkippedColumns(skipped);
       return true;
     } finally {
       // Cleared as the step ends, not a microtask later: a second undo called
       // right after one that restored no derived column goes ahead at once.
-      this.suppressUndoCapture = false;
+      this.editsMeanwhile = null;
       this.undoRedoInProgress = false;
       this.endTurn(turn);
     }
@@ -863,7 +963,8 @@ export class StateActions {
   beginColumnLayoutChange(): void {
     this.throwIfDestroyed('beginColumnLayoutChange');
     if (this.layoutGestureActive) return;
-    this.layoutGestureSnapshot = captureSnapshot(this.state);
+    // In a load there is no state to go back to: see `loadDataInTurn`.
+    this.layoutGestureSnapshot = this.openLoads > 0 ? null : captureSnapshot(this.state);
     this.layoutGestureActive = true;
   }
 
@@ -885,7 +986,7 @@ export class StateActions {
     this.layoutGestureActive = false;
     if (!this.undoManager || !snapshot) return;
     if (snapshotsEqual(snapshot, captureSnapshot(this.state))) return;
-    this.undoManager.push(snapshot);
+    this.pushUndoEntry(snapshot);
   }
 
   /**
@@ -945,7 +1046,8 @@ export class StateActions {
    *
    * Runs in its turn, after the derived-column changes asked for before it
    * (see {@link undo}). Resolves `false`, restoring nothing, while a load is
-   * under way, and when new data is loaded before it has run.
+   * under way, and when new data is loaded before it has run. An edit made
+   * while DuckDB drops the derived columns is kept, as during an undo.
    *
    * @throws `DestroyedError` if the table was destroyed before or during
    *   the call.
@@ -963,9 +1065,10 @@ export class StateActions {
       this.throwIfDestroyed('resetToInitial');
       const initialSnapshot = this.initialSnapshot;
       if (epoch !== this.loadEpoch || !initialSnapshot) return false;
-      this.suppressUndoCapture = true;
-      const prevFilters = this.state.filters.get();
-      const hadDerived = this.state.derivedColumns.get().length > 0;
+      const prevSchema = this.state.schema.get();
+      const current = this.stepStart();
+      const hadDerived = current.derivedColumns.length > 0;
+      this.editsMeanwhile = [];
 
       // Destroy derived columns BEFORE batch (async DuckDB operation)
       const manager = this.derivedManager;
@@ -985,7 +1088,8 @@ export class StateActions {
       const derivedNames = new Set(initialSnapshot.derivedColumns.map((d) => d.name));
 
       // Apply snapshot + clean up derived refs + reset tableName atomically
-      batch(() => {
+      const prevFilters = this.state.filters.get();
+      const apply = (): void => {
         applySnapshot(this.state, initialSnapshot);
 
         this.state.derivedColumns.set([]);
@@ -998,20 +1102,24 @@ export class StateActions {
 
         // Strip derived column names from all column arrays restored by applySnapshot
         this.stripDerivedColumnRefs(derivedNames);
+      };
+      batch(() => {
+        this.landStep(current, prevSchema, apply, () => this.undoManager?.clear());
 
-        // Reset filteredRows when initial state has no filters
-        if (initialSnapshot.filters.length === 0) {
+        // Reset filteredRows when the state has no filters
+        if (initialSnapshot.filters.length === 0 && this.state.filters.get().length === 0) {
           this.state.filteredRows.set(this.state.totalRows.get());
         }
       });
 
-      this.notifyRemovedFilters(prevFilters, this.state.filters.get());
-      this.undoManager?.clear();
-      if (hadDerived) this.emitDerivedChange('updated');
+      this.withoutUndoCapture(() => {
+        this.notifyRemovedFilters(prevFilters, this.state.filters.get());
+        if (hadDerived) this.emitDerivedChange('updated');
+      });
 
       return true;
     } finally {
-      this.suppressUndoCapture = false;
+      this.editsMeanwhile = null;
       this.endTurn(turn);
     }
   }
@@ -1070,6 +1178,7 @@ export class StateActions {
       resetTableState(this.state);
       this.lastSelectedIndex = null;
       this.undoManager?.clear();
+      this.layoutGestureSnapshot = null;
       this.initialSnapshot = null;
       this.onDataClearedCallback?.('clear');
       const manager = this.derivedManager;
@@ -1162,9 +1271,13 @@ export class StateActions {
     // Where a Shift-click range starts: a row of the data this replaces. It
     // goes with the selection, and comes back with it below.
     const anchor = this.lastSelectedIndex;
+    // The state a column-layout gesture opened on is of that data too: the
+    // rest of the gesture has no undo entry, nor anything to go back to.
+    const gesture = this.layoutGestureSnapshot;
     // Reset state for new data
     resetTableState(this.state);
     this.lastSelectedIndex = null;
+    this.layoutGestureSnapshot = null;
     this.undoManager?.clear();
 
     // Load data - schema is included in the result (no more blocking queries!)
@@ -1178,6 +1291,7 @@ export class StateActions {
         // destroy() drops it either way.
         restoreState();
         this.lastSelectedIndex = anchor;
+        if (this.layoutGestureActive) this.layoutGestureSnapshot = gesture;
         if (undoStacks) this.undoManager?.loadStacks(undoStacks.undoStack, undoStacks.redoStack);
       } else {
         if (replacedInPlace) this.onBaseTableReplacedCallback?.(replaced);
@@ -1398,8 +1512,8 @@ export class StateActions {
 
   /**
    * Load a filter preset: replace all filters (and optionally sort) in one
-   * undo step. Uses suppressUndoCapture + batch() so Ctrl+Z restores the
-   * entire pre-load state atomically.
+   * undo step, in one batch, so Ctrl+Z restores the entire pre-load state
+   * atomically.
    *
    * The filters get the `valueType` they need on this table, as a session
    * restore gives them (`normalizeRestoredFilters`). A point, set or not-set
@@ -1421,8 +1535,7 @@ export class StateActions {
     this.throwIfDestroyed('loadFilterPreset');
     const before = this.state.filters.get();
     this.captureForUndo();
-    this.suppressUndoCapture = true;
-    try {
+    this.withoutUndoCapture(() =>
       batch(() => {
         this.state.filters.set(
           normalizeRestoredFilters(filters, this.state.schema.get(), this.baseTable()),
@@ -1430,10 +1543,8 @@ export class StateActions {
         if (sortColumns) {
           this.state.sortColumns.set(sortColumns);
         }
-      });
-    } finally {
-      this.suppressUndoCapture = false;
-    }
+      }),
+    );
     this.notifyRemovedFilters(before, this.state.filters.get());
   }
 
@@ -2029,8 +2140,7 @@ export class StateActions {
     // together: notified one write at a time, the `pinnedColumns`
     // subscribers ran while the newly pinned column still sat outside the
     // pinned block.
-    this.suppressUndoCapture = true;
-    try {
+    this.withoutUndoCapture(() =>
       batch(() => {
         if (isPinned) {
           // Unpinning: remove from pinned, move to first unpinned position
@@ -2053,10 +2163,8 @@ export class StateActions {
           newOrder.splice(insertIndex, 0, column);
           this.setColumnOrder(newOrder);
         }
-      });
-    } finally {
-      this.suppressUndoCapture = false;
-    }
+      }),
+    );
   }
 
   /**
@@ -2245,18 +2353,24 @@ export class StateActions {
     // New data asked for meanwhile: the load sets the state.
     if (epoch !== this.loadEpoch) return skipped;
 
-    // 3. Update schema: old derived entries out, restored ones in
-    this.state.schema.set([
-      ...this.state.schema.get().filter((c) => !c.isDerived),
-      ...restoredSchemas,
-    ]);
+    // What a listener changes in reaction is part of the step, with no undo
+    // entry of its own, which would leave nothing to redo.
+    this.withoutUndoCapture(() => {
+      // 3. Update schema: old derived entries out, restored ones in
+      this.state.schema.set([
+        ...this.state.schema.get().filter((c) => !c.isDerived),
+        ...restoredSchemas,
+      ]);
 
-    // 4. Update derivedColumns signal (filtered to only successfully restored)
-    this.state.derivedColumns.set(snapshot.derivedColumns.filter((d) => restoredNames.has(d.name)));
+      // 4. Update derivedColumns signal (filtered to only successfully restored)
+      this.state.derivedColumns.set(
+        snapshot.derivedColumns.filter((d) => restoredNames.has(d.name)),
+      );
 
-    // Bulk reconciliation (undo/redo/session restore): emit a single event
-    // with no columnName since multiple columns may have changed at once.
-    this.emitDerivedChange('updated');
+      // Bulk reconciliation (undo/redo/session restore): emit a single event
+      // with no columnName since multiple columns may have changed at once.
+      this.emitDerivedChange('updated');
+    });
     return skipped;
   }
 

@@ -1,20 +1,32 @@
 /**
  * @vitest-environment jsdom
  *
+ * Chart queries nobody needs.
+ *
  * Taking the last filter off draws the unfiltered data each header chart
- * holds, and asks DuckDB for none of it again: at 5 million rows and 14
- * charts that took 6.5 s. The charts read the table again when it may have
+ * holds, and asks DuckDB for none of it again: at 5 million rows and 10
+ * charts that took 6.8 s. The charts read the table again when it may have
  * changed since, which the library cannot see: an app changes it with SQL of
  * its own.
+ *
+ * Data that goes, for a load or a clear, is not charted once more first: the
+ * worker answers one query at a time, and a 3-row CSV over 4 million rows
+ * waited 1.5 s behind four of them.
  *
  * Through `createDataTable` and a real `WorkerBridge`, whose worker is a mock
  * that runs what it is sent on real DuckDB.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { createDataTable, type DataTable } from '@/index';
+import {
+  createDataTable,
+  StatsPanelRegistry,
+  type CreateDataTableOptions,
+  type DataTable,
+} from '@/index';
 import type { Filter } from '@/core/types';
 import { WorkerBridge } from '@/data/WorkerBridge';
+import { BaseStatsPanel } from '@/visualizations/BaseStatsPanel';
 import type { LoadPayload, QueryPayload } from '@/worker/types';
 
 import { createNodeDuckDB, type NodeDuckDBHarness } from './helpers/duckdbNode';
@@ -77,7 +89,7 @@ afterEach(async () => {
   document.body.innerHTML = '';
 });
 
-/** A bridge over the Node DuckDB, and the SQL its worker is sent. */
+/** A bridge over the Node DuckDB, and the SQL its worker is sent, `LOAD` for a load. */
 async function duckdbBridge(): Promise<{ bridge: WorkerBridge; sent: string[] }> {
   const duckdb = makeNodeBridge(harness.conn, harness.db);
   const sent: string[] = [];
@@ -89,10 +101,10 @@ async function duckdbBridge(): Promise<{ bridge: WorkerBridge; sent: string[] }>
           return duckdb.loadData(data, options);
         }
         const { sql } = msg.payload as QueryPayload;
-        sent.push(sql);
         return { rows: await duckdb.query(sql) };
       };
       if (msg.type !== 'query' && msg.type !== 'load') return undefined;
+      sent.push(msg.type === 'load' ? 'LOAD' : (msg.payload as QueryPayload).sql);
       void answer().then(
         (payload) => mock.sendFromWorker({ id: msg.id, type: 'result', payload }),
         (error: Error) =>
@@ -107,7 +119,11 @@ async function duckdbBridge(): Promise<{ bridge: WorkerBridge; sent: string[] }>
   return { bridge, sent };
 }
 
-async function mount(bridge: WorkerBridge, tableName: string): Promise<DataTable> {
+async function mount(
+  bridge: WorkerBridge,
+  tableName: string,
+  options: Partial<CreateDataTableOptions> = {},
+): Promise<DataTable> {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const table = await createDataTable({
@@ -118,6 +134,7 @@ async function mount(bridge: WorkerBridge, tableName: string): Promise<DataTable
     source: new Blob([parquet as BlobPart]),
     sourceFormat: 'parquet',
     tableName,
+    ...options,
   });
   tables.push(table);
   return table;
@@ -254,5 +271,89 @@ describe('taking the last filter off', () => {
     });
     await clear(table);
     await vi.waitFor(() => expect(headers(table).twice).toMatch(/min 1 .* max 399$/));
+  });
+});
+
+describe('data that goes', () => {
+  /** A stats panel that counts the filter changes it is told of. */
+  class CountingPanel extends BaseStatsPanel {
+    static updates = 0;
+    update(): void {}
+    override async updateFilters(filters: Filter[]): Promise<void> {
+      await super.updateFilters(filters);
+      CountingPanel.updates++;
+    }
+  }
+
+  const withPanels = (): Partial<CreateDataTableOptions> => {
+    const statsPanelRegistry = new StatsPanelRegistry();
+    statsPanelRegistry.register({
+      name: 'counting',
+      isApplicable: (type) => type === 'float',
+      constructor: CountingPanel,
+    });
+    CountingPanel.updates = 0;
+    return { statsPanelRegistry };
+  };
+
+  it.each([
+    ['without a filter', []],
+    ['with one', [FEW]],
+  ])('is not charted once more before a load replaces it, %s', async (_how, filters) => {
+    const { bridge, sent } = await duckdbBridge();
+    const table = await mount(bridge, 'goes_a', withPanels());
+    for (const filter of filters) table.actions.addFilter(filter);
+    await vi.waitFor(() =>
+      expect(headers(table).id).toMatch(filters.length ? /^20 \/ 200 rows/ : /^200 rows/),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    CountingPanel.updates = 0;
+
+    sent.length = 0;
+    await table.loadData('a,b\n1,x\n2,y\n3,z\n', { sourceFormat: 'csv', tableName: 'goes_b' });
+    expect(sent).toContain('LOAD');
+    expect(chartQueries(sent, 'goes_a').filter((sql) => !sql.startsWith('DROP'))).toEqual([]);
+    expect(CountingPanel.updates).toBe(0);
+    await vi.waitFor(() => expect(headers(table).a).toMatch(/^3 rows/));
+  });
+
+  it('is not charted once more as it is cleared, which failed', async () => {
+    const { bridge, sent } = await duckdbBridge();
+    const table = await mount(bridge, 'goes_c', withPanels());
+    await table.actions.addDerivedColumn({
+      kind: 'expression',
+      name: 'twice',
+      expression: 'id * 2',
+    });
+    await vi.waitFor(() => expect(headers(table).twice).toMatch(/max 398$/));
+    const errors: string[] = [];
+    table.on('error', ({ error }) => errors.push(error.message));
+    CountingPanel.updates = 0;
+
+    sent.length = 0;
+    await table.clearSession();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(sent.filter((sql) => sql.trimStart().startsWith('SELECT'))).toEqual([]);
+    expect(errors).toEqual([]);
+    expect(CountingPanel.updates).toBe(0);
+  });
+
+  it('raises no error for the charts a filter change had fetching as it is cleared', async () => {
+    const { bridge } = await duckdbBridge();
+    const table = await mount(bridge, 'goes_d');
+    // Its view goes with the clear, before the second query of each chart.
+    await table.actions.addDerivedColumn({
+      kind: 'expression',
+      name: 'twice',
+      expression: 'id * 2',
+    });
+    await vi.waitFor(() => expect(headers(table).twice).toMatch(/max 398$/));
+    const errors: string[] = [];
+    table.on('error', ({ error }) => errors.push(error.message));
+
+    table.actions.addFilter(FEW);
+    await table.clearSession();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(errors).toEqual([]);
   });
 });

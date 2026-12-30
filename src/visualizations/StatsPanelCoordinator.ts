@@ -77,7 +77,7 @@ export class StatsPanelCoordinator {
    *   the relation fails meanwhile.
    */
   constructor(
-    state: TableState,
+    private readonly state: TableState,
     concurrency: number = DEFAULT_PANEL_CONCURRENCY,
     private readonly actions?: StateActions,
   ) {
@@ -126,6 +126,10 @@ export class StatsPanelCoordinator {
     if (this.destroyed) return;
 
     const seq = ++this.filterSequence;
+    // Without a table, a load or a clear is resetting the state, and the
+    // panels are those of the data on its way out.
+    if (this.state.tableName.get() === null) return;
+
     // The panels to update are the ones registered now: a panel made from
     // here on is made with these filters.
     const tasks = [...this.panels.entries()].map(

@@ -1064,6 +1064,9 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
           superseded?: boolean;
         },
       ) => {
+        // Without a table, a clear or a load has taken away what the chart
+        // was reading: its fetch failed for that, and its header is gone.
+        if (context?.stage !== 'render' && state.tableName.get() === null) return;
         // A fetch that failed leaves the chart nothing to describe: the
         // stats and the detail it reported before are for the filters then.
         // Not so for a refetch a newer one superseded, or a chart already
@@ -1194,6 +1197,8 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
       filters: state.filters.get(),
       messages,
       onError: (err, ctx) => {
+        // As for a chart: the data the panel was reading is on its way out.
+        if (ctx.phase === 'fetch' && state.tableName.get() === null) return;
         // Merge ctx into err.details so async errors carry the same
         // {column, phase} payload the synchronous-throw path attaches
         // via emitStatsPanelError. Without this, listeners see two

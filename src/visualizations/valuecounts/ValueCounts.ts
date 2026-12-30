@@ -140,14 +140,11 @@ interface RenderSegment {
 }
 
 /**
- * Tells a segment from the others of its chart. The groups have keys no value
- * can have, so a value named "Other" or "\u2205" is not taken for one.
+ * Whether two segments stand for the same rows, whatever their counts. A
+ * value named "Other" or "\u2205" is not the group its name is shown for.
  */
-function segmentKey(segment: RenderSegment): string {
-  if (segment.isNull) return 'null';
-  if (segment.isOther) return 'other';
-  if (segment.isAllUnique) return 'unique';
-  return `value:${segment.value}`;
+function isSameSegment(a: RenderSegment, b: RenderSegment): boolean {
+  return a.isNull === b.isNull && a.isOther === b.isOther && a.value === b.value;
 }
 
 /** The values a filter keeps, or leaves out, as the filter gives them. */
@@ -251,9 +248,6 @@ export class ValueCounts extends BaseVisualization {
   // the table's filters, which hold it, reach the chart. That can take as
   // long as the queries ahead of it, and another click may come first.
   private emittedFilter: Filter | null | undefined;
-
-  // The segments the last render laid out, by key
-  private drawnSegmentKeys = '';
 
   /** Cached initial (unfiltered) data for ghost background */
   private initialData: ValueCountsData | null = null;
@@ -497,6 +491,7 @@ export class ValueCounts extends BaseVisualization {
    * Also builds backgroundSegments when backgroundData exists.
    */
   private buildRenderSegments(): void {
+    const drawn = this.renderSegments;
     if (!this.data) {
       this.renderSegments = [];
       this.backgroundSegments = [];
@@ -560,11 +555,10 @@ export class ValueCounts extends BaseVisualization {
     // The selection holds positions among these segments. When others are
     // drawn than before, as a resize folds and unfolds categories, it is
     // read from the filter again.
-    const keys = JSON.stringify(this.renderSegments.map(segmentKey));
-    if (keys !== this.drawnSegmentKeys && this.drawnSegmentKeys !== '') {
-      this.pendingFilterSync = true;
-    }
-    this.drawnSegmentKeys = keys;
+    const unchanged =
+      drawn.length === this.renderSegments.length &&
+      drawn.every((seg, i) => isSameSegment(seg, this.renderSegments[i]!));
+    if (drawn.length > 0 && !unchanged) this.pendingFilterSync = true;
   }
 
   /**
@@ -917,21 +911,15 @@ export class ValueCounts extends BaseVisualization {
         : this.renderSegments;
     const numSegments = layoutSegments.length;
 
-    // Build a lookup map from foreground segments for crossfilter matching
-    const fgByKey = new Map<string, RenderSegment>();
-    if (hasCrossfilter) {
-      for (const seg of this.renderSegments) {
-        fgByKey.set(segmentKey(seg), seg);
-      }
-    }
-
     for (let i = 0; i < this.segmentPositions.length; i++) {
       const pos = this.segmentPositions[i]!;
       const bgSegment = layoutSegments[i];
       if (!bgSegment) continue;
 
       // For crossfilter, find the matching foreground segment
-      const fgSegment = hasCrossfilter ? fgByKey.get(segmentKey(bgSegment)) : bgSegment;
+      const fgSegment = hasCrossfilter
+        ? this.renderSegments.find((seg) => isSameSegment(seg, bgSegment))
+        : bgSegment;
 
       // For hover/selection, use the layout segment index
       const isHovered = this.hoveredSegment === i;

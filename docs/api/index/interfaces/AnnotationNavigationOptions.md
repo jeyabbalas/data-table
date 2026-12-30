@@ -6,7 +6,7 @@
 
 # Interface: AnnotationNavigationOptions
 
-Defined in: [annotations/navigationTypes.ts:19](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/annotations/navigationTypes.ts#L19)
+Defined in: [annotations/navigationTypes.ts:19](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/annotations/navigationTypes.ts#L19)
 
 Options for `actions.nextAnnotation` and `actions.previousAnnotation`.
 
@@ -23,7 +23,7 @@ await table.actions.nextAnnotation({ severities: ['error'], wrap: false });
 
 > `optional` **severities?**: [`AnnotationSeverity`](../type-aliases/AnnotationSeverity.md)[]
 
-Defined in: [annotations/navigationTypes.ts:26](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/annotations/navigationTypes.ts#L26)
+Defined in: [annotations/navigationTypes.ts:26](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/annotations/navigationTypes.ts#L26)
 
 The severities to go to. Default: the ones the severity filter shows
 (`table.annotations.setSeverityFilter`), so that the keys skip what the
@@ -36,7 +36,7 @@ an empty list goes nowhere.
 
 > `optional` **signal?**: `AbortSignal`
 
-Defined in: [annotations/navigationTypes.ts:38](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/annotations/navigationTypes.ts#L38)
+Defined in: [annotations/navigationTypes.ts:38](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/annotations/navigationTypes.ts#L38)
 
 Aborts the search: the promise rejects with a `QueryError` coded
 `QUERY_ABORTED`, and a query it was running is cancelled in the DuckDB
@@ -48,7 +48,7 @@ worker.
 
 > `optional` **wrap?**: `boolean`
 
-Defined in: [annotations/navigationTypes.ts:32](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/annotations/navigationTypes.ts#L32)
+Defined in: [annotations/navigationTypes.ts:32](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/annotations/navigationTypes.ts#L32)
 
 Go round to the first annotation after the last one (the last before
 the first, going back). Default: `true`. With `false`, the search stops

@@ -927,9 +927,11 @@ for cross-reference.
 
 ```ts
 import Ajv from 'ajv';
+import { quoteIdentifier } from '@jeyabbalas/data-table';
 
 const validator = new Ajv().compile(schema);
-const rows: unknown[] = await table.bridge.query(`SELECT * FROM ${state.tableName.get()}`);
+const tableName = quoteIdentifier(table.state.tableName.get()!);
+const rows: unknown[] = await table.bridge.query(`SELECT * FROM ${tableName}`);
 const rowIds = await table.actions.getColumnValues('__rowid__'); // BigInt64Array
 
 const additions = [];

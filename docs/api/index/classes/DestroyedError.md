@@ -6,7 +6,7 @@
 
 # Class: DestroyedError
 
-Defined in: [core/errors.ts:278](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/errors.ts#L278)
+Defined in: [core/errors.ts:289](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L289)
 
 Thrown by public methods called after [DataTable.destroy](../interfaces/DataTable.md#destroy) has run.
 
@@ -14,9 +14,14 @@ Thrown by public methods called after [DataTable.destroy](../interfaces/DataTabl
 
 ```ts
 useEffect(() => {
+  let cancelled = false;
   let table: DataTable | undefined;
-  createDataTable(opts).then((t) => { table = t; });
+  void createDataTable(opts).then((t) => {
+    if (cancelled) void t.destroy(); // unmounted while it was loading
+    else table = t;
+  });
   return () => {
+    cancelled = true;
     if (table && !table.isDestroyed()) void table.destroy();
   };
 }, []);
@@ -32,7 +37,7 @@ useEffect(() => {
 
 > **new DestroyedError**(`message`, `options?`): `DestroyedError`
 
-Defined in: [core/errors.ts:279](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/errors.ts#L279)
+Defined in: [core/errors.ts:290](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L290)
 
 #### Parameters
 
@@ -58,7 +63,7 @@ Defined in: [core/errors.ts:279](https://github.com/jeyabbalas/data-table/blob/f
 
 > `readonly` **code**: `string`
 
-Defined in: [core/errors.ts:56](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/errors.ts#L56)
+Defined in: [core/errors.ts:56](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L56)
 
 #### Inherited from
 
@@ -70,7 +75,7 @@ Defined in: [core/errors.ts:56](https://github.com/jeyabbalas/data-table/blob/f3
 
 > `readonly` `optional` **details?**: `Record`\<`string`, `unknown`\>
 
-Defined in: [core/errors.ts:57](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/errors.ts#L57)
+Defined in: [core/errors.ts:57](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L57)
 
 #### Inherited from
 
@@ -82,7 +87,7 @@ Defined in: [core/errors.ts:57](https://github.com/jeyabbalas/data-table/blob/f3
 
 > **toJSON**(): `object`
 
-Defined in: [core/errors.ts:66](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/errors.ts#L66)
+Defined in: [core/errors.ts:66](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L66)
 
 #### Returns
 

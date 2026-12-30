@@ -6,7 +6,7 @@
 
 # Interface: DuckDBJsonTypeNode
 
-Defined in: [core/duckdbType.ts:59](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/duckdbType.ts#L59)
+Defined in: [core/duckdbType.ts:59](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/duckdbType.ts#L59)
 
 DuckDB's `JSON` type: text the json extension knows to be JSON.
 
@@ -25,7 +25,7 @@ parseDuckDBType('JSON[]').kind; // 'list', of 'json'
 
 > `readonly` **kind**: `"json"`
 
-Defined in: [core/duckdbType.ts:60](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/duckdbType.ts#L60)
+Defined in: [core/duckdbType.ts:60](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/duckdbType.ts#L60)
 
 ***
 
@@ -33,4 +33,4 @@ Defined in: [core/duckdbType.ts:60](https://github.com/jeyabbalas/data-table/blo
 
 > `readonly` **sqlType**: `string`
 
-Defined in: [core/duckdbType.ts:61](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/duckdbType.ts#L61)
+Defined in: [core/duckdbType.ts:61](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/duckdbType.ts#L61)

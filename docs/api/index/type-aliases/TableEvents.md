@@ -8,7 +8,7 @@
 
 > **TableEvents** = `object`
 
-Defined in: [core/TableEvents.ts:50](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/TableEvents.ts#L50)
+Defined in: [core/TableEvents.ts:50](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/TableEvents.ts#L50)
 
 Discriminated event map for the [DataTable](../interfaces/DataTable.md) facade. Subscribe via
 `table.on(event, handler)` (returns an unsubscribe function) or
@@ -37,9 +37,9 @@ call `.slice()` / `new Set(...)` / `new Map(...)` at the consumer.
 
 > **columnChange**: `object`
 
-Defined in: [core/TableEvents.ts:137](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/TableEvents.ts#L137)
+Defined in: [core/TableEvents.ts:141](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/TableEvents.ts#L141)
 
-Fired when visibility, order, pin state, or widths change.
+Fired when visibility, order or pin state changes. A width change fires nothing.
 
 #### columnOrder
 
@@ -59,7 +59,7 @@ Fired when visibility, order, pin state, or widths change.
 
 > **derivedChange**: `object`
 
-Defined in: [core/TableEvents.ts:152](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/TableEvents.ts#L152)
+Defined in: [core/TableEvents.ts:157](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/TableEvents.ts#L157)
 
 Fired when derived columns are added, updated, removed, or replaced.
 
@@ -81,7 +81,7 @@ Fired when derived columns are added, updated, removed, or replaced.
 
 > **destroy**: `Record`\<`string`, `never`\>
 
-Defined in: [core/TableEvents.ts:162](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/TableEvents.ts#L162)
+Defined in: [core/TableEvents.ts:167](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/TableEvents.ts#L167)
 
 Fired on the library's own teardown, before signals are disposed.
 
@@ -91,12 +91,16 @@ Fired on the library's own teardown, before signals are disposed.
 
 > **error**: `object`
 
-Defined in: [core/TableEvents.ts:88](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/TableEvents.ts#L88)
+Defined in: [core/TableEvents.ts:92](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/TableEvents.ts#L92)
 
-General error event. Fired for any recoverable typed error the library
-surfaces at runtime — load failures, SQL validation, export failures,
-persistence write failures, visualization fetch failures, etc.
-`source` discriminates which subsystem produced the error.
+General error event. Fired for the typed errors of the running table:
+load failures (also `loadError`), a worker that failed, persistence
+writes, visualizations, stats panels, listeners that threw.
+`source` discriminates which subsystem produced the error. Nothing emits
+the sources `'export'`, `'sql-validation'` and `'derived-column'`: export
+helpers reject, `actions.validateSQLFilter` resolves
+`{ valid: false, error }`, and adding, updating or replacing a derived
+column resolves `{ success: false, error }`.
 
 #### error
 
@@ -110,7 +114,7 @@ persistence write failures, visualization fetch failures, etc.
 
 ```ts
 table.on('error', ({ error, source }) => {
-  if (error instanceof LoadError && error.code === 'PARSE_FAILED') {
+  if (error instanceof LoadError && error.code === 'LOAD_PARSE_FAILED') {
     toast('Could not read that file.');
   } else if (source === 'persistence') {
     // IDB failures are non-fatal; degrade quietly.
@@ -127,7 +131,7 @@ table.on('error', ({ error, source }) => {
 
 > **filterChange**: `object`
 
-Defined in: [core/TableEvents.ts:119](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/TableEvents.ts#L119)
+Defined in: [core/TableEvents.ts:123](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/TableEvents.ts#L123)
 
 Fired on any change to the active filter list, once `filteredRowCount`
 is known, without waiting for the column charts to refetch. Also fired,
@@ -153,7 +157,7 @@ known.
 
 > **loadComplete**: `object`
 
-Defined in: [core/TableEvents.ts:61](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/TableEvents.ts#L61)
+Defined in: [core/TableEvents.ts:61](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/TableEvents.ts#L61)
 
 Fired after data is loaded and schema is known.
 
@@ -175,7 +179,7 @@ Fired after data is loaded and schema is known.
 
 > **loadError**: `object`
 
-Defined in: [core/TableEvents.ts:68](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/TableEvents.ts#L68)
+Defined in: [core/TableEvents.ts:68](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/TableEvents.ts#L68)
 
 Fired if a load fails. The `error` is always a typed DataTableError (subclass of Error).
 
@@ -189,7 +193,7 @@ Fired if a load fails. The `error` is always a typed DataTableError (subclass of
 
 > **loadProgress**: [`ProgressInfo`](../interfaces/ProgressInfo.md)
 
-Defined in: [core/TableEvents.ts:58](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/TableEvents.ts#L58)
+Defined in: [core/TableEvents.ts:58](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/TableEvents.ts#L58)
 
 Per-chunk progress while loading (bytes, percent, stage).
 
@@ -199,7 +203,7 @@ Per-chunk progress while loading (bytes, percent, stage).
 
 > **loadStart**: `object`
 
-Defined in: [core/TableEvents.ts:55](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/TableEvents.ts#L55)
+Defined in: [core/TableEvents.ts:55](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/TableEvents.ts#L55)
 
 Fired when a load operation begins.
 
@@ -213,7 +217,7 @@ Fired when a load operation begins.
 
 > **ready**: `object`
 
-Defined in: [core/TableEvents.ts:52](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/TableEvents.ts#L52)
+Defined in: [core/TableEvents.ts:52](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/TableEvents.ts#L52)
 
 Fired after `initialize()` completes and the worker is ready.
 
@@ -227,7 +231,7 @@ Fired after `initialize()` completes and the worker is ready.
 
 > **selectionChange**: `object`
 
-Defined in: [core/TableEvents.ts:134](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/TableEvents.ts#L134)
+Defined in: [core/TableEvents.ts:138](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/TableEvents.ts#L138)
 
 Fired when the selection is set: by a click, `Enter`, `selectRow`,
 `selectAll` or `clearSelection`, and by a load or `clearSession()`,
@@ -244,7 +248,7 @@ positions as they are.
 
 > **sortChange**: `object`
 
-Defined in: [core/TableEvents.ts:126](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/TableEvents.ts#L126)
+Defined in: [core/TableEvents.ts:130](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/TableEvents.ts#L130)
 
 Fired on sort changes.
 
@@ -258,7 +262,7 @@ Fired on sort changes.
 
 > **undoChange**: `object`
 
-Defined in: [core/TableEvents.ts:159](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/TableEvents.ts#L159)
+Defined in: [core/TableEvents.ts:164](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/TableEvents.ts#L164)
 
 Fired whenever canUndo/canRedo changes (e.g., after any action or an undo/redo).
 
@@ -276,7 +280,7 @@ Fired whenever canUndo/canRedo changes (e.g., after any action or an undo/redo).
 
 > **warning**: `object`
 
-Defined in: [core/TableEvents.ts:106](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/TableEvents.ts#L106)
+Defined in: [core/TableEvents.ts:110](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/TableEvents.ts#L110)
 
 Non-fatal warning event. Emitted when the library continues operating
 in a degraded mode (e.g., stylesheet missing, IndexedDB unavailable).

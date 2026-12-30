@@ -55,10 +55,10 @@ npm install @jeyabbalas/data-table \
 ```
 
 `@duckdb/duckdb-wasm` is a required peer dependency. The `@codemirror/*`
-and `@lezer/*` packages are optional peers — install them only if you use
-the default SQL expression editor (for derived columns and raw-SQL filters).
-If you supply your own `editorFactory` or disable those features, you can
-omit them.
+and `@lezer/*` packages are optional peers: the SQL editors of raw-SQL
+filters and derived columns need them. An app that turns both off can leave
+them out, with a line in its bundler's config: see
+[Skipping CodeMirror](#skipping-codemirror).
 
 To serve DuckDB-WASM's files yourself, for a strict Content Security Policy
 or an offline deployment, install `@duckdb/duckdb-wasm` at exactly
@@ -90,6 +90,13 @@ table.on('filterChange', ({ filters, filteredRowCount }) => {
 // When unmounting (e.g., route change in an SPA):
 await table.destroy();
 ```
+
+Vite 5, 6 and 7 need one setting, or `vite dev` cannot start the table:
+`optimizeDeps: { exclude: ['@jeyabbalas/data-table'] }`, as the
+[Vite guide](./docs/integrations/vite.md) shows. Vite 8 needs none.
+[Next.js](./docs/integrations/nextjs.md) and
+[Nuxt](./docs/integrations/nuxt.md) apps need a copy of the library's worker
+in `public/`; their guides show how.
 
 For file pickers, URL inputs, or "swap dataset" flows, mount once and load
 on user action — no `destroy()`/recreate dance needed:
@@ -298,13 +305,22 @@ import { onMounted, onBeforeUnmount, ref } from 'vue';
 import { createDataTable, type DataTable } from '@jeyabbalas/data-table';
 import '@jeyabbalas/data-table/styles';
 
+const props = defineProps<{ source: File | string }>();
 const host = ref<HTMLElement | null>(null);
 let table: DataTable | undefined;
+let cancelled = false;
 
 onMounted(async () => {
-  if (host.value) table = await createDataTable({ container: host.value, source: props.source });
+  if (!host.value) return;
+  const created = await createDataTable({ container: host.value, source: props.source });
+  if (cancelled) {
+    await created.destroy(); // the component went away while the table was loading
+    return;
+  }
+  table = created;
 });
 onBeforeUnmount(async () => {
+  cancelled = true;
   if (table && !table.isDestroyed()) await table.destroy();
 });
 </script>
@@ -338,16 +354,47 @@ For the full options surface (mounting, worker, UI, customization), see
 
 ### Skipping CodeMirror
 
-When both `expressionFilter: false` and `derivedColumns: false` are set, the
-library no longer reaches the CodeMirror-bound modals at runtime. Consumers in
-this configuration can omit the `@codemirror/*` and `@lezer/highlight` peer
-dependencies (already marked `optional` in `peerDependenciesMeta`) — modern
-bundlers chunk-split the modals into separate runtime modules that the
-unreachable code paths never load. The programmatic API
+The browser loads CodeMirror when an SQL editor first opens, not when the
+table mounts. A page whose users open no editor never downloads it, so keeping
+the packages installed costs that page nothing.
+
+To leave the packages out of the install, turn off both features that open an
+editor, `expressionFilter: false` and `derivedColumns: false`. The library
+still holds the import that no code reaches now, and a bundler that cannot
+find the packages fails the build. Tell it to leave the import alone:
+
+```js
+// vite.config.js
+export default {
+  build: { rollupOptions: { external: [/^@codemirror\//, /^@lezer\//] } },
+};
+```
+
+```js
+// webpack.config.js or rspack.config.js
+module.exports = {
+  resolve: {
+    alias: {
+      '@codemirror/autocomplete': false,
+      '@codemirror/commands': false,
+      '@codemirror/lang-sql': false,
+      '@codemirror/language': false,
+      '@codemirror/state': false,
+      '@codemirror/view': false,
+      '@lezer/highlight': false,
+    },
+  },
+};
+```
+
+Rollup takes the same `external` list as Vite. esbuild takes
+`'--external:@codemirror/*' '--external:@lezer/*'`, and `bun build`
+`--external '@codemirror/*' --external '@lezer/*'`.
+
+A custom `editorFactory` replaces the editor, but not the import: with either
+feature on, keep the packages installed. The programmatic API
 (`actions.addFilter({ type: 'raw-sql' })`, `actions.addDerivedColumn`,
-`FilterPresetManager`) keeps working in this mode. When the flags are on, the
-first click of an SQL or derived-column button now fetches a small modal chunk
-on demand instead of loading it eagerly on table mount.
+`FilterPresetManager`) works without them.
 
 ## Events
 
@@ -366,17 +413,24 @@ see [docs/api-reference.md#event-catalog](./docs/api-reference.md#event-catalog)
 All colors, spacing, typography, and z-indices are driven by CSS custom
 properties (74 `--dt-*` tokens — covering the full palette, sizing scale,
 z-index stacking ladder, annotation severity tints, and column-header
-tooltip layering). Override the ones you care about on `:root`, on a
-per-instance element, or at runtime.
+tooltip layering). Override the ones you care about in a stylesheet that
+loads after the library's:
 
 ```css
-:root {
+/* Colours: the second selector is for tables with a forced colour scheme. */
+:root,
+[data-dt-color-scheme] {
   --dt-primary: #10b981;
+}
+
+:root {
   --dt-radius: 4px;
   --dt-z-modal: 1500; /* raise above your app's modal layer */
-  --dt-panel-width: 420px; /* widen filter / preset / derived-edit panels */
+  --dt-panel-width: 420px; /* widen the filter and preset panels */
 }
 ```
+
+Row and header heights are the `rowHeight` and `headerHeight` options, not CSS.
 
 Light/dark mode follows `prefers-color-scheme` by default. Pass
 `colorScheme: 'light' | 'dark' | 'auto'` to force a theme, or call
@@ -391,8 +445,18 @@ scoping model, stacking-ladder deep-dive, and per-instance override patterns.
 All selectors carry the `dt-` prefix. Column-drag cursor, CodeMirror
 autocomplete, and modal stacking are all scoped so they don't collide with
 host styles. For stricter isolation (two copies of the library on one page,
-strict brand walls), pass `classPrefix: 'myapp-dt'` and every selector,
-modal, and tooltip re-renders with that prefix.
+strict brand walls), pass `classPrefix: 'myapp-dt'`: the table, its modals
+and its tooltips then use class names with that prefix. The stylesheet the
+library ships still says `.dt-`, so make a copy with the new prefix, and
+import the copy in place of `@jeyabbalas/data-table/styles`:
+
+```bash
+sed 's/\.dt-/.myapp-dt-/g' node_modules/@jeyabbalas/data-table/dist/data-table.css > src/myapp-data-table.css
+```
+
+Make it again on every upgrade. Without it the table has no styles, and since
+nothing bounds its height then, it renders every row, with no warning. The
+`--dt-*` variables keep their names.
 
 Shadow DOM is intentionally not used — modals portal into light DOM so they
 can inherit `--dt-*` variables from `:root`. Wrap the library in a shadow
@@ -407,7 +471,7 @@ degradations like `STYLESHEET_MISSING` / `PERSISTENCE_UNAVAILABLE`:
 
 ```ts
 table.on('error', ({ error, source }) => {
-  if (error.code === 'PARSE_FAILED') toast('Could not read that file.');
+  if (error.code === 'LOAD_PARSE_FAILED') toast('Could not read that file.');
   else if (source === 'persistence') console.warn(error);
   else reportToSentry(error);
 });

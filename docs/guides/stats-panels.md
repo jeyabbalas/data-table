@@ -256,7 +256,7 @@ painted will overwrite the new render with stale numbers. The library
 guards the **broadcast** side — `StatsPanelCoordinator` stamps a
 monotonically-increasing `filterSequence` on each broadcast and
 short-circuits superseded `updateFilters()` invocations
-(`src/visualizations/StatsPanelCoordinator.ts:57-66`) — but a panel that
+(`src/visualizations/StatsPanelCoordinator.ts`) — but a panel that
 runs its own per-call awaits still needs a **local** counter to drop
 stale responses after they come back.
 
@@ -326,7 +326,7 @@ query / persistence ones.
 ```ts
 table.on('error', ({ error, source }) => {
   if (source === 'stats-panel') reportPanelFailure(error);
-  else if (error.code === 'PARSE_FAILED') toast('Could not read that file.');
+  else if (error.code === 'LOAD_PARSE_FAILED') toast('Could not read that file.');
   else reportToSentry(error);
 });
 ```

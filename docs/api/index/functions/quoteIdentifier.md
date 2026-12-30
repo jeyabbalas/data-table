@@ -8,7 +8,7 @@
 
 > **quoteIdentifier**(`name`): `string`
 
-Defined in: [filters/FilterSQL.ts:33](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/filters/FilterSQL.ts#L33)
+Defined in: [filters/FilterSQL.ts:33](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterSQL.ts#L33)
 
 Quote a SQL identifier (table/column name) for safe DuckDB use.
 

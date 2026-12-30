@@ -1,6 +1,7 @@
 /**
  * Error-code contract — lock the relationship between code strings thrown in
- * `src/` and the table in `docs/troubleshooting.md`.
+ * `src/` and the tables in `docs/troubleshooting.md` and
+ * `docs/api-reference.md`.
  *
  * Why a separate test file: errors leak into consumer code (catch sites
  * branch on `err.code`). When a Phase 1 / Phase 3 / etc. landing introduces a
@@ -20,7 +21,9 @@
  *    the JSDoc list.
  *
  * Drift detection: the union of (1) + (2) must equal the set of codes
- * documented in `docs/troubleshooting.md`'s error-code table modulo (3).
+ * documented in `docs/troubleshooting.md`'s error-code table modulo (3), and
+ * the set in `docs/api-reference.md`'s error catalog, which has the warning
+ * codes too.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -29,6 +32,7 @@ import { join, resolve } from 'node:path';
 const REPO_ROOT = resolve(__dirname, '..');
 const SRC_DIR = join(REPO_ROOT, 'src');
 const TROUBLESHOOTING_MD = join(REPO_ROOT, 'docs', 'troubleshooting.md');
+const API_REFERENCE_MD = join(REPO_ROOT, 'docs', 'api-reference.md');
 
 // ---------------------------------------------------------------------------
 // Default codes baked into each `*Error` subclass via withDefault(...).
@@ -153,14 +157,12 @@ function extractLiteralCodes(): { codes: Set<string>; locations: Map<string, str
   return { codes, locations };
 }
 
-function extractDocCodes(): Set<string> {
-  const md = readFileSync(TROUBLESHOOTING_MD, 'utf8');
-  // The error-code table runs from the line after "## Error code reference"
-  // until the next H2. Slice that section to avoid matching tokens elsewhere.
-  const start = md.indexOf('## Error code reference');
-  expect(start, 'expected an error-code reference section in troubleshooting.md').toBeGreaterThan(
-    -1,
-  );
+function extractDocCodes(path: string, heading: string): Set<string> {
+  const md = readFileSync(path, 'utf8');
+  // The error-code table runs from the line after its H2 until the next one.
+  // Slice that section to avoid matching tokens elsewhere.
+  const start = md.indexOf(`\n${heading}\n`) + 1;
+  expect(start, `expected a "${heading}" section in ${path}`).toBeGreaterThan(0);
   const restAfterStart = md.slice(start);
   const nextH2 = restAfterStart.indexOf('\n## ', 1);
   const section = nextH2 === -1 ? restAfterStart : restAfterStart.slice(0, nextH2);
@@ -181,7 +183,7 @@ function extractDocCodes(): Set<string> {
     const firstCell = line.slice(firstPipe + 1, secondPipe);
     // Skip the table header / separator rows (no backticks).
     if (!firstCell.includes('`')) continue;
-    const tokenPattern = /`([A-Z][A-Z0-9_]*(?:_\*)?)`/gu;
+    const tokenPattern = /`([A-Z][A-Z0-9_]*(?:_\*(?:_[A-Z]+)*)?)`/gu;
     let match: RegExpExecArray | null;
     while ((match = tokenPattern.exec(firstCell)) !== null) {
       codes.add(match[1]!);
@@ -195,7 +197,7 @@ function extractDocCodes(): Set<string> {
 // ---------------------------------------------------------------------------
 describe('Error-code contract: src/ ↔ docs/troubleshooting.md', () => {
   const { codes: literalCodes, locations } = extractLiteralCodes();
-  const docCodes = extractDocCodes();
+  const docCodes = extractDocCodes(TROUBLESHOOTING_MD, '## Error code reference');
 
   it('every literal code thrown in src/ appears in troubleshooting.md (or is allowlisted)', () => {
     const missing: { code: string; sample: string }[] = [];
@@ -233,12 +235,12 @@ describe('Error-code contract: src/ ↔ docs/troubleshooting.md', () => {
     const reachable = new Set<string>([...literalCodes, ...Object.values(DEFAULT_CODES)]);
     // The doc table consolidates annotation codes under a single row using
     // the "ANNOTATION_NOT_FOUND / ANNOTATION_*_IMMUTABLE / ..." pattern. The
-    // wildcard tokens (suffix `_*`) are documentation shorthand, not real
+    // wildcard tokens (with a `*`) are documentation shorthand, not real
     // codes; ignore them in reachability. ANNOTATION_-prefixed concrete codes
     // are reachable via the AnnotationStore literal `code:` keys.
     const stale: string[] = [];
     for (const code of docCodes) {
-      if (code.endsWith('_*')) continue;
+      if (code.includes('*')) continue;
       if (reachable.has(code)) continue;
       if (ALLOWLISTED_DOCUMENTED_BUT_UNWRAPPED.has(code)) continue;
       stale.push(code);
@@ -253,5 +255,33 @@ describe('Error-code contract: src/ ↔ docs/troubleshooting.md', () => {
     const wellFormed = /^[A-Z][A-Z0-9_]*$/u;
     const offenders = [...literalCodes].filter((c) => !wellFormed.test(c));
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('Error-code contract: src/ ↔ docs/api-reference.md', () => {
+  const { codes: literalCodes } = extractLiteralCodes();
+  const docCodes = extractDocCodes(API_REFERENCE_MD, '## Error catalog');
+  const reachable = new Set<string>([...literalCodes, ...Object.values(DEFAULT_CODES)]);
+
+  /** Whether a row names `code`, on its own or through an `ANNOTATION_*_IMMUTABLE`. */
+  const documented = (code: string): boolean =>
+    docCodes.has(code) ||
+    [...docCodes].some((doc) => {
+      const [before, after] = doc.split('*');
+      return after !== undefined && code.startsWith(before!) && code.endsWith(after);
+    });
+
+  it('every code, error or warning, appears in the error catalog', () => {
+    expect([...reachable].filter((code) => !documented(code)).sort()).toEqual([]);
+  });
+
+  it('every code in the error catalog is reachable from src/', () => {
+    const stale = [...docCodes].filter(
+      (code) =>
+        !code.includes('*') &&
+        !reachable.has(code) &&
+        !ALLOWLISTED_DOCUMENTED_BUT_UNWRAPPED.has(code),
+    );
+    expect(stale).toEqual([]);
   });
 });

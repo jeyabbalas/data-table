@@ -87,9 +87,8 @@ createDataTable()
             └── (if `source` was passed)
                  loadStart
                  └── loadProgress* (0+)
-                      └── loadComplete | loadError
-                           └── derivedChange (if sessionStore restored derived columns)
-                           └── columnChange, filterChange, sortChange (if session restored)
+                      └── columnChange, sortChange, filterChange (if a session is restored)
+                           └── loadComplete | loadError
 
 user actions
   └── action events (filterChange, sortChange, selectionChange, columnChange, derivedChange)
@@ -104,6 +103,12 @@ Subscribe to `ready` before you assume the worker is available — for anything
 driven by `createDataTable({ source })`, `ready` fires _before_ `loadStart`.
 Raw `table.bridge.query()` calls made before `ready` will throw
 `ConfigurationError` with `code: 'BRIDGE_NOT_READY'`.
+
+A load also resets the state the table had, so `columnChange`, `sortChange`,
+`filterChange` and `undoChange` can fire between `loadStart` and
+`loadComplete`, more than once when it restores a session. Restoring derived
+columns fires no `derivedChange`: read `table.state.derivedColumns.get()` in
+your `loadComplete` listener.
 
 With `createDataTable({ source })`, the whole initial load, from `loadStart` to
 `loadComplete` or `loadError`, happens before the returned promise settles, so
@@ -121,8 +126,10 @@ Three event channels carry failure information, each with different semantics.
 ### `loadError` — one-shot load failure
 
 Emitted when a call to `loadData()` fails (bad URL, parse error, unsupported
-format). After this event, the table is back to its pre-load state; call
-`loadData()` again to retry.
+format). A failed load leaves the table empty: the rows, filters and columns
+it showed before are gone. Call `loadData()` again, with the new source or the
+old one, to fill it. Only a load refused for a bad `sourceOptions` value
+(`LOAD_INVALID_OPTIONS`, `LOAD_INVALID_TIMEZONE`) keeps what the table showed.
 
 ```ts
 table.on('loadError', ({ error }) => {
@@ -132,10 +139,10 @@ table.on('loadError', ({ error }) => {
 
 ### `error` — any recoverable typed error
 
-Fires for **every** typed error the library surfaces at runtime — load
-failures (also `loadError`), SQL validation failures, export failures,
-persistence write failures, visualization fetch failures, user-listener
-exceptions. Use the `source` discriminator to route:
+Fires for the typed errors of the running table: load failures (also
+`loadError`), a DuckDB worker that failed, persistence write failures,
+visualization and stats-panel failures, exceptions in your own listeners. Use
+the `source` discriminator to route:
 
 ```ts
 import { LoadError, QueryError } from '@jeyabbalas/data-table';
@@ -154,7 +161,15 @@ table.on('error', ({ error, source }) => {
 
 `source` values: `'load' | 'query' | 'export' | 'persistence' |
 'visualization' | 'stats-panel' | 'sql-validation' | 'derived-column' |
-'listener' | 'unknown'`.
+'listener' | 'unknown'`. Nothing emits `'export'`, `'sql-validation'` or
+`'derived-column'` today, so a listener does not hear of these failures. Your
+own call reports them:
+
+- An export helper (`exportFromState`, `copyRowsToClipboard`, …) rejects. The
+  export dialog shows its failure to the user.
+- `actions.addDerivedColumn`, `updateDerivedColumn` and
+  `replaceDerivedColumn` resolve `{ success: false, error }`.
+- `actions.validateSQLFilter` resolves `{ valid: false, error }`.
 
 A `'visualization'` error names its column in `error.details.column`, and,
 when the chart reported it, the stage that failed in `error.details.stage`:
@@ -325,4 +340,4 @@ table.on('error', ({ error, source }) => {
 - Loading data: [Loading data guide](./loading-data.md) for `loadStart` / `loadProgress` / `loadComplete` / `loadError` details
 - Troubleshooting: [Warnings reference](../troubleshooting.md)
 - API reference: [Event catalog](../api-reference.md#event-catalog)
-- Source: `src/core/TableEvents.ts:1-163`, `src/core/EventEmitter.ts`
+- Source: `src/core/TableEvents.ts`, `src/core/EventEmitter.ts`

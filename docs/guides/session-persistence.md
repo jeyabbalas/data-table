@@ -14,7 +14,7 @@ available.
 - Opt out of persistence entirely or per-feature
 - Share a `SessionStore` across multiple table instances
 - Handle IndexedDB unavailability (private browsing, storage blocked)
-- Use the synchronous `saveSync()` for page-exit handlers
+- Know when the library saves, and how to force a save
 - Clear a session programmatically
 
 ## Prerequisites
@@ -52,7 +52,7 @@ in `annotations`, wherever they were stored.
 ```ts
 const table = await createDataTable({
   container,
-  source: 'data.csv',
+  source: '/data.csv',
   tableName: 'trips',
   // persistence: true,   // ← default
 });
@@ -114,7 +114,8 @@ The DuckDB-side cleanup is symmetric:
   table is dropped from the worker after the new one is live. Same-
   `tableName` reloads skip the drop — the loader's
   `CREATE OR REPLACE TABLE` handles the catalog conflict atomically.
-  A failed load leaves the previous data queryable as a fallback.
+  After a failed load the grid is empty, but the previous table stays in
+  the worker: `bridge.query` can still read it by its name.
 
 Practical consequence: in a single-table app, saving a filter preset on
 dataset A then loading dataset B starts B with no presets. Refreshing the
@@ -299,14 +300,14 @@ await sharedStore.open();
 
 const t1 = await createDataTable({
   container: el1,
-  source: 'trips.csv',
+  source: '/trips.csv',
   tableName: 'trips',
   persistence: { sessionStore: sharedStore },
 });
 
 const t2 = await createDataTable({
   container: el2,
-  source: 'users.csv',
+  source: '/users.csv',
   tableName: 'users',
   persistence: { sessionStore: sharedStore },
 });
@@ -350,29 +351,23 @@ The table continues working; only persistence is disabled.
 out _or_ when IDB was unavailable at init. Check the `warning` event to
 distinguish.
 
-## `save()` vs `saveSync()`
+## When the session is saved
 
-The library runs an auto-save on a short debounce — most apps don't need
-to call `save` directly. Two reasons you might:
+The library saves by itself:
 
-1. **Forcing a save before a programmatic unmount** — `table.destroy()`
-   already flushes, but if you're about to navigate without destroying,
-   call `table.actions.saveSession?.()` or rely on `beforeunload`.
-2. **Page-exit handlers** — `beforeunload` and `visibilitychange` fire at a
-   point where `async` work may be skipped by the browser. Use the
-   synchronous variant:
+- half a second after the last change (a debounce),
+- when the tab is hidden and when the page unloads
+  (`visibilitychange`, `beforeunload`), if a save is pending,
+- in `table.destroy()`.
 
-```ts
-import { SessionStore } from '@jeyabbalas/data-table';
+No method saves a running table at once. `await table.destroy()` is the only
+public way to force a save, so call it before a navigation that removes the
+table from the page.
 
-addEventListener('beforeunload', () => {
-  // saveSync requires the DB to already be open
-  sharedStore.saveSync(buildSnapshotFromState(state));
-});
-```
-
-The library's own auto-save wiring uses `saveSync` under the hood for
-page-exit paths, so most apps don't need this recipe.
+`SessionStore.save(snapshot)` and `saveSync(snapshot)` write a
+`SessionSnapshot` you already have, one your server kept, say, or one that
+`store.load(name)` returned. The library exports no function that builds a
+snapshot from a running table.
 
 ## Clearing a session
 
@@ -492,7 +487,7 @@ useEffect(() => {
 - **`SessionStore` is a thin IDB wrapper — it never throws.** On failure (closed DB, blocked storage) it resolves with `null` / `false`. Check return values and listen for `warning`.
 - **`saveSync()` requires the DB to already be open.** It's a no-op until after `await store.open()` resolves. The library opens the DB during `createDataTable()` init.
 - **Snapshot size grows with derived vectors.** A 1M-row vector column adds ~MBs per snapshot. Use expression columns when possible; otherwise, accept the cost.
-- **IDB quotas vary by browser.** Safari is stingiest. Prune old sessions if you mount many. When a save trips `QuotaExceededError`, AutoSave latches a one-shot circuit-breaker: the consumer's `onError` (or the facade's `error` event with `source: 'persistence'`) fires exactly once for that quota episode, and subsequent state mutations skip the save attempt. Calling `actions.clearSession()` (which deletes the snapshot) re-arms the breaker — saves resume on the next debounce tick. A quota error on the annotations alone (`details.record: 'annotations'`) stops only their saves: see [Annotations in a database of their own](#annotations-in-a-database-of-their-own).
+- **IDB quotas vary by browser.** Safari is stingiest. Prune old sessions if you mount many. When a save trips `QuotaExceededError`, AutoSave latches a one-shot circuit-breaker: the consumer's `onError` (or the facade's `error` event with `source: 'persistence'`) fires exactly once for that quota episode, and subsequent state mutations skip the save attempt. Calling `table.clearSession()` (which deletes the snapshot) re-arms the breaker — saves resume on the next debounce tick. A quota error on the annotations alone (`details.record: 'annotations'`) stops only their saves: see [Annotations in a database of their own](#annotations-in-a-database-of-their-own).
 - **Private browsing silently fails.** No error, no exception — just a `warning` event. Your UI should handle the no-persist case gracefully.
 - **Session restore happens _after_ data load.** Filters/sort don't apply during the load progress stage; they snap into place on `loadComplete`.
 - **A snapshot that cannot be read is skipped.** If a `SessionStore` hands back a snapshot whose fields are malformed, the load logs `[data-table] Could not restore the saved session; loading without it` to the console and goes ahead with the fresh state, rather than rejecting.

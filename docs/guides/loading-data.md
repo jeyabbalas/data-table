@@ -235,8 +235,9 @@ names that don't exist in the new data are dropped on session restore.
 The previous DuckDB base table is reclaimed automatically:
 
 - If the new load uses a **different** `tableName`, the previous base
-  table is dropped from the worker after the new load resolves. A
-  failed load leaves the previous data queryable as a fallback.
+  table is dropped from the worker after the new load resolves. After a
+  failed load the grid is empty, but the previous table stays in the
+  worker: `bridge.query` can still read it by its name.
 - If the new load reuses the **same** `tableName`, the loader's
   `CREATE OR REPLACE TABLE` swaps the contents atomically — no
   separate drop is needed.
@@ -595,8 +596,9 @@ a VARIANT: select a VARIANT as `CAST(c AS JSON)`, and a type holding one
   so a struct or map with keys `2`, `1`, `10` comes out as `1`, `2`, `10`.
   A `BIGINT`-family column of its own is exported, by both, as numbers:
   rounded past 2^53, and a `HUGEINT` or `UHUGEINT` with the wrong sign at its
-  extremes. Read it with `getColumnValues`, or export to Parquet, when its
-  digits matter.
+  extremes. When its digits matter, read it with `getColumnValues`. Parquet
+  keeps the digits of a `BIGINT` or `UBIGINT`, but not of a `HUGEINT` or
+  `UHUGEINT`, which it stores as a `DOUBLE`.
 - **Both** write `INTERVAL`, `BLOB`, `BIT`, `GEOMETRY`, `BIGNUM` and `ENUM`
   values as DuckDB's text, a `DECIMAL` as the double nearest its value
   (`0.35`, not `0.35000000000000003`), and a JSON column's value as its
@@ -709,7 +711,7 @@ export. It survives sort, filter, and derived-column add / remove;
 only a fresh `loadData()` reassigns it.
 
 If your source already contains a column named `__rowid__`, the loader
-rejects with `LoadError('RESERVED_COLUMN_NAME')`. Rename the source
+rejects with `LoadError('LOAD_RESERVED_COLUMN_NAME')`. Rename the source
 column (e.g. to `_rowid_orig`) and reload.
 
 The synthetic column is hidden from the rendered grid by default and
@@ -731,7 +733,7 @@ for a runnable demo.
 - **A bare file name is not a URL.** `'data.csv'` rejects with `SOURCE_AMBIGUOUS`; write `'./data.csv'` or `'/data.csv'`. Relative URLs resolve against `window.location.href`, not the page's `<base href>`. A `file:` URL is fetched like any other, which browsers refuse from a web page; pass the `File` instead.
 - **CORS and redirects.** `fetch()` uses default redirect handling and CORS enforcement. For cross-origin loads, the server must send `Access-Control-Allow-Origin`.
 - **Reloading doesn't reset columns.** If the new dataset has a different schema, old column visibility/width settings may dangle until the session is cleared. Call `table.clearSession()` before a schema change.
-- **Source must not contain a column named `__rowid__`.** That name is reserved for the synthetic row id. The loader throws `LoadError('RESERVED_COLUMN_NAME')` rather than silently rename or overwrite.
+- **Source must not contain a column named `__rowid__`.** That name is reserved for the synthetic row id. The loader throws `LoadError('LOAD_RESERVED_COLUMN_NAME')` rather than silently rename or overwrite.
 - **Peak memory during a large swap.** `loadData()` drops the previous DuckDB base table after the new one is live (or replaces it atomically when the `tableName` matches), so the catalog stays clean across reloads. While the new load is in flight, both buffers coexist briefly — for very large dataset swaps where peak main-thread memory matters, `destroy()` + recreate releases the previous buffers earlier.
 - **Progress is coarse.** There is one report per stage (`reading` 0%, `parsing` 25%, `indexing` 90%) and no byte or row counts, so a large file stays at 25% for most of its load.
 
@@ -740,4 +742,4 @@ for a runnable demo.
 - Events: [Events guide](./events.md) — lifecycle ordering for `loadStart` / `loadProgress` / `loadComplete` / `loadError`
 - Errors: [Troubleshooting — `FETCH_FAILED`](../troubleshooting.md) for URL load failures
 - API reference: [`createDataTable` options](../api-reference.md#createdatatable), [`DataTable.loadData`](../api-reference.md#datatable-interface)
-- Source: `src/data/DataLoader.ts`, `src/data/WorkerBridge.ts:449-492`; nested columns: `src/core/duckdbType.ts`, `src/data/valueSql.ts`, `src/core/jsonTree.ts`
+- Source: `src/data/DataLoader.ts`, `WorkerBridge.loadData` in `src/data/WorkerBridge.ts`; nested columns: `src/core/duckdbType.ts`, `src/data/valueSql.ts`, `src/core/jsonTree.ts`

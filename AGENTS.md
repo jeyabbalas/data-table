@@ -50,8 +50,8 @@ For deeper reference, open [`docs/api-reference.md`](./docs/api-reference.md). F
 
 ### DOES NOT SUPPORT
 
-- **No SSR.** `window`, `document`, `Worker`, `IndexedDB` are required. Guard with `'use client'` / `dynamic({ ssr: false })`.
-- **No row-click event.** Use `selectionChange` instead (src/core/TableEvents.ts:125–131). Clicking a row selects it alone (clicking the only selected row clears the selection), `Ctrl`/`Cmd`-click toggles a row, `Shift`-click selects the range from the last row selected or toggled (a click, `Ctrl`/`Cmd`-click or `Enter`), and `Enter` toggles the cursor's row. There are no checkboxes and no select-all key; `actions.selectAll()` selects the rows of the current view. A selection holds 0-based positions in the filtered, sorted view, not row ids, and is kept as it is when the filters or the sort change.
+- **No SSR.** `window`, `document`, `Worker`, `IndexedDB` are required. Guard with `'use client'`, or `dynamic(…, { ssr: false })` called in a `'use client'` file.
+- **No row-click event.** Use `selectionChange` instead (`TableEvents` in src/core/TableEvents.ts). Clicking a row selects it alone (clicking the only selected row clears the selection), `Ctrl`/`Cmd`-click toggles a row, `Shift`-click selects the range from the last row selected or toggled (a click, `Ctrl`/`Cmd`-click or `Enter`), and `Enter` toggles the cursor's row. There are no checkboxes and no select-all key; `actions.selectAll()` selects the rows of the current view. A selection holds 0-based positions in the filtered, sorted view, not row ids, and is kept as it is when the filters or the sort change.
 - **No in-cell editing.** Derived columns cover computed fields; raw cell edits are not in scope.
 - **No built-in mobile touch gestures** beyond what the browser provides.
 - **No latency guarantees on very large tables.** Scrolling stays correct at 50M+ rows, but filter/sort queries are DuckDB-bound and slow down as rows grow, and deep scrolls of a sorted or filtered table pay `OFFSET` cost that grows with depth.
@@ -74,7 +74,7 @@ Ask these **before writing integration code**, in order. The first answer often 
 2. **Volume.** Approximate rows × columns at peak, and annotations if any: a million are tested, and V8 caps a store near 16.7 million. Above ~5M rows expect noticeable UI latency. The loaded table must fit in browser memory — about 2.5 GiB, or 200K rows × 1,000 numeric columns — and large Parquet files should arrive as a `File`, `Blob`, or URL, not an `ArrayBuffer` ([`docs/guides/loading-data.md#large-parquet-files`](./docs/guides/loading-data.md#large-parquet-files)).
 3. **Mount point and height.** Which `HTMLElement` does the table mount into (`container` takes an element, not a selector), and where does that element's height come from — an explicit `height`, a `flex: 1; min-height: 0` child, a grid track? It must be bounded. If the answer is "it grows with its content", fix that before writing any other integration code; see [`README.md#sizing-the-container`](./README.md#sizing-the-container).
 4. **Persistence.** Should filters/sort/columns survive page reloads? Default: yes (IndexedDB). Say so if the user wants incognito-clean behavior.
-5. **SSR / CSP.** Next.js / Nuxt / Remix? A strict CSP forbidding `cdn.jsdelivr.net`? These drive code layout and `bridgeOptions`.
+5. **Bundler / SSR / CSP.** Next.js or Nuxt? The table does not start until you copy the library's worker to `public/` and pass `bridgeOptions.workerUrl` ([Next.js](./docs/integrations/nextjs.md#first-serve-the-librarys-worker), [Nuxt](./docs/integrations/nuxt.md#first-serve-the-librarys-worker)). Vite 5, 6 or 7? `vite dev` needs `optimizeDeps: { exclude: ['@jeyabbalas/data-table'] }` ([Vite](./docs/integrations/vite.md)). Remix, or a strict CSP forbidding `cdn.jsdelivr.net`? These drive code layout and `bridgeOptions` too.
 6. **Multi-table.** Two or more tables on the same page? Share a `WorkerBridge` (perf) and optionally a `FilterPresetManager`. Keep distinct `tableName`s.
 7. **Custom SQL exposure.** Will end users author raw SQL (`expressionFilter`, `RawSQLFilter`)? If yes, understand that these bypass validation for content — treat them as trusted input.
 8. **Theme / brand.** CSS-variable overrides? Light-only, dark-only, or auto? See [`docs/api-reference.md#i18n-strings`](./docs/api-reference.md) + CSS variable list in `README.md`.
@@ -170,7 +170,7 @@ if (!result.success) console.warn(result.error);
 const x = await table.actions.addNestedFieldColumn('point', ['x']); // { success: true, name: 'point_x' }
 ```
 
-A name another column has in any letter case (`LABEL` beside `label`) is refused: DuckDB would read `label` for it. A session restore, an undo or a redo leaves such a derived column out, with a `console.warn` carrying a `DerivedColumnError` coded `DUPLICATE_NAME` (src/derived/DerivedColumnManager.ts, `restoreColumns`). An expression with no one value for each row, `unnest(tags)` or a bare `sum(price)`, resolves `{ success: false }` with a message that says what to write instead (a list function or a subquery; `sum(price) OVER ()`). Struct fields go by name or 1-based position, list positions start at 1, JSON indexes at 0 ([`docs/api-reference.md#extracting-a-nested-field`](./docs/api-reference.md#extracting-a-nested-field)).
+A name another column has in any letter case (`LABEL` beside `label`) is refused: DuckDB would read `label` for it. A session restore, an undo or a redo leaves such a derived column out, with a `console.warn` carrying a `DerivedColumnError` coded `DUPLICATE_NAME` (src/derived/DerivedColumnManager.ts, `restoreColumns`). An expression with no one value for each row, `unnest(tags)` or a bare `sum(price)`, resolves `{ success: false }` with a message that says what to write instead (a list function or a subquery; `sum(price) OVER ()`). An expression runs again in every query, so `random()`, `uuid()` and `now()` give a cell, its filter and its export different values: use `(hash(__rowid__) % 1000) / 1000.0`, or a vector column. Struct fields go by name or 1-based position, list positions start at 1, JSON indexes at 0 ([`docs/api-reference.md#extracting-a-nested-field`](./docs/api-reference.md#extracting-a-nested-field)).
 
 ### (d) Derived column — vector-based
 
@@ -298,13 +298,22 @@ useEffect(() => {
 
 ```ts
 let table: DataTable | undefined;
+let cancelled = false;
 onMounted(async () => {
-  table = await createDataTable({ container: el.value, source });
+  const t = await createDataTable({ container: el.value!, source });
+  if (cancelled) {
+    await t.destroy(); // the component went away while the table was loading
+    return;
+  }
+  table = t;
 });
 onBeforeUnmount(async () => {
+  cancelled = true;
   await table?.destroy();
 });
 ```
+
+Every framework needs the `cancelled` flag: without it, a page left while the table loads keeps the table and its two workers running until the tab closes. For Svelte, Solid and Nuxt, copy the recipes in [`docs/integrations/`](./docs/integrations/).
 
 ### (h) Sharing a worker / store / presets across two tables
 
@@ -363,7 +372,7 @@ const point = await table.actions.getCellValue(10, 'point'); // { x: 1.5, y: -0.
 
 A MAP value is a `Map`, which `JSON.stringify` writes as `{}`, and a bigint makes `JSON.stringify` throw; convert first (`Object.fromEntries(map)`). Errors: `COLUMN_NOT_FOUND`, `NO_TABLE`, `INVALID_PAGINATION`, `INVALID_ROWID` (`getCellValue`: also a rowid no row has), `QUERY_ABORTED` — all `QueryError` ([`docs/api-reference.md#column-values-read-only-export`](./docs/api-reference.md#column-values-read-only-export)).
 
-`__rowid__` is reserved and synthesized at load — sources containing a column named `__rowid__` reject with `LoadError('RESERVED_COLUMN_NAME')`. The column is hidden in the grid by default; toggle with `actions.showColumn('__rowid__')`. Excluded from default exports unless the user ticks "Include system columns" in the export dialog.
+`__rowid__` is reserved and synthesized at load — sources containing a column named `__rowid__` reject with `LoadError('LOAD_RESERVED_COLUMN_NAME')`. The column is hidden in the grid by default; toggle with `actions.showColumn('__rowid__')`. Excluded from default exports unless the user ticks "Include system columns" in the export dialog.
 
 ### (j) Replace a derived column with dependent re-validation
 
@@ -594,7 +603,7 @@ table.on('derivedChange', refresh);
 
 ## 4. Default config cheat-sheet
 
-All values source `src/DataTable.ts:137-371`.
+All values source `CreateDataTableOptions` in `src/DataTable.ts`.
 
 | Option                 | Default         | Notes                                                                                              |
 | ---------------------- | --------------- | -------------------------------------------------------------------------------------------------- |
@@ -621,7 +630,7 @@ All values source `src/DataTable.ts:137-371`.
 
 ## 5. Common pitfalls
 
-1. **Mounting into an unbounded (auto-height) container.** Symptom: nothing at first — no error, no `warning` event, and on a small dataset it looks correct — then a stalled tab, climbing memory, and unusable scrolling once the data is real. `.dt-root` is `height: 100%` (`src/styles/02-shell.css:11-26`); against an auto-height parent that resolves to content height, so `.dt-body-scroll` (`flex: 1; overflow: auto; min-height: 0`, `src/styles/02-shell.css:464-468`) grows to the spacer height that `setTotalRows()` writes onto `.dt-body` — `min(totalRows × rowHeight, 15,000,000)` px, capped by the module-private `DEFAULT_MAX_VIRTUAL_HEIGHT = 15_000_000` (`src/table/VirtualScroller.ts:73`, applied in `setTotalRows`, `:426-464`). The `clientHeight` the scroller measures (`src/table/VirtualScroller.ts:353`) is then that whole capped element, so the visible range is everything under the cap: rows are fetched in blocks (`src/table/TableBody.ts`) and a DOM row — data or placeholder — is built per row, up to ~468,750 rows at the default 32px `rowHeight` (the entire dataset when it is smaller). At 1M rows × 32px that is a 15,000,000px element and ~468,750 DOM rows. Virtualization is fully defeated and nothing tells you. Fix: give the container a bounded height before mounting.
+1. **Mounting into an unbounded (auto-height) container.** Symptom: nothing at first — no error, no `warning` event, and on a small dataset it looks correct — then a stalled tab, climbing memory, and unusable scrolling once the data is real. `.dt-root` is `height: 100%` (`src/styles/02-shell.css:11-26`); against an auto-height parent that resolves to content height, so `.dt-body-scroll` (`flex: 1; overflow: auto; min-height: 0`, `src/styles/02-shell.css`) grows to the spacer height that `setTotalRows()` writes onto `.dt-body` — `min(totalRows × rowHeight, 15,000,000)` px, capped by the module-private `DEFAULT_MAX_VIRTUAL_HEIGHT = 15_000_000` (`src/table/VirtualScroller.ts:73`, applied in `setTotalRows`, `:426-464`). The `clientHeight` the scroller measures (`src/table/VirtualScroller.ts:353`) is then that whole capped element, so the visible range is everything under the cap: rows are fetched in blocks (`src/table/TableBody.ts`) and a DOM row — data or placeholder — is built per row, up to ~468,750 rows at the default 32px `rowHeight` (the entire dataset when it is smaller). At 1M rows × 32px that is a 15,000,000px element and ~468,750 DOM rows. Virtualization is fully defeated and nothing tells you. Fix: give the container a bounded height before mounting.
 
    ```html
    <div id="table" style="height: 600px"></div>
@@ -636,7 +645,7 @@ All values source `src/DataTable.ts:137-371`.
    }
    ```
 
-   `height: 100%` on the container works only if every ancestor up to the viewport has a resolved height — that is the usual reason a container that "has a height" behaves as if it doesn't. The _zero_-height container is the opposite failure: it renders nothing (`src/table/VirtualScroller.ts:356-358`) and logs a one-shot plain `console.warn` at construction (`src/table/TableContainer.ts:480-491`) — a console message, not a `warning` event and not an error code. Full rationale: [`README.md#sizing-the-container`](./README.md#sizing-the-container).
+   `height: 100%` on the container works only if every ancestor up to the viewport has a resolved height — that is the usual reason a container that "has a height" behaves as if it doesn't. The _zero_-height container is the opposite failure: it renders nothing (`src/table/VirtualScroller.ts:356-358`) and logs a one-shot plain `console.warn` at construction (the `TableContainer` constructor) — a console message, not a `warning` event and not an error code. Full rationale: [`README.md#sizing-the-container`](./README.md#sizing-the-container).
 
 2. **Forgot the stylesheet import.** Symptom: `warning` event with `code: 'STYLESHEET_MISSING'`, table renders unstyled. Fix: add `import '@jeyabbalas/data-table/styles';` at app entry.
 
@@ -797,6 +806,6 @@ If the initial load fails, `createDataTable()` first tears down what it built, a
 **Source-of-truth (prefer these over the docs when they disagree)**
 
 - **Source entry points** — `src/index.ts` (Tier-1), `src/advanced.ts` (Tier-2)
-- **Options definition** — `src/DataTable.ts:137-371`
+- **Options definition** — `CreateDataTableOptions` in `src/DataTable.ts`
 - **Event payloads** — `src/core/TableEvents.ts`
 - **Action methods** — `src/core/Actions.ts`

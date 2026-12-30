@@ -75,7 +75,7 @@ Source: `src/core/errors.ts` + error sites across `src/`.
 | `CLIPBOARD_UNAVAILABLE`                                                                                   | `ExportError`           | Clipboard API blocked (non-secure context, user-gesture required).                                                                                                                                                                                                                                                                                                                                                                          | Fall back to the Download button in the export dialog.                                                                                                                                                           |
 | `EXPORT_FAILED`                                                                                           | `ExportError`           | Generic export pipeline failure (default code).                                                                                                                                                                                                                                                                                                                                                                                             | Inspect `error.message` and `error.cause` for the underlying issue.                                                                                                                                              |
 | `SAVE_FAILED`                                                                                             | `PersistenceError`      | IndexedDB write failed (default code). With `details.record: 'annotations'`, only the annotations record failed to land: the session was saved, naming the annotations that landed before.                                                                                                                                                                                                                                                  | Surface a non-blocking message; the facade keeps running. Two in a row on the annotations record stop their saves until `clearSession()` or a reload.                                                            |
-| `PERSISTENCE_QUOTA_EXCEEDED`                                                                              | `PersistenceError`      | IndexedDB rejected the save with `QuotaExceededError`. With `details.record: 'annotations'`, only the annotations record did not fit: the session was saved, naming the annotations that landed before.                                                                                                                                                                                                                                     | Trigger `actions.clearSession()` or downsize the dataset; further saves are skipped until the quota frees up. Over the annotations record alone, only the annotations stop saving; the last to land stay.        |
+| `PERSISTENCE_QUOTA_EXCEEDED`                                                                              | `PersistenceError`      | IndexedDB rejected the save with `QuotaExceededError`. With `details.record: 'annotations'`, only the annotations record did not fit: the session was saved, naming the annotations that landed before.                                                                                                                                                                                                                                     | Trigger `table.clearSession()` or downsize the dataset; further saves are skipped until the quota frees up. Over the annotations record alone, only the annotations stop saving; the last to land stay.          |
 | `DESTROYED`                                                                                               | `DestroyedError`        | Public method called after `destroy()`, or async action resolved after `destroy()` and dropped its state mutation.                                                                                                                                                                                                                                                                                                                          | Guard async callbacks with `isDestroyed()`.                                                                                                                                                                      |
 | `INVARIANT`                                                                                               | `ConfigurationError`    | Internal invariant violation.                                                                                                                                                                                                                                                                                                                                                                                                               | File a bug with the repro steps — this should not happen.                                                                                                                                                        |
 | `UNKNOWN`                                                                                                 | `DataTableError`        | Default code on the base class. In normal operation a subclass code is always set.                                                                                                                                                                                                                                                                                                                                                          | If you see this, file a bug.                                                                                                                                                                                     |
@@ -128,6 +128,8 @@ The library uses a `--dt-stylesheet-loaded` CSS custom property as a load sentin
 
 The library needs `window`/`document`/`Worker`. Any SSR framework will attempt to render it on the server and crash or ship empty HTML.
 
+In Next.js and Nuxt, a table that is client-only and still blank is missing the library's worker: the console has a `WorkerInitError`, or `Failed to construct the library's worker`. Copy the worker to `public/` first, as the [Next.js](./integrations/nextjs.md#first-serve-the-librarys-worker) and [Nuxt](./integrations/nuxt.md#first-serve-the-librarys-worker) guides show, and pass its URL.
+
 Fix for Next.js App Router:
 
 ```tsx
@@ -143,7 +145,11 @@ export default function TablePage() {
     let table: DataTable | undefined;
     (async () => {
       if (!ref.current) return;
-      const t = await createDataTable({ container: ref.current, source: '/data.csv' });
+      const t = await createDataTable({
+        container: ref.current,
+        source: '/data.csv',
+        bridgeOptions: { workerUrl: '/dt-worker.js' }, // the copy in public/
+      });
       if (cancelled) {
         await t.destroy();
         return;
@@ -197,6 +203,8 @@ Two workers are involved. The library's worker is a module worker, the `assets/w
 | `WORKER_CRASHED`: "DuckDB's worker could not start from its blob: URL"                                                                                       | `worker-src` leaves out `blob:`. On a [CDN page](./integrations/cdn.md#the-worker), whose own worker starts from a `blob:` URL too, that worker fails first, with `WORKER_CRASHED`: "The worker script failed to load".                                                                          | Add `blob:` to `worker-src`.                                                                                                             |
 | `WORKER_INIT_TIMEOUT`, after `initializeTimeoutMs` (30 s by default)                                                                                         | DuckDB's `mainModule`, the `.wasm`, did not load or compile. See below.                                                                                                                                                                                                                          | Fix the cause the console names.                                                                                                         |
 | `LoadError`, `LOAD_PARSE_FAILED`, on every load, a CSV's too, about an `XMLHttpRequest`                                                                      | DuckDB cannot fetch its ICU extension, which every load needs: `extensions.duckdb.org` is out of reach, or blocked by `connect-src`.                                                                                                                                                             | Mirror the extensions, and set an absolute `custom_extension_repository` before anything loads. A relative one fails with `Invalid URL`. |
+
+The second row has a cause that no policy is part of: a build tool that moves the library away from its worker file. `vite dev` does with Vite 5, 6 and 7: [leave the library out of pre-bundling](./integrations/vite.md#vite-5-6-and-7-leave-the-library-out-of-pre-bundling). [Next.js](./integrations/nextjs.md#first-serve-the-librarys-worker) and [Nuxt](./integrations/nuxt.md#first-serve-the-librarys-worker) do in every build: serve a copy of the worker, and pass its URL as `bridgeOptions.workerUrl`.
 
 A `.wasm` that does not load or compile times out instead of failing at once: DuckDB-WASM leaves that error unhandled, in DuckDB's worker, so nothing reports it but the timeout. DevTools' console has it, in Chromium's words (other browsers word them differently). The causes:
 
@@ -332,23 +340,22 @@ Prefer a per-instance `VisualizationRegistry` over mutating `defaultVisualizatio
 
 ---
 
-### 10. Export dialog doesn't list all columns
+### 10. Exported files hold the hidden columns
 
-Cause: the export dialog lists only **visible** columns when `columns: 'all'`. Hidden columns are excluded by design.
+Cause: the export dialog writes every column, the hidden ones too, in all three formats and in its Copy button, and it shows no list of them. Hiding a column does not keep its data out of a file you send on. (`Ctrl`/`Cmd`+`C` in the grid does copy the visible columns only.)
 
-Fix: call `actions.showAllColumns()` before opening the dialog, or pass an explicit array to export helpers via `/advanced`:
+Fix: name the columns yourself, with the export helpers of `/advanced`:
 
 ```ts
 import { exportFromState } from '@jeyabbalas/data-table/advanced';
 
 const csv = await exportFromState(table.state, table.bridge, {
-  scope: 'all',
-  columns: ['id', 'name', 'hidden_col'],
-  includeHeaders: true,
-  delimiter: ',',
-  nullValue: '',
+  scope: 'filtered', // 'all' (the default) | 'filtered' | 'selected'
+  columns: table.state.visibleColumns.get(),
 });
 ```
+
+`exportJSONFromState` and `exportParquetFromState` take `columns` the same way. To keep the dialog, and its hidden columns, away from your users, pass `exportDialog: false`.
 
 ---
 
@@ -625,7 +632,7 @@ until the container has a computed height. Typical fix: make it a flex/grid chil
 `flex: 1; min-height: 0` (see examples/01-minimal) or set an explicit height.
 ```
 
-Cause: the container's height is zero. `calculateVisibleRange()` returns an empty range whenever the scroll container's `clientHeight` is `0` (`src/table/VirtualScroller.ts:356-358`), so nothing is rendered. The message above is a plain `console.warn` emitted once at construction, when `container.getBoundingClientRect().height === 0` (`src/table/TableContainer.ts:480-491`) — it is not a `warning` event and has no error code, so `table.on('warning', …)` will not see it. A container that collapses to zero height _after_ mount produces the same blank body with no message at all. Once the container has a height, the rows in view render without a scroll.
+Cause: the container's height is zero. `calculateVisibleRange()` returns an empty range whenever the scroll container's `clientHeight` is `0` (`src/table/VirtualScroller.ts:356-358`), so nothing is rendered. The message above is a plain `console.warn` emitted once at construction, when `container.getBoundingClientRect().height === 0` (the `TableContainer` constructor, `src/table/TableContainer.ts`) — it is not a `warning` event and has no error code, so `table.on('warning', …)` will not see it. A container that collapses to zero height _after_ mount produces the same blank body with no message at all. Once the container has a height, the rows in view render without a scroll.
 
 This is the same root cause as §25 — an unresolved height chain — at the other extreme. Note that §2 also describes a blank table, but that one is SSR-specific and looks different: with SSR the library never mounts at all, so there is no `.dt-root` in the DOM. If `document.querySelector('.dt-root')` returns an element, it is a height problem, not an SSR problem.
 

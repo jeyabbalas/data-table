@@ -85,6 +85,28 @@ Two kinds of expression have no one value for each row, and are refused with
 - **An aggregate.** `sum(price)` makes one row of the whole table. A window,
   `sum(price) OVER ()`, puts the total beside each row.
 
+### Values that change with every query
+
+An expression column is computed anew in each query that reads it, not
+stored. With `random()`, `uuid()` or `now()` in the expression, every query
+sees other values: a filter `r >= 0.5` on `r = random()` keeps rows whose
+cells then show `0.02`, the header chart counts yet other values, and an
+export holds others again. Give the column something that stays the same for
+a row:
+
+```ts
+await table.actions.addDerivedColumn({
+  kind: 'expression',
+  name: 'r',
+  expression: '(hash(__rowid__) % 1000) / 1000.0', // 0 to 0.999, as if random
+});
+```
+
+Compute anything else once, in JavaScript, and add it as a
+[vector column](#vector-columns), or write it into the expression:
+`TIMESTAMP '2027-01-31 12:00:00' - signed_up` in place of
+`now() - signed_up`.
+
 ### Validation
 
 - **Name uniqueness.** Duplicating an existing column name returns
@@ -519,6 +541,7 @@ if (!existing.includes('revenue_per_user')) {
 ## Gotchas
 
 - **`addDerivedColumn` returns `{ success, error }` instead of throwing.** This is deliberate — invalid expressions are a normal user-input error, not a crash. Check `success` before assuming the column exists.
+- **`random()`, `uuid()` and `now()` change with every query.** The grid, a filter and an export then disagree about the same row. See [Values that change with every query](#values-that-change-with-every-query).
 - **Vector length must equal total row count.** Not filtered row count. If you re-derive after a filter, pass a full-length array.
 - **Expression columns can reference earlier derived columns.** `col_b = col_a * 2` works _if_ `col_a` was added first. Circular references are rejected.
 - **Renaming a derived column also retains its filters.** Filters referencing the old name get updated. Filters on base columns are untouched.

@@ -404,7 +404,7 @@ reassigns it. Hidden from the rendered grid by default (toggle with
 `actions.showColumn('__rowid__')`) and excluded from default exports
 (opt-in via the export-dialog "Include system columns" checkbox or by
 explicit `columns: ['__rowid__', …]`). Sources that already contain a
-column named `__rowid__` reject with `LoadError('RESERVED_COLUMN_NAME')`.
+column named `__rowid__` reject with `LoadError('LOAD_RESERVED_COLUMN_NAME')`.
 The constant is exported as `ROWID_COLUMN`; the row-id type is `RowId =
 bigint`. [Annotations](#annotation), the read-only `actions.getColumnValues`
 API and `actions.getCellValue(rowId, column)`, which takes a number or a

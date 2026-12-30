@@ -6,7 +6,7 @@
 
 # Interface: ColumnSchema
 
-Defined in: [core/types.ts:39](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/types.ts#L39)
+Defined in: [core/types.ts:39](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/types.ts#L39)
 
 Column metadata exposed on `state.schema.get()` and threaded through every
 subsystem (filter UI, derived columns, export, visualizations). One entry
@@ -20,7 +20,7 @@ per column in the active table; ordering matches the underlying DuckDB
 
 > `optional` **expression?**: `string`
 
-Defined in: [core/types.ts:45](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/types.ts#L45)
+Defined in: [core/types.ts:45](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/types.ts#L45)
 
 ***
 
@@ -28,7 +28,7 @@ Defined in: [core/types.ts:45](https://github.com/jeyabbalas/data-table/blob/f34
 
 > `optional` **isDerived?**: `boolean`
 
-Defined in: [core/types.ts:44](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/types.ts#L44)
+Defined in: [core/types.ts:44](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/types.ts#L44)
 
 ***
 
@@ -36,7 +36,7 @@ Defined in: [core/types.ts:44](https://github.com/jeyabbalas/data-table/blob/f34
 
 > **name**: `string`
 
-Defined in: [core/types.ts:40](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/types.ts#L40)
+Defined in: [core/types.ts:40](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/types.ts#L40)
 
 ***
 
@@ -44,7 +44,7 @@ Defined in: [core/types.ts:40](https://github.com/jeyabbalas/data-table/blob/f34
 
 > **nullable**: `boolean`
 
-Defined in: [core/types.ts:42](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/types.ts#L42)
+Defined in: [core/types.ts:42](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/types.ts#L42)
 
 ***
 
@@ -52,7 +52,7 @@ Defined in: [core/types.ts:42](https://github.com/jeyabbalas/data-table/blob/f34
 
 > **originalType**: `string`
 
-Defined in: [core/types.ts:43](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/types.ts#L43)
+Defined in: [core/types.ts:43](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/types.ts#L43)
 
 ***
 
@@ -60,7 +60,7 @@ Defined in: [core/types.ts:43](https://github.com/jeyabbalas/data-table/blob/f34
 
 > `optional` **system?**: `boolean`
 
-Defined in: [core/types.ts:53](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/types.ts#L53)
+Defined in: [core/types.ts:53](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/types.ts#L53)
 
 true for library-synthesized columns (e.g. `__rowid__`). System columns are
 excluded from the default rendered grid and from default exports, but remain
@@ -74,4 +74,4 @@ in the current session snapshot (schema is re-derived on restore).
 
 > **type**: [`DataType`](../type-aliases/DataType.md)
 
-Defined in: [core/types.ts:41](https://github.com/jeyabbalas/data-table/blob/f341ce9574a9180901176a8c58861b6a8be8af5e/src/core/types.ts#L41)
+Defined in: [core/types.ts:41](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/types.ts#L41)

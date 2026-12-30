@@ -36,7 +36,7 @@ await sharedStore.open();
 
 const trips = await createDataTable({
   container: document.getElementById('trips')!,
-  source: 'trips.csv',
+  source: '/trips.csv',
   tableName: 'trips',
   bridge: sharedBridge,
   presets: { manager: sharedPresets },
@@ -45,7 +45,7 @@ const trips = await createDataTable({
 
 const users = await createDataTable({
   container: document.getElementById('users')!,
-  source: 'users.csv',
+  source: '/users.csv',
   tableName: 'users',
   bridge: sharedBridge,
   presets: { manager: sharedPresets },
@@ -74,7 +74,7 @@ one IndexedDB handle.
 Pass one initialized `WorkerBridge` to each `createDataTable()` via the
 `bridge` option. The library honours `ownsBridge` semantics: a table's
 `destroy()` terminates only a bridge the table created itself
-([`src/DataTable.ts:526,:1921`](../../src/DataTable.ts)). A bridge you
+([`ownsBridge` in `src/DataTable.ts`](../../src/DataTable.ts)). A bridge you
 constructed yourself survives every table's destruction — call
 `bridge.terminate()` when you're done with the page.
 
@@ -233,7 +233,7 @@ sharedStore.close();
 ```
 
 Tables skip `bridge.terminate()` when they don't own the bridge
-(`ownsBridge` in `src/DataTable.ts:526,:1921`), so a shared bridge survives
+(`ownsBridge` in `src/DataTable.ts`), so a shared bridge survives
 both `destroy()` calls and must be terminated explicitly. Each table
 does drop its own base table from the bridge before exiting, with its
 derived columns' VIEW and helper tables and the table of its annotated rows,
@@ -297,7 +297,7 @@ const ob = new IntersectionObserver(async ([entry]) => {
   if (!entry.isIntersecting || trips) return;
   trips = await createDataTable({
     container: entry.target as HTMLElement,
-    source: 'trips.csv',
+    source: '/trips.csv',
     tableName: 'trips',
   });
 });

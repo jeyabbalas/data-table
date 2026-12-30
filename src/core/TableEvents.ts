@@ -68,14 +68,18 @@ export type TableEvents = {
   loadError: { error: Error };
 
   /**
-   * General error event. Fired for any recoverable typed error the library
-   * surfaces at runtime — load failures, SQL validation, export failures,
-   * persistence write failures, visualization fetch failures, etc.
-   * `source` discriminates which subsystem produced the error.
+   * General error event. Fired for the typed errors of the running table:
+   * load failures (also `loadError`), a worker that failed, persistence
+   * writes, visualizations, stats panels, listeners that threw.
+   * `source` discriminates which subsystem produced the error. Nothing emits
+   * the sources `'export'`, `'sql-validation'` and `'derived-column'`: export
+   * helpers reject, `actions.validateSQLFilter` resolves
+   * `{ valid: false, error }`, and adding, updating or replacing a derived
+   * column resolves `{ success: false, error }`.
    *
    * @example
    * table.on('error', ({ error, source }) => {
-   *   if (error instanceof LoadError && error.code === 'PARSE_FAILED') {
+   *   if (error instanceof LoadError && error.code === 'LOAD_PARSE_FAILED') {
    *     toast('Could not read that file.');
    *   } else if (source === 'persistence') {
    *     // IDB failures are non-fatal; degrade quietly.
@@ -133,7 +137,7 @@ export type TableEvents = {
    */
   selectionChange: { selectedRows: ReadonlySet<number> };
 
-  /** Fired when visibility, order, pin state, or widths change. */
+  /** Fired when visibility, order or pin state changes. A width change fires nothing. */
   columnChange: {
     visibleColumns: readonly string[];
     pinnedColumns: readonly string[];
@@ -145,9 +149,10 @@ export type TableEvents = {
    *
    * @property derivedColumns - The full list after the change.
    * @property kind - Which operation triggered the event.
-   * @property columnName - The column that changed (omitted only for bulk
-   *   reconciliation during undo/redo or session restore, where multiple
-   *   columns may change in one step).
+   * @property columnName - The column that changed (omitted only when the
+   *   whole list changes in one step: an undo, a redo, `resetToInitial()` or
+   *   `clearSession()`). A session restore fires no `derivedChange`: read
+   *   `state.derivedColumns` on `loadComplete`.
    */
   derivedChange: {
     derivedColumns: readonly DerivedColumnDef[];

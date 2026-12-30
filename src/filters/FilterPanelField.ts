@@ -45,6 +45,9 @@ export class FilterPanelField {
   // The queueMicrotask reset runs after all synchronous subscriber callbacks.
   isSelfUpdate = false;
 
+  /** The filter the controls last showed or applied, `null` for none. */
+  private shownFilter: Filter | null = null;
+
   constructor(
     private column: ColumnSchema,
     private state: TableState,
@@ -58,7 +61,7 @@ export class FilterPanelField {
     this.nullGroup = this.element.querySelector(`.${this.prefix}-filter-field-null`)!;
 
     this.createControls();
-    this.syncFromState();
+    this.showFilter(this.filterInForce());
   }
 
   // =========================================
@@ -442,6 +445,7 @@ export class FilterPanelField {
   private setFilter(filter: Filter): void {
     this.isSelfUpdate = true;
     this.actions.addFilter(filter);
+    this.shownFilter = filter;
     queueMicrotask(() => {
       this.isSelfUpdate = false;
     });
@@ -450,6 +454,7 @@ export class FilterPanelField {
   private removeFilter(): void {
     this.isSelfUpdate = true;
     this.actions.removeFilter(this.column.name);
+    this.shownFilter = null;
     queueMicrotask(() => {
       this.isSelfUpdate = false;
     });
@@ -743,19 +748,27 @@ export class FilterPanelField {
   // State Synchronization
   // =========================================
 
+  /** The column's filter, `null` for none. A column has one at most. */
+  private filterInForce(): Filter | null {
+    return this.state.filtersByColumn.get().get(this.column.name)?.[0] ?? null;
+  }
+
   /**
-   * Sync control values from current filter state.
-   * Called on construction and when filters change externally.
+   * Show the filter in force, when it is not the one the controls showed or
+   * applied last. While it is, what the user has typed since and not applied
+   * stays. Called when filters change externally and when the panel opens
+   * again.
    */
   syncFromState(): void {
-    const filters = this.state.filtersByColumn.get().get(this.column.name);
-    if (!filters || filters.length === 0) {
-      this.clearControls();
-      return;
-    }
+    const filter = this.filterInForce();
+    if (filter !== this.shownFilter) this.showFilter(filter);
+  }
 
-    const filter = filters[0]!; // One filter per column; length checked above
-    this.populateFromFilter(filter);
+  private showFilter(filter: Filter | null): void {
+    // From blank, so that nothing of an earlier filter stays.
+    this.clearControls();
+    if (filter) this.populateFromFilter(filter);
+    this.shownFilter = filter;
   }
 
   private populateFromFilter(filter: Filter): void {

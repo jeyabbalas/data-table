@@ -298,6 +298,14 @@ table.actions.loadFilterPreset(
 Ctrl/Cmd-Z then restores the entire pre-load state atomically — not filter by
 filter.
 
+## The filter panel
+
+The filter button in a column's header opens a panel with the controls of
+the column's type. It shows the filter in force, whichever part of the table
+made it: the panel, a chart, a preset, an undo or `addFilter`. What a user
+types is kept, without applying it, while the panel is closed and opened
+again for the same column, until that column's filter changes.
+
 ## Reading the current filter state
 
 ```ts

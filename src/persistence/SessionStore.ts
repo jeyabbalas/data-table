@@ -146,8 +146,9 @@ function copyAnnotatedFilter(filter: AnnotatedFilter): AnnotatedFilter {
 
 /** Convert a serialized filter back to a live Filter with Date objects restored.
  *  A range bound that JSON made `null` is an open end again: `-Infinity` for
- *  `min`, `Infinity` for `max`. Returns null for unknown filter types (e.g. from a newer library version or
- *  corrupted data) — callers must filter out nulls. */
+ *  `min`, `Infinity` for `max`. Returns null for unknown filter types (e.g.
+ *  from a newer library version or corrupted data) — callers must filter out
+ *  nulls. */
 export function deserializeFilter(filter: SerializedFilter): Filter | null {
   switch (filter.type) {
     case 'range':
@@ -1522,16 +1523,18 @@ export class SessionStore {
    * Both go at once: the session record names the new annotations with the
    * record it named before as their fallback, and their write keeps every
    * record the head describes, so a page that goes before they land
-   * restores that one. When another tab has written the table's annotations
-   * since, which the stored session record, read before the put, tells, a
-   * second transaction takes that tab's record as the fallback instead. When the asynchronous write of the
-   * same annotations is under way, the session record names it instead of
-   * writing them again; an asynchronous save this overtakes writes nothing
-   * more. When the stored session record names annotations this store does
-   * not know of, the annotations go in the session record itself; a session
-   * without annotations of its own, or whose changed since the snapshot,
-   * then waits to read the stored ones it keeps, the one save a page that
-   * goes can still take with it.
+   * restores that one. When the session record stored before names a record
+   * another tab has written since, a second transaction makes that one the
+   * fallback instead. When the asynchronous write of the same annotations is
+   * under way, the session record names it instead of writing them again; an
+   * asynchronous save this overtakes writes nothing more. When the stored
+   * session record names annotations this store does not know of, the
+   * annotations go in the session record itself.
+   *
+   * One save cannot be committed at once: that of a session without
+   * annotations to write, while the stored record names some this store
+   * could not attach. It keeps them, so it has to read that record first,
+   * and a page that goes meanwhile takes it with it.
    *
    * No-op if the database hasn't been opened yet or `tableName` is null.
    * Re-throws synchronously if `transaction()` / `put()` throws — typically

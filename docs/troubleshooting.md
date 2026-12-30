@@ -186,7 +186,7 @@ table.on('warning', ({ code }) => {
 });
 ```
 
-Use `table.isPersistenceActive()` to branch UI on availability.
+Use `table.isPersistenceActive()` to branch UI on availability. If it is `false` and there was no warning, the data was loaded without a `tableName`, the key a session is saved under: pass one, the same at every visit, to `createDataTable` or `loadData`.
 
 ---
 

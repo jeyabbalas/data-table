@@ -65,7 +65,7 @@ import { WorkerBridge, type WorkerBridgeOptions } from './data/WorkerBridge';
 import type { ExpressionEditorFactory } from './derived/ExpressionEditorTypes';
 import { ExportDialog } from './export/ExportDialog';
 import { FilterPresetManager } from './filters/FilterPresets';
-import { AutoSave } from './persistence/AutoSave';
+import { AutoSave, isUnsavedTable } from './persistence/AutoSave';
 import { SessionStore } from './persistence/SessionStore';
 import type { ColumnStatsData } from './statistics/ColumnStatsTypes';
 import { escapeHtml, formatStatsLine1, formatStatsLine2 } from './statistics/StatsFormatters';
@@ -179,9 +179,10 @@ export interface CreateDataTableOptions {
   sourceOptions?: SourceOptions;
   /**
    * Table name used inside DuckDB for `source`, which is also the key its
-   * saved session is stored under. Auto-generated if omitted. Applies to
-   * `source` only: a later `table.loadData()` without its own `tableName`
-   * loads under a generated name, so no saved session is restored.
+   * saved session is stored under. Auto-generated if omitted, and no session
+   * is then saved. Applies to `source` only: a later `table.loadData()`
+   * without its own `tableName` loads under a generated name, so no session
+   * is restored or saved.
    */
   tableName?: string;
 
@@ -189,8 +190,10 @@ export interface CreateDataTableOptions {
 
   /**
    * Persist UI state (filters, sort, columns, derived columns) to IndexedDB
-   * and auto-restore on next mount. Pass `{ sessionStore }` to reuse an
-   * existing store across tables. Default: `true`.
+   * and auto-restore on next mount. Needs a `tableName`, the key the session
+   * is saved under: that of a table loaded without one is not saved. Pass
+   * `{ sessionStore }` to reuse an existing store across tables. Default:
+   * `true`.
    */
   persistence?: boolean | { sessionStore?: SessionStore };
 
@@ -463,7 +466,8 @@ export interface DataTable {
    * `true` if IndexedDB-backed session persistence is active. Returns `false`
    * when persistence was disabled via options OR when IndexedDB was
    * unavailable at init time (check for a `warning` event with code
-   * `PERSISTENCE_UNAVAILABLE` to distinguish).
+   * `PERSISTENCE_UNAVAILABLE` to distinguish), and while the table shows data
+   * loaded without a `tableName`, whose session is not saved.
    */
   isPersistenceActive(): boolean;
 
@@ -2046,7 +2050,7 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
     },
     destroy,
     isDestroyed: () => destroyed,
-    isPersistenceActive: () => sessionStore !== null,
+    isPersistenceActive: () => sessionStore !== null && !isUnsavedTable(sessionStore, state),
     setColorScheme(scheme) {
       throwIfDestroyed('setColorScheme');
       const next = validateColorScheme(scheme, 'setColorScheme');

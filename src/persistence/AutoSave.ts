@@ -25,6 +25,7 @@
 import type { AnnotationStore } from '../annotations/AnnotationStore';
 import { PersistenceError } from '../core/errors';
 import type { TableState } from '../core/State';
+import { isGeneratedTableName } from '../core/tableNames';
 import type { UndoManager } from '../core/UndoManager';
 import type { FilterPresetManager } from '../filters/FilterPresets';
 import { AnnotationFileCache, settleSnapshotAnnotations } from './annotationPersistence';
@@ -65,6 +66,26 @@ export interface AutoSaveOptions {
    * session keeps saving without them.
    */
   onError?: ((error: PersistenceError) => void) | undefined;
+}
+
+/** Whether `store` saves as this version of `SessionStore` does: neither `save` nor `saveSync` is another's. */
+function savesAsWritten(store: SessionStore): boolean {
+  return (
+    store.save === SessionStore.prototype.save && store.saveSync === SessionStore.prototype.saveSync
+  );
+}
+
+/**
+ * Whether the session of the table in `state` is not saved, as its name is
+ * one the loader made up: `SessionStore` keeps a session under the name of
+ * its table, and no later visit has this one. A store that saves in another
+ * way may keep it under a key of its own, and is given it.
+ *
+ * @internal
+ */
+export function isUnsavedTable(store: SessionStore, state: TableState): boolean {
+  const tableName = state.baseTableName.get() ?? state.tableName.get();
+  return tableName !== null && isGeneratedTableName(tableName) && savesAsWritten(store);
 }
 
 /**
@@ -335,7 +356,8 @@ export class AutoSave {
       !this.destroyed &&
       !this.quotaExceeded &&
       this.tooLargeAt !== this.sizeRevision &&
-      this.state.tableName.get() != null
+      this.state.tableName.get() != null &&
+      !isUnsavedTable(this.store, this.state)
     );
   }
 
@@ -400,10 +422,7 @@ export class AutoSave {
    * copy the snapshot after its annotations changed, which would lose them.
    */
   private lazy(): boolean {
-    return (
-      this.store.save === SessionStore.prototype.save &&
-      this.store.saveSync === SessionStore.prototype.saveSync
-    );
+    return savesAsWritten(this.store);
   }
 
   private snapshot(lazy: boolean): SessionSnapshot {

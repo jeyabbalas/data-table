@@ -7,6 +7,7 @@
  */
 
 import type { AnnotationFile } from '../annotations/types';
+import { isGeneratedTableName } from '../core/tableNames';
 import type { AnnotatedFilter, Filter } from '../filters/FilterTypes';
 import {
   ANNOTATIONS_RECORD_FORMAT,
@@ -940,6 +941,54 @@ function deleteAnnotationsRecord(
   }
 }
 
+/**
+ * Whether this page load has looked for the sessions that earlier versions
+ * stored under names the loader made up: see {@link deleteGeneratedSessions}.
+ */
+let generatedSessionsDeleted = false;
+
+/**
+ * Delete the sessions stored under names the loader made up for tables
+ * loaded without one, and their annotations. Earlier versions saved such a
+ * session at every visit, and no later visit has its name. One at a time, so
+ * that a table's own load or save waits for one delete at most; those a page
+ * that goes leaves are the next one's. Never rejects.
+ */
+async function deleteGeneratedSessions(
+  db: IDBDatabase,
+  annotationsDb: IDBDatabase | null,
+): Promise<void> {
+  for (const tableName of await generatedKeys(db, STORE_NAME)) {
+    if (!(await deleteRecord(db, STORE_NAME, tableName))) return;
+  }
+  if (annotationsDb === null) return;
+  try {
+    for (const tableName of await generatedKeys(annotationsDb, ANNOTATIONS_STORE_NAME)) {
+      await deleteAnnotationsRecord(annotationsDb, tableName);
+    }
+  } catch {
+    // The connection closed: the next page load goes on.
+  }
+}
+
+/** The keys of `storeName` that are table names the loader made up. */
+function generatedKeys(db: IDBDatabase, storeName: string): Promise<string[]> {
+  return new Promise((resolve) => {
+    try {
+      const request = db.transaction(storeName, 'readonly').objectStore(storeName).getAllKeys();
+      request.onsuccess = () =>
+        resolve(
+          request.result.filter(
+            (key): key is string => typeof key === 'string' && isGeneratedTableName(key),
+          ),
+        );
+      request.onerror = () => resolve([]);
+    } catch {
+      resolve([]);
+    }
+  });
+}
+
 // --- SessionStore class ---
 
 /**
@@ -1085,6 +1134,10 @@ export class SessionStore {
    * unavailable. When only `dt-annotations` cannot be opened, or lacks the
    * stores this version writes, sessions save their annotations in the
    * session record.
+   *
+   * The first open of a page load then deletes, on its own time, the sessions
+   * earlier versions stored under generated table names, which no visit can
+   * ask for again.
    */
   async open(): Promise<boolean> {
     if (this.isOpen()) return true;
@@ -1145,6 +1198,10 @@ export class SessionStore {
         annotationsDb?.close();
         this.annotationsUnavailable = true;
       }
+    }
+    if (!generatedSessionsDeleted) {
+      generatedSessionsDeleted = true;
+      void deleteGeneratedSessions(db, this.annotationsDb);
     }
     return true;
   }

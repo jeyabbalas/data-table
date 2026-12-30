@@ -3,6 +3,7 @@
 By default, `@jeyabbalas/data-table` persists your filters, sort, column
 layout, derived columns, undo/redo stack and annotations to IndexedDB (keyed
 by the DuckDB table name) and auto-restores them next time the page loads.
+Give the table a `tableName`: without one, nothing is saved.
 This guide covers how that works, how to opt out, how to share storage across
 multiple tables, and how to handle environments where IndexedDB isn't
 available.
@@ -82,6 +83,16 @@ On unmount (call `table.destroy()`): the auto-save flushes a final snapshot,
 and a save under way still lands.
 
 ### `tableName` determines the session key
+
+A table loaded without a `tableName`, by `createDataTable` or by a later
+`loadData()`, gets one the library makes up, such as
+`table_1_1767052800000`, new at each load. No later visit could ask for a
+session saved under it, so none is saved, and
+`table.isPersistenceActive()` returns `false` while such data is shown.
+Earlier versions saved one at every visit: the first `SessionStore` a page
+opens deletes those records, and their annotations, in the background. A
+[custom store](#annotations-in-a-database-of-their-own) is still given the sessions of
+such a table, as it may keep them under a key of its own.
 
 Two tables with the _same_ `tableName` share a snapshot — the second one
 overwrites the first. Either provide unique `tableName` values when mounting
@@ -350,8 +361,9 @@ Common causes:
 The table continues working; only persistence is disabled.
 
 `table.isPersistenceActive()` returns `false` when persistence was opted
-out _or_ when IDB was unavailable at init. Check the `warning` event to
-distinguish.
+out, when IDB was unavailable at init, _or_ while the table shows data loaded
+without a [`tableName`](#tablename-determines-the-session-key). Check the
+`warning` event to distinguish.
 
 ## When the session is saved
 

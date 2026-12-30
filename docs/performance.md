@@ -57,9 +57,9 @@ repository:
   assert counts more than times: header elements, mounted columns, live
   charts, the queries a column change runs, the store's listeners, the DOM
   writes an off-screen annotation causes.
-- **`npm run size`** checks the brotli size of the 15 files in
-  `.size-limit.cjs` (the entries, the stylesheet and the lazy chunks)
-  against their caps; the worker script has no budget. See
+- **`npm run size`** checks the brotli size of the 16 files in
+  `.size-limit.cjs` (the entries, the stylesheet, the worker script, and the
+  shared and lazy chunks) against their caps. See
   [Bundle-size budgets](#bundle-size-budgets).
 - **CI** runs, on every pull request and every push to `main`,
   `npm run test:coverage` (the whole unit suite, those four files
@@ -314,12 +314,12 @@ one, in ways each kept bounded (see
   A load that fails is said in the live region and reported as an `error`
   event coded `CHUNK_LOAD_FAILED`, and the next open asks for the chunk
   again, which Chrome answers with the same failure until the page reloads.
-  The brotli sizes of the two: the `ValueInspector` chunk 8.47 kB,
-  the `ExtractColumnPanel` chunk 4.99 kB, the `TreeView` chunk the two share
-  2.80 kB, and the `extractExpression` chunk 2.79 kB, which both panels and
+  The brotli sizes of the two: the `ValueInspector` chunk 8.54 kB,
+  the `ExtractColumnPanel` chunk 4.97 kB, the `TreeView` chunk the two share
+  2.78 kB, and the `extractExpression` chunk 2.80 kB, which both panels and
   `actions.addNestedFieldColumn` load. The shared chunk every table loads is
-  114.89 kB, the stylesheet 23.52 kB, the root entry 11.84 kB and `/advanced`
-  2.14 kB (`.size-limit.cjs` holds the caps).
+  121.58 kB, the stylesheet 9.00 kB, the root entry 10.91 kB and `/advanced`
+  2.12 kB (`.size-limit.cjs` holds the caps).
 - **Value reads and exports.** `getCellValue`, `getColumnValues` and the CSV
   and JSON exports read nested values as exact JSON text, and none of those
   reads goes through the query cache, which must not keep megabytes of text.
@@ -1142,42 +1142,44 @@ budgets are in [Annotations at a million](#annotations-at-a-million). Each scrol
 
 ### Bundle-size budgets
 
-`npm run size` checks the brotli-compressed size of the 15 files in
-`.size-limit.cjs` (the entries, the stylesheet and the lazy chunks) against
-their caps, and fails when one passes it. The worker script
-(`assets/worker-*.js`) and two chunks under 0.5 kB have no budget. The
-sizes below are the baseline `.size-limit.cjs` records, re-measured with the
-0.10.0 annotation work on 10 October 2026; each cap is 0.8–6.2 % above its
-size. At 0.9.0 (`main` at `6b784f43`, 7 October 2026) the root entry was
-11.05 kB, the stylesheet 22.87 kB and the shared chunk 100.88 kB.
+`npm run size` checks the brotli-compressed size of the 16 files in
+`.size-limit.cjs` (the entries, the stylesheet, the worker script, and the
+shared and lazy chunks) against their caps, and fails when one passes it. Two
+chunks under 0.5 kB have no budget. The sizes below are the baseline
+`.size-limit.cjs` records, measured on 30 December 2026; each cap is
+1.1–10.9 % above its size. The stylesheet was 23.64 kB until the build left
+its comments out, that same day. At 0.9.0 (`main` at `6b784f43`, on
+7 October 2026) the root entry was 11.05 kB, the stylesheet 22.87 kB and the
+shared chunk 100.88 kB.
 
-| Budget                                                             | Size      | Cap     |
-| ------------------------------------------------------------------ | --------- | ------- |
-| Root entry · ESM                                                   | 11.84 kB  | 12.1 kB |
-| `/advanced` entry · ESM                                            | 2.14 kB   | 2.25 kB |
-| Stylesheet                                                         | 23.52 kB  | 23.7 kB |
-| Shared `VisualizationRegistry-*` chunk ("lazy ExportDialog chunk") | 114.89 kB | 117 kB  |
-| Lazy `SQLFilterModal` chunk                                        | 2.55 kB   | 2.6 kB  |
-| Lazy `DerivedColumnModal` chunk                                    | 3.80 kB   | 3.95 kB |
-| Lazy `DerivedColumnEditPanel` chunk                                | 3.22 kB   | 3.3 kB  |
-| Lazy `FilterPresetPanel` chunk                                     | 2.66 kB   | 2.7 kB  |
-| Lazy CodeMirror editor chunk                                       | 5.21 kB   | 5.5 kB  |
-| Lazy `extractExpression` chunk                                     | 2.79 kB   | 2.95 kB |
-| Lazy `ValueInspector` chunk                                        | 8.47 kB   | 8.9 kB  |
-| Lazy `ExtractColumnPanel` chunk                                    | 4.99 kB   | 5.3 kB  |
-| Lazy `TreeView` chunk                                              | 2.80 kB   | 2.85 kB |
-| Lazy `AnnotationNavigator` chunk                                   | 4.80 kB   | 5.0 kB  |
-| Lazy `AnnotatedRowsTable` chunk                                    | 2.73 kB   | 2.85 kB |
+| Budget                                 | Size      | Cap     |
+| -------------------------------------- | --------- | ------- |
+| Root entry · ESM                       | 10.91 kB  | 12.1 kB |
+| `/advanced` entry · ESM                | 2.12 kB   | 2.25 kB |
+| Stylesheet                             | 9.00 kB   | 9.45 kB |
+| Worker script (`assets/worker-*.js`)   | 50.33 kB  | 52.9 kB |
+| Shared `VisualizationRegistry-*` chunk | 121.58 kB | 123 kB  |
+| Lazy `SQLFilterModal` chunk            | 2.55 kB   | 2.6 kB  |
+| Lazy `DerivedColumnModal` chunk        | 3.86 kB   | 3.95 kB |
+| Lazy `DerivedColumnEditPanel` chunk    | 3.21 kB   | 3.3 kB  |
+| Lazy `FilterPresetPanel` chunk         | 2.67 kB   | 2.7 kB  |
+| Lazy CodeMirror editor chunk           | 5.19 kB   | 5.5 kB  |
+| Lazy `extractExpression` chunk         | 2.80 kB   | 2.95 kB |
+| Lazy `ValueInspector` chunk            | 8.54 kB   | 8.9 kB  |
+| Lazy `ExtractColumnPanel` chunk        | 4.97 kB   | 5.3 kB  |
+| Lazy `TreeView` chunk                  | 2.78 kB   | 2.85 kB |
+| Lazy `AnnotationNavigator` chunk       | 4.81 kB   | 5.0 kB  |
+| Lazy `AnnotatedRowsTable` chunk        | 2.73 kB   | 2.85 kB |
 
-The budget still named "lazy ExportDialog chunk" measures the shared
-`VisualizationRegistry-*` chunk, which holds most of the table: header,
-body, keyboard navigation. The root entry imports it, so every table loads
-it up front; the dialogs and panels below it load the first time one opens,
-annotation navigation the first time it runs or the annotated view looks
-for the cursor's row beyond the rows the grid holds, and the table of
-annotated rows the first time an annotated filter or a navigation needs it.
-Parquet export runs in DuckDB's worker (`COPY TO`), not in a chunk of its
-own. ESM only: the CJS bundles were dropped in 0.4.0.
+The shared `VisualizationRegistry-*` chunk holds most of the table: header,
+body, keyboard navigation, the export dialog. The root entry imports it, so
+every table loads it up front, and starts the worker script; the dialogs and
+panels below it load the first time one opens, annotation navigation the
+first time it runs or the annotated view looks for the cursor's row beyond
+the rows the grid holds, and the table of annotated rows the first time an
+annotated filter or a navigation needs it. Parquet export runs in DuckDB's
+worker (`COPY TO`), not in a chunk of its own. ESM only: the CJS bundles were
+dropped in 0.4.0.
 
 ### Tarball composition
 
@@ -1196,7 +1198,7 @@ consumer-DX trade-off — open an issue if your environment requires it.
 | ----------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `npm run test:coverage` | CI's Test (Node 22) job, on every pull request and push to `main` | The four files of `tests/performance/` that need no flag: leaks, annotation budgets, the scroll handler, micro-benchmarks  |
 | `npm run test:browser`  | CI's Browser accessibility suite job, on the same events          | Behaviour at scale in Chromium, and counts: header elements, mounted columns, live charts, queries per column change       |
-| `npm run size`          | CI's Bundle size budgets job, once the tests pass                 | The brotli size of the 15 files in `.size-limit.cjs` against their caps                                                    |
+| `npm run size`          | CI's Bundle size budgets job, once the tests pass                 | The brotli size of the 16 files in `.size-limit.cjs` against their caps                                                    |
 | `npm run test:perf`     | By hand; no CI job runs it, and a pull request does not need it   | The DuckDB timing budgets, the 1,000-cycle create/destroy stress, and the store and session saves at a million annotations |
 
 The timing budgets sit 3 to 417 times above the test durations in

@@ -1,13 +1,15 @@
 import { defineConfig, type Plugin } from 'vite';
 import { resolve } from 'path';
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from 'fs';
+import { stripCss } from './scripts/strip-css.mjs';
 
 const pkg = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')) as {
   version: string;
 };
 
 /**
- * Plugin to concatenate CSS module files into a single dist/data-table.css.
+ * Plugin to concatenate CSS module files into a single dist/data-table.css,
+ * without their comments (`scripts/strip-css.mjs`).
  *
  * Source modules live in src/styles/ with numeric-prefixed filenames
  * (01-*.css, 02-*.css, …) so lexicographic sort == cascade order.
@@ -31,7 +33,7 @@ function buildStylesPlugin(): Plugin {
 
       const combined = files.map((f) => readFileSync(resolve(srcDir, f), 'utf8')).join('\n');
 
-      writeFileSync(distPath, combined, 'utf8');
+      writeFileSync(distPath, stripCss(combined), 'utf8');
       console.log(`✓ Concatenated ${files.length} CSS modules → dist/data-table.css`);
     },
   };

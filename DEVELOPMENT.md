@@ -175,7 +175,7 @@ Runs five steps in order:
 3. **`vite build`** — bundles the library. Outputs:
    - `dist/data-table.js` and `dist/advanced.js` (ESM), and the chunks they share or load on first use
    - `dist/assets/worker-<hash>.js` (the worker), and the same script as `dist/worker.js`, which `package.json` exports as `./worker`
-   - `dist/data-table.css` (bundled stylesheet)
+   - `dist/data-table.css` (`src/styles/NN-*.css` in one file, without their comments: `scripts/strip-css.mjs`)
 
    A plugin in `vite.config.ts` (`bundler-forms`) then puts the worker's address in the form that Next.js, Nuxt and the other bundlers of the apps that install the library read, and fails the build when it cannot, or when the output has a `{ X } = await import(…)`, which Vite 6 and older misread.
 
@@ -224,7 +224,7 @@ examples/               # 14 runnable single-feature examples
 docs/                   # API reference, guides, concepts, integrations, troubleshooting
 demo/                   # integrated showcase app
 shortcuts/              # the demo's keyboard shortcuts page
-scripts/                # checks (check-css-vars.mjs, check-dts.mjs, check-apps.mjs)
+scripts/                # checks (check-css-vars.mjs, check-dts.mjs, check-apps.mjs), strip-css.mjs
 vite.config.ts          # library build (targets dist/)
 vite.demo.config.ts     # demo + examples dev/build (targets demo-dist/)
 vitest.config.ts        # test runner config

@@ -25,7 +25,8 @@
  * page's; DuckDB's `blob:` worker inherits the library worker's; and a
  * library worker started from a `blob:` URL takes the page's. The rest cover
  * what fails, and how fast and how clearly it says so, and the guide's two
- * ways of serving the library's worker script yourself.
+ * ways of serving the library's worker script yourself. One reads the built
+ * stylesheet against its sources.
  *
  * The last tests run docs/integrations/cdn.md's page under its policy, both
  * read from the guide's fenced blocks, so they fail when the guide drifts.
@@ -464,6 +465,38 @@ test('loads CSV, Parquet and nested values with every file from the page origin'
   expect(
     messages.filter((m) => /Content Security Policy/i.test(m) && !/inline style/i.test(m)),
   ).toEqual([]);
+});
+
+test('the built stylesheet holds the rules of its sources, and the library finds it', async ({
+  context,
+  page,
+}) => {
+  const styles = path.join(ROOT, 'src/styles');
+  const files = readdirSync(styles).filter((file) => /^\d\d-.+\.css$/.test(file));
+  const sources = await Promise.all(
+    files.sort().map((file) => readFile(path.join(styles, file), 'utf8')),
+  );
+  const built = await readFile(path.join(DIST, 'data-table.css'), 'utf8');
+  expect(built, 'comments make up more than half of the sources').not.toContain('/*');
+
+  await serve(context, () => policy());
+  await open(page);
+  const read = await page.evaluate(
+    (sheets) => {
+      const rulesOf = (css: string) => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(css);
+        // A custom property's value is kept as written, line breaks included.
+        return [...sheet.cssRules].map((rule) => rule.cssText.replace(/\s+/g, ' '));
+      };
+      const library = (window as unknown as { __dataTable: Library }).__dataTable;
+      return { rules: sheets.map(rulesOf), loaded: library.isStylesheetLoaded() };
+    },
+    [sources.join('\n'), built],
+  );
+  expect(read.rules[0]!.length).toBeGreaterThan(400);
+  expect(read.rules[1]).toEqual(read.rules[0]);
+  expect(read.loaded).toBe(true);
 });
 
 test("without a mirror, a CSV load fails on ICU from DuckDB's repository", async ({

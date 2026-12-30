@@ -336,7 +336,8 @@ export function rebaseSnapshot(
     const byStep = (name: string) =>
       steps.has(name) || !equal(f.get(name) ?? [], o.get(name) ?? []);
     const kept = [...e.keys()].filter((name) => !byStep(name));
-    // Of the columns the edits took out, a list of `onto` still has: left out.
+    // `onto` still has the columns the edits took out, such as one hidden.
+    // They stay out.
     const placed = [...o.keys()].filter((name) => byStep(name) || e.has(name));
     return mergeMissingColumns(kept, placed).flatMap(
       (name) => (byStep(name) ? o : e).get(name) ?? [],

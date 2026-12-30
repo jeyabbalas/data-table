@@ -325,6 +325,22 @@ describe('while a load runs', () => {
     },
   );
 
+  it('a gesture open across a load turned away for its options has its entry', async () => {
+    const h = await tableWithX2();
+    h.actions.beginColumnLayoutChange();
+    h.actions.setColumnWidth('b', 200);
+    const load = h.actions.loadData(SOURCE, {
+      format: 'csv',
+      sourceOptions: { timezone: 'Not a zone!' },
+    });
+    await expect(run(h, load)).rejects.toMatchObject({ code: 'LOAD_INVALID_TIMEZONE' });
+    h.actions.endColumnLayoutChange();
+    expect(h.undoManager.undoDepth).toBe(2);
+    expect(await run(h, h.actions.undo())).toBe(true);
+    expect(h.state.columnWidths.get().has('b')).toBe(false);
+    expect(h.state.visibleColumns.get()).toEqual([...NAMES, 'x2']);
+  });
+
   it('a gesture open as the table is cleared brings none of its columns back', async () => {
     const h = setup();
     initializeColumnsFromSchema(h.state, loaded('t', NAMES).schema);

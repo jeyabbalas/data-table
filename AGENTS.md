@@ -391,7 +391,7 @@ if (!result.success) {
 }
 ```
 
-Use `replaceDerivedColumn` (no rename, structured error) when an end-user edits an existing expression. Use `updateDerivedColumn` for renames. The `derivedChange` event fires with `kind: 'replaced'` and `columnName: 'tip_pct'` on success.
+Use `replaceDerivedColumn` (no rename, structured error) when an end-user edits an existing expression. Use `updateDerivedColumn` for renames. The `derivedChange` event fires with `kind: 'replaced'` and `columnName: 'tip_pct'` on success. Either way, the columns that read the edited one take on the types it gives them, and the filters that no longer fit are dropped, on them as on the edited column.
 
 ### (k) Annotations — CRUD, JSON round-trip, severity filter, navigation
 

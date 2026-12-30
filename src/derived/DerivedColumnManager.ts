@@ -26,12 +26,13 @@
  * @see DefaultExpressionEditor
  */
 
-import { takenColumnName } from '../core/columnNames';
+import { columnNameKey, takenColumnName } from '../core/columnNames';
 import { ConfigurationError, DerivedColumnError } from '../core/errors';
 import type { ColumnSchema, DataType } from '../core/types';
 import { mapDuckDBType } from '../data/SchemaDetector';
 import type { WorkerBridge } from '../data/WorkerBridge';
 import { quoteIdentifier, formatSQLValue } from '../filters/FilterSQL';
+import { columnReads } from './columnReads';
 import type {
   DerivedColumnDef,
   DerivedColumnInfo,
@@ -106,6 +107,32 @@ const SET_RETURNING_MESSAGE =
  * which makes one row of the table.
  */
 const AGGREGATE_MESSAGE = 'sum() and other aggregates need a window to be a column: sum(x) OVER ()';
+
+/** The error of derived columns that read each other in a circle, or of one that reads itself. */
+function circularError(names: readonly string[], cause?: unknown): DerivedColumnError {
+  const cycle = names.map((name) => `"${name}"`);
+  return new DerivedColumnError(
+    `Circular dependency detected among derived columns: ${cycle.join(', ')}`,
+    { code: 'CIRCULAR_DEPENDENCY', details: { cycle }, ...(cause !== undefined && { cause }) },
+  );
+}
+
+/**
+ * The {@link circularError} of the column that reads itself, when that is
+ * what DuckDB refused with `err`, else `undefined`. In the layer that makes
+ * it, `SELECT *, (a + 1) AS "a" FROM …`, the name is an alias of the same
+ * SELECT, and DuckDB says so. It is DuckDB that tells, since the text can
+ * look like it in an expression that is fine.
+ *
+ * @param names - The columns `err` can be about.
+ */
+function selfReadError(err: unknown, names: readonly string[]): DerivedColumnError | undefined {
+  const [, read] =
+    /Column "(.*)" referenced that exists in the SELECT clause/.exec(errorText(err)) ?? [];
+  if (read === undefined) return undefined;
+  const name = names.find((n) => columnNameKey(n) === columnNameKey(read));
+  return name === undefined ? undefined : circularError([name], err);
+}
 
 /**
  * The number the next manager made on each bridge takes, which its helper
@@ -530,37 +557,18 @@ export class DerivedColumnManager {
   // --- Dependency tracking ---
 
   /**
-   * Find which existing derived columns an expression references.
-   * Strips single-quoted string literals first to avoid false positives.
+   * The derived columns the expression of the column `ownName` reads, by
+   * {@link columnReads}. Never itself, which DuckDB refuses (see
+   * {@link circularError}): a name only looks like a read of the column in
+   * `list_transform(l, lambda year: year + 1)`, and a column that read
+   * itself could be neither built beside another nor deleted.
    */
-  private getExpressionDependencies(expression: string, excludeName?: string): Set<string> {
+  private getExpressionDependencies(expression: string, ownName: string): Set<string> {
+    const reads = columnReads(expression);
     const deps = new Set<string>();
-
-    // Strip single-quoted string literals to avoid matching column names inside strings
-    const stripped = expression.replace(/'(?:[^'\\]|\\.)*'/g, '');
-
-    for (const info of this.columns) {
-      const name = info.def.name;
-      if (name === excludeName) continue;
-
-      // Check for quoted identifier: "column_name" (with DuckDB double-quote escaping)
-      const quotedPattern = `"${name.replace(/"/g, '""')}"`;
-      if (stripped.includes(quotedPattern)) {
-        deps.add(name);
-        continue;
-      }
-
-      // Check for unquoted identifier with word boundaries (case-insensitive).
-      // Only for names that are valid unquoted SQL identifiers.
-      if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(name)) {
-        const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const regex = new RegExp(`\\b${escaped}\\b`, 'i');
-        if (regex.test(stripped)) {
-          deps.add(name);
-        }
-      }
+    for (const { def } of this.columns) {
+      if (def.name !== ownName && reads.has(columnNameKey(def.name))) deps.add(def.name);
     }
-
     return deps;
   }
 
@@ -581,6 +589,7 @@ export class DerivedColumnManager {
     for (const col of expressions) {
       const allDeps = this.getExpressionDependencies(
         (col.def as { expression: string }).expression,
+        col.def.name,
       );
       // Only keep dependencies on other expression columns
       deps.set(col.def.name, new Set([...allDeps].filter((d) => exprNames.has(d))));
@@ -615,15 +624,8 @@ export class DerivedColumnManager {
     }
 
     if (sorted.length !== expressions.length) {
-      const inCycle = expressions
-        .filter((c) => !sorted.includes(c.def.name))
-        .map((c) => `"${c.def.name}"`);
-      throw new DerivedColumnError(
-        `Circular dependency detected among derived columns: ${inCycle.join(', ')}`,
-        {
-          code: 'CIRCULAR_DEPENDENCY',
-          details: { cycle: inCycle },
-        },
+      throw circularError(
+        expressions.map((c) => c.def.name).filter((name) => !sorted.includes(name)),
       );
     }
 
@@ -638,7 +640,10 @@ export class DerivedColumnManager {
     const dependents: string[] = [];
     for (const col of this.columns) {
       if (col.def.kind === 'expression') {
-        const deps = this.getExpressionDependencies((col.def as { expression: string }).expression);
+        const deps = this.getExpressionDependencies(
+          (col.def as { expression: string }).expression,
+          col.def.name,
+        );
         if (deps.has(columnName)) {
           dependents.push(col.def.name);
         }
@@ -676,7 +681,7 @@ export class DerivedColumnManager {
       if (/must appear in the GROUP BY clause/i.test(errorText(err))) {
         throw new DerivedColumnError(AGGREGATE_MESSAGE, { code: 'EXPRESSION_INVALID', cause: err });
       }
-      throw err;
+      throw selfReadError(err, [alias]) ?? err;
     }
   }
 
@@ -923,7 +928,9 @@ export class DerivedColumnManager {
     } catch (err) {
       this.columns = previous;
       await this.dropUnusedHelperTables();
-      throw err;
+      // An edited column was there to read when its expression was checked.
+      const names = columns.map((c) => c.def.name);
+      throw selfReadError(err, names) ?? err;
     }
     await this.dropUnusedHelperTables();
   }

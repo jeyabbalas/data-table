@@ -421,6 +421,7 @@ if (params.has('country')) {
 - **Raw-SQL filters aren't auto-validated.** The library will happily let you add a syntactically broken fragment; queries will then fail with `QueryError`. Call `validateSQLFilter()` first.
 - **Clearing filters doesn't clear selection.** Selected rows persist across filter changes — they just get hidden when out of the filtered set.
 - **Chips cut long values.** A filter chip shows each value, and a pattern, up to 60 characters, cut between graphemes with `…`; the chip's title holds each value whole. A set filter's chip and title both list its first three values and "N more", and an unlabeled raw-SQL filter's SQL is cut at 40 characters in both (`src/filters/FilterChip.ts`).
+- **Chips show a `Date` in UTC,** as the filter compares it and the cells show it, with its time unless that is midnight: `Jan 5, 2024` or `Jan 5, 2024, 13:30`, whatever the browser's time zone.
 - **An exact filter on a nested or JSON column compares text.** Without `valueType: 'text'`, a point or set filter on a list, struct or map, or on a JSON column, can fail every grid query with a Conversion Error. The filter panel sets it for you; set it yourself in `addFilter`. See [Matching nested values](#matching-nested-values).
 
 ## Related

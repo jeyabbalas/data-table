@@ -223,7 +223,8 @@ table.on('warning', ({ code, message }) => {
 
 A `warning` of the initial load fires before `createDataTable({ source })`
 resolves, so no listener hears it: to hear one, leave `source` out and call
-`loadData()` after subscribing. The console has it either way.
+`loadData()` after subscribing. `DERIVED_COLUMN_NOT_RESTORED` is logged to the
+console too.
 
 ## Handler cleanup
 

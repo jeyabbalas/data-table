@@ -477,8 +477,8 @@ actually bounds the work.
 ### Query cache size
 
 Pass `bridgeOptions: { cache: { maxEntries: 200 } }` to increase the cache.
-The default, 100, is fine for most apps; raise if you have many visualizations driving
-lots of repeated queries.
+The default, 100, is fine for most apps; raise if you have many
+visualizations driving lots of repeated queries.
 
 ### Scroll fetch pipeline: `fetchBlockSize`, `rowCacheRows`, `prefetch`
 

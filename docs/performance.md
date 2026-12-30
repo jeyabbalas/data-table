@@ -536,14 +536,12 @@ await createDataTable({
 });
 ```
 
-For a read-only display table, turning these off reduces initial JS +
-CSS footprint measurably.
-
-With both `expressionFilter: false` and `derivedColumns: false`, the modals
-that bind CodeMirror are unreachable, so consumers can drop the
-`@codemirror/*` and `@lezer/highlight` peer dependencies entirely. See
+The browser loads CodeMirror only when an SQL editor first opens, so with both
+`expressionFilter: false` and `derivedColumns: false` it never does. Such an
+app can leave the `@codemirror/*` and `@lezer/highlight` peer dependencies out
+of its install too, once its bundler is told to skip them: see
 [`README.md` → Skipping CodeMirror](../README.md#skipping-codemirror) for the
-full peer-dep list. The corresponding programmatic APIs
+config. The corresponding programmatic APIs
 (`actions.addFilter({ type: 'raw-sql' })`, `actions.addDerivedColumn`,
 `FilterPresetManager`) keep working in this mode.
 

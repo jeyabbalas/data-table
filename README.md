@@ -55,10 +55,10 @@ npm install @jeyabbalas/data-table \
 ```
 
 `@duckdb/duckdb-wasm` is a required peer dependency. The `@codemirror/*`
-and `@lezer/*` packages are optional peers — install them only if you use
-the default SQL expression editor (for derived columns and raw-SQL filters).
-If you supply your own `editorFactory` or disable those features, you can
-omit them.
+and `@lezer/*` packages are optional peers: the SQL editors of raw-SQL
+filters and derived columns need them. An app that turns both off can leave
+them out, with a line in its bundler's config: see
+[Skipping CodeMirror](#skipping-codemirror).
 
 To serve DuckDB-WASM's files yourself, for a strict Content Security Policy
 or an offline deployment, install `@duckdb/duckdb-wasm` at exactly
@@ -354,16 +354,47 @@ For the full options surface (mounting, worker, UI, customization), see
 
 ### Skipping CodeMirror
 
-When both `expressionFilter: false` and `derivedColumns: false` are set, the
-library no longer reaches the CodeMirror-bound modals at runtime. Consumers in
-this configuration can omit the `@codemirror/*` and `@lezer/highlight` peer
-dependencies (already marked `optional` in `peerDependenciesMeta`) — modern
-bundlers chunk-split the modals into separate runtime modules that the
-unreachable code paths never load. The programmatic API
+The browser loads CodeMirror when an SQL editor first opens, not when the
+table mounts. A page whose users open no editor never downloads it, so keeping
+the packages installed costs that page nothing.
+
+To leave the packages out of the install, turn off both features that open an
+editor, `expressionFilter: false` and `derivedColumns: false`. The library
+still holds the import that no code reaches now, and a bundler that cannot
+find the packages fails the build. Tell it to leave the import alone:
+
+```js
+// vite.config.js
+export default {
+  build: { rollupOptions: { external: [/^@codemirror\//, /^@lezer\//] } },
+};
+```
+
+```js
+// webpack.config.js or rspack.config.js
+module.exports = {
+  resolve: {
+    alias: {
+      '@codemirror/autocomplete': false,
+      '@codemirror/commands': false,
+      '@codemirror/lang-sql': false,
+      '@codemirror/language': false,
+      '@codemirror/state': false,
+      '@codemirror/view': false,
+      '@lezer/highlight': false,
+    },
+  },
+};
+```
+
+Rollup takes the same `external` list as Vite. esbuild takes
+`'--external:@codemirror/*' '--external:@lezer/*'`, and `bun build`
+`--external '@codemirror/*' --external '@lezer/*'`.
+
+A custom `editorFactory` replaces the editor, but not the import: with either
+feature on, keep the packages installed. The programmatic API
 (`actions.addFilter({ type: 'raw-sql' })`, `actions.addDerivedColumn`,
-`FilterPresetManager`) keeps working in this mode. When the flags are on, the
-first click of an SQL or derived-column button now fetches a small modal chunk
-on demand instead of loading it eagerly on table mount.
+`FilterPresetManager`) works without them.
 
 ## Events
 

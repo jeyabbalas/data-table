@@ -463,9 +463,9 @@ createSqlExtensions(ctx, { upperCaseKeywords: false });
   block](../../README.md#install): `@codemirror/lang-sql`,
   `@codemirror/state`, `@codemirror/view`, `@codemirror/autocomplete`,
   `@codemirror/language`, `@codemirror/commands`, and `@lezer/highlight`
-  are optional peers. Hosts that supply their own `editorFactory` or
-  disable the SQL filter button can omit them — but
-  `createSqlExtensions` / `buildCompletionContext` consumers cannot.
+  are optional peers. An app that turns off both `expressionFilter` and
+  `derivedColumns` can [leave them out](../../README.md#skipping-codemirror),
+  but one that calls `createSqlExtensions` cannot.
 
 - **Mixed `DuckDBFunctionInfo[]` and `string[]` arrays are not
   supported.** The helper detects the shape from the first element and

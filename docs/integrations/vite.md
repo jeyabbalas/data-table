@@ -130,8 +130,21 @@ npm install @jeyabbalas/data-table \
   @codemirror/language @codemirror/state @codemirror/view @lezer/highlight
 ```
 
-Skip the CodeMirror packages if you disable derived columns and raw-SQL
-filters (`expressionFilter: false`, or pass a custom `editorFactory`).
+The CodeMirror packages are for the SQL editors. To leave them out, turn off
+both features that open one, `expressionFilter: false` and
+`derivedColumns: false`, and mark the packages external, or the build fails:
+
+```ts
+// vite.config.ts
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  build: { rollupOptions: { external: [/^@codemirror\//, /^@lezer\//] } },
+});
+```
+
+A custom `editorFactory` does not replace the packages. See
+[Skipping CodeMirror](../../README.md#skipping-codemirror).
 
 If you serve DuckDB-WASM's files yourself, install `@duckdb/duckdb-wasm`
 at exactly `1.33.1-dev57.0` (`--save-exact`), as above.

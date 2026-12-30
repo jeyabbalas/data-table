@@ -141,9 +141,8 @@ optimization: {
 },
 ```
 
-If you don't use derived columns or raw-SQL filters, set
-`expressionFilter: false` and/or pass a custom `editorFactory` — webpack
-tree-shakes the CodeMirror imports and the chunk shrinks to zero.
+The browser downloads the chunk when an SQL editor first opens, so a page
+whose users open none never loads it.
 
 ## Peer dependencies
 
@@ -161,8 +160,30 @@ at exactly `1.33.1-dev57.0` (`--save-exact`).
 
 The CodeMirror packages are marked `optional: true` in the library's
 `peerDependenciesMeta`, so npm won't error if you omit them. Webpack
-will, though, if your code ends up importing them — so either install
-them or keep them out of your dependency graph.
+will: the library's editors import them, whether or not your app opens
+one. To leave them out, turn off both features that open an editor,
+`expressionFilter: false` and `derivedColumns: false`, and give webpack an
+empty module in their place:
+
+```js
+// webpack.config.js
+module.exports = {
+  resolve: {
+    alias: {
+      '@codemirror/autocomplete': false,
+      '@codemirror/commands': false,
+      '@codemirror/lang-sql': false,
+      '@codemirror/language': false,
+      '@codemirror/state': false,
+      '@codemirror/view': false,
+      '@lezer/highlight': false,
+    },
+  },
+};
+```
+
+A custom `editorFactory` does not replace the packages. See
+[Skipping CodeMirror](../../README.md#skipping-codemirror).
 
 ## Fallback — serve the worker script yourself
 

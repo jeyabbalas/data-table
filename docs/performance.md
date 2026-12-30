@@ -439,8 +439,9 @@ adding annotations to toggle visibility.
 
 ## Observable thresholds
 
-Approximate ranges, reasoned from the architecture: the tiers have not
-been measured one by one, and the points that have been are in
+Approximate ranges. The times of a filter change and of a 5-million-row
+load are measured, as said under the table; the rest is reasoned from the
+architecture, and the other points that have been measured are in
 [Reference numbers](#reference-numbers). Scrolling is not the axis being
 graded here: virtualization and the scrollbar stay correct throughout (the
 scroller is exact at 50M+ rows), and unsorted, unfiltered scrolling reads
@@ -455,11 +456,20 @@ tiers grade:
 
 | Dataset scale     | Expected experience                                                                                                                                  |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| < 100 K rows      | Fully interactive, all features snappy. Filter changes < 50 ms                                                                                       |
-| 100 K – 1 M rows  | Interactive with faint cost on filter changes (100–300 ms). Virtualized scroll remains smooth                                                        |
-| 1 M – 10 M rows   | Filter/sort latency becomes noticeable (300 ms – 2 s). Initial load takes seconds. Still workable for analytics, not for live dashboards             |
+| < 100 K rows      | Fully interactive, all features snappy. After a filter change the rows show within 0.05 s, the charts within 0.2 s                                   |
+| 100 K – 1 M rows  | Interactive: rows within 0.12 s of a filter change, charts 0.4–1.5 s at 1 M. Virtualized scroll remains smooth                                       |
+| 1 M – 10 M rows   | At 5 M, rows show 0.04–0.4 s after a filter change and the charts 1.7–7.4 s; a load takes 6 s. Workable for analytics, not for live dashboards       |
 | 10 M – 100 M rows | Scrolling stays correct; filter/sort latency and load-time memory dominate. Consider server-side aggregation; use this library for the summary layer |
 | > 100 M rows      | Don't — the loaded data outgrows browser memory long before the scroller cares                                                                       |
+
+The filter times are of a 24-column table with 10 charts in view, all of
+numbers, on 30 December 2026: headless Chromium 159 on an Apple M5 Pro,
+medians of three runs. Row fetches go ahead of the chart queries in line, so
+the rows show first. A filter that keeps few rows is at the lower end and a
+text pattern at the upper, since every chart applies the filter again. Taking the last filter off shows rows
+and charts within 0.02 s at every size, as the charts draw the unfiltered
+data they hold (see [Query cache](#query-cache)). On an Apple M1 Pro, expect
+about twice these times.
 
 The tiers count rows, and a wide table pays more for each step. On 1,000
 columns, a filter change took 0.5 s at 50,000 rows and 0.77 s at 200,000,

@@ -14,6 +14,7 @@ import type { TableState } from '../core/State';
 import { type Strings, defaultStrings } from '../core/Strings';
 import type { ColumnSchema } from '../core/types';
 import { outlinedColumnType } from '../nested/typeOutline';
+import { CHIP_VALUE_MAX_LENGTH, formatFilter } from './FilterChip';
 import type { Filter } from './FilterTypes';
 import { readTypedNumber } from './typedNumbers';
 
@@ -27,6 +28,17 @@ export interface FilterPanelFieldOptions {
   messages?: Strings;
 }
 
+/** Whether a range's bound is an open end, `±Infinity`. */
+function isOpen(bound: unknown): boolean {
+  return typeof bound === 'number' && !Number.isFinite(bound);
+}
+
+/** Put `text` in `input`. False when it is none the input takes, which leaves it empty. */
+function fill(input: HTMLInputElement, text: string): boolean {
+  input.value = text;
+  return input.value !== '';
+}
+
 /**
  * FilterPanelField renders filter controls for a single column.
  */
@@ -34,6 +46,8 @@ export class FilterPanelField {
   private element: HTMLElement;
   private controlsContainer: HTMLElement;
   private nullGroup: HTMLElement;
+  /** The words of a filter the controls cannot say; hidden otherwise. */
+  private filterNote: HTMLElement;
   private destroyed = false;
   private readonly prefix: string;
   private readonly messages: Strings;
@@ -45,8 +59,11 @@ export class FilterPanelField {
   // The queueMicrotask reset runs after all synchronous subscriber callbacks.
   isSelfUpdate = false;
 
-  /** The filter the controls last showed or applied, `null` for none. */
-  private shownFilter: Filter | null = null;
+  /**
+   * The filter the controls last showed or applied, `null` for none, and what
+   * they held then. While both hold, applying the controls changes nothing.
+   */
+  private shown: { filter: Filter | null; controls: string } = { filter: null, controls: '' };
 
   constructor(
     private column: ColumnSchema,
@@ -59,6 +76,7 @@ export class FilterPanelField {
     this.element = this.createElement();
     this.controlsContainer = this.element.querySelector(`.${this.prefix}-filter-field-controls`)!;
     this.nullGroup = this.element.querySelector(`.${this.prefix}-filter-field-null`)!;
+    this.filterNote = this.element.querySelector(`.${this.prefix}-filter-field-note`)!;
 
     this.createControls();
     this.showFilter(this.filterInForce());
@@ -72,6 +90,13 @@ export class FilterPanelField {
     const el = document.createElement('div');
     el.className = `${this.prefix}-filter-field`;
     el.setAttribute('data-column', this.column.name);
+    const id = Math.random().toString(36).slice(2, 8);
+
+    const note = document.createElement('div');
+    note.className = `${this.prefix}-filter-field-note`;
+    note.id = `${this.prefix}-filter-note-${id}`;
+    note.hidden = true;
+    el.appendChild(note);
 
     // Controls container (type-specific inputs go here)
     const controls = document.createElement('div');
@@ -97,7 +122,7 @@ export class FilterPanelField {
       this.messages.filters.ariaLabels.nullFilter(this.column.name),
     );
 
-    const radioName = `null-${this.column.name}-${Math.random().toString(36).slice(2, 8)}`;
+    const radioName = `null-${this.column.name}-${id}`;
     const nullOptions: { value: string; label: string }[] = [
       { value: 'any', label: this.messages.filters.nullToggle.any },
       { value: 'null', label: this.messages.filters.nullToggle.isNull },
@@ -419,8 +444,20 @@ export class FilterPanelField {
   // Filter Building & Application
   // =========================================
 
+  /**
+   * Make the filter the controls say the column's filter. Does nothing while
+   * they are as they were when they showed the filter in force: they may not
+   * say all of it, as for two values picked on a chart, or not to the end, as
+   * for a brush whose upper bound is left out.
+   */
   applyFilter(): void {
     if (this.destroyed) return;
+    if (
+      this.shown.filter === this.filterInForce() &&
+      this.shown.controls === this.controlsState()
+    ) {
+      return;
+    }
 
     // Check null toggle first (for non-boolean types)
     const nullValue = this.getNullToggleValue();
@@ -445,7 +482,7 @@ export class FilterPanelField {
   private setFilter(filter: Filter): void {
     this.isSelfUpdate = true;
     this.actions.addFilter(filter);
-    this.shownFilter = filter;
+    this.remember(filter, true);
     queueMicrotask(() => {
       this.isSelfUpdate = false;
     });
@@ -454,7 +491,7 @@ export class FilterPanelField {
   private removeFilter(): void {
     this.isSelfUpdate = true;
     this.actions.removeFilter(this.column.name);
-    this.shownFilter = null;
+    this.remember(null, true);
     queueMicrotask(() => {
       this.isSelfUpdate = false;
     });
@@ -761,45 +798,67 @@ export class FilterPanelField {
    */
   syncFromState(): void {
     const filter = this.filterInForce();
-    if (filter !== this.shownFilter) this.showFilter(filter);
+    if (filter !== this.shown.filter) this.showFilter(filter);
   }
 
   private showFilter(filter: Filter | null): void {
     // From blank, so that nothing of an earlier filter stays.
     this.clearControls();
-    if (filter) this.populateFromFilter(filter);
-    this.shownFilter = filter;
+    this.remember(filter, !filter || this.populateFromFilter(filter));
   }
 
-  private populateFromFilter(filter: Filter): void {
+  /**
+   * Note `filter` as the one the controls show or applied. Unless they say
+   * it, its chip's words stand above them: "in {a, b}", "1 day – 7 days".
+   */
+  private remember(filter: Filter | null, said: boolean): void {
+    this.shown = { filter, controls: this.controlsState() };
+    const words = (options: { maxValueLength?: number }) =>
+      filter && !said ? formatFilter(filter, this.messages, options).description : '';
+    this.filterNote.textContent = words({ maxValueLength: CHIP_VALUE_MAX_LENGTH });
+    this.filterNote.title = words({});
+    this.filterNote.hidden = said;
+    // Read out with the first control.
+    const first = this.controlsContainer.querySelector('select, input');
+    if (said) first?.removeAttribute('aria-describedby');
+    else first?.setAttribute('aria-describedby', this.filterNote.id);
+  }
+
+  /** What the controls hold, to tell whether the user changed any. */
+  private controlsState(): string {
+    const controls = this.element.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
+      'select, input',
+    );
+    return JSON.stringify(
+      Array.from(controls, (control) =>
+        control.type === 'checkbox' || control.type === 'radio'
+          ? (control as HTMLInputElement).checked
+          : // Half a number or half a date is no value, but is a change.
+            [control.value, control.validity.badInput],
+      ),
+    );
+  }
+
+  /**
+   * Set the controls, blank before, to what `filter` says. False when they
+   * cannot say it, or only a part of it.
+   */
+  private populateFromFilter(filter: Filter): boolean {
     const type = this.column.type;
+    if (type === 'boolean') return this.populateBooleanFromFilter(filter);
 
-    // Handle null filters for non-boolean types
-    if ((filter.type === 'null' || filter.type === 'not-null') && type !== 'boolean') {
-      this.setNullToggle(filter.type);
-      return;
+    // A point filter on NULL is written IS NULL.
+    const isNull = filter.type === 'point' && (filter.value ?? null) === null;
+    if (isNull || filter.type === 'null' || filter.type === 'not-null') {
+      this.setNullToggle(filter.type === 'not-null' ? 'not-null' : 'null');
+      return true;
     }
-
-    // Reset null toggle to "any" for value-based filters
-    if (type !== 'boolean') {
-      this.setNullToggle('any');
-    }
-
     if (type === 'integer' || type === 'float' || type === 'decimal') {
-      this.populateNumericFromFilter(filter);
-    } else if (type === 'string' || type === 'nested') {
-      this.populateStringFromFilter(filter);
-    } else if (type === 'boolean') {
-      this.populateBooleanFromFilter(filter);
-    } else if (type === 'date' || type === 'timestamp') {
-      this.populateDateFromFilter(filter);
-    } else if (type === 'time') {
-      this.populateTimeFromFilter(filter);
-    } else if (type === 'uuid') {
-      this.populateUuidFromFilter(filter);
-    } else if (type === 'interval') {
-      this.populateIntervalFromFilter(filter);
+      return this.populateNumericFromFilter(filter);
     }
+    if (type === 'date' || type === 'timestamp') return this.populateDateFromFilter(filter);
+    if (type === 'time') return this.populateTimeFromFilter(filter);
+    return this.populateTextFromFilter(filter);
   }
 
   /**
@@ -826,181 +885,157 @@ export class FilterPanelField {
     }
   }
 
-  private populateNumericFromFilter(filter: Filter): void {
-    const select = this.controlsContainer.querySelector('select') as HTMLSelectElement;
-    const inputs = this.controlsContainer.querySelectorAll(
-      'input[type="number"]',
-    ) as NodeListOf<HTMLInputElement>;
-    if (!select || inputs.length < 2) return;
-    const ph = this.messages.filters.placeholders;
+  /** The two boxes of a numeric, date or time column. */
+  private boxes(): [HTMLInputElement, HTMLInputElement] {
+    const [input1, input2] = this.controlsContainer.querySelectorAll('input');
+    return [input1!, input2!];
+  }
+
+  private populateNumericFromFilter(filter: Filter): boolean {
+    const [input1, input2] = this.boxes();
 
     if (filter.type === 'range') {
-      const minIsOpen = typeof filter.min === 'number' && !Number.isFinite(filter.min);
-      const maxIsOpen = typeof filter.max === 'number' && !Number.isFinite(filter.max);
-
+      const minIsOpen = isOpen(filter.min);
+      const maxIsOpen = isOpen(filter.max);
+      if (minIsOpen && maxIsOpen) return false;
       if (!minIsOpen && !maxIsOpen) {
-        select.value = 'between';
-        inputs[0]!.value = this.formatForInput(filter.min);
-        inputs[1]!.value = this.formatForInput(filter.max);
-        inputs[1]!.style.display = '';
-        inputs[0]!.placeholder = ph.min;
-      } else if (maxIsOpen && !minIsOpen) {
-        select.value = filter.minExclusive ? 'gt' : 'gte';
-        inputs[0]!.value = this.formatForInput(filter.min);
-        inputs[1]!.style.display = 'none';
-        inputs[0]!.placeholder = ph.value;
-      } else if (minIsOpen && !maxIsOpen) {
-        select.value = filter.maxInclusive ? 'lte' : 'lt';
-        inputs[0]!.value = this.formatForInput(filter.max);
-        inputs[1]!.style.display = 'none';
-        inputs[0]!.placeholder = ph.value;
+        const hasMin = fill(input1, this.formatForInput(filter.min));
+        return fill(input2, this.formatForInput(filter.max)) && hasMin;
       }
-    } else if (filter.type === 'point') {
-      select.value = 'eq';
-      inputs[0]!.value = this.formatForInput(filter.value);
-      inputs[1]!.style.display = 'none';
-      inputs[0]!.placeholder = ph.value;
-    } else if (filter.type === 'not-set' && filter.values.length === 1) {
-      select.value = 'neq';
-      inputs[0]!.value = this.formatForInput(filter.values[0]);
-      inputs[1]!.style.display = 'none';
-      inputs[0]!.placeholder = ph.value;
+      if (maxIsOpen) this.setMode(filter.minExclusive ? 'gt' : 'gte');
+      else this.setMode(filter.maxInclusive ? 'lte' : 'lt');
+      return fill(input1, this.formatForInput(maxIsOpen ? filter.min : filter.max));
     }
-  }
-
-  private populateStringFromFilter(filter: Filter): void {
-    const select = this.controlsContainer.querySelector('select') as HTMLSelectElement;
-    const input = this.controlsContainer.querySelector('input[type="text"]') as HTMLInputElement;
-    if (!select || !input) return;
-
-    if (filter.type === 'pattern') {
-      select.value = filter.mode;
-      input.value = filter.pattern;
-    } else if (filter.type === 'point') {
-      select.value = 'exact';
-      input.value = String(filter.value ?? '');
-    }
-  }
-
-  private populateBooleanFromFilter(filter: Filter): void {
-    const checkboxes = this.controlsContainer.querySelectorAll(
-      'input[type="checkbox"]',
-    ) as NodeListOf<HTMLInputElement>;
-    if (checkboxes.length < 3) return;
-
-    // Default: all checked
-    checkboxes[0]!.checked = true;
-    checkboxes[1]!.checked = true;
-    checkboxes[2]!.checked = true;
-
     if (filter.type === 'point') {
-      if (filter.value === true) {
-        checkboxes[0]!.checked = true;
-        checkboxes[1]!.checked = false;
-        checkboxes[2]!.checked = false;
-      } else if (filter.value === false) {
-        checkboxes[0]!.checked = false;
-        checkboxes[1]!.checked = true;
-        checkboxes[2]!.checked = false;
-      }
-    } else if (filter.type === 'null') {
-      checkboxes[0]!.checked = false;
-      checkboxes[1]!.checked = false;
-      checkboxes[2]!.checked = true;
-    } else if (filter.type === 'not-null') {
-      checkboxes[0]!.checked = true;
-      checkboxes[1]!.checked = true;
-      checkboxes[2]!.checked = false;
-    } else if (filter.type === 'not-set') {
-      // Exclude specific values
-      const excluded = new Set(filter.values.map(String));
-      checkboxes[0]!.checked = !excluded.has('true');
-      checkboxes[1]!.checked = !excluded.has('false');
-      checkboxes[2]!.checked = filter.includeNull !== false;
+      this.setMode('eq');
+      return fill(input1, this.formatForInput(filter.value));
     }
+    if (filter.type === 'not-set' && filter.values.length === 1) {
+      this.setMode('neq');
+      // The panel's "not equal" keeps the rows with no value.
+      return fill(input1, this.formatForInput(filter.values[0])) && filter.includeNull === true;
+    }
+    return false;
   }
 
-  private populateDateFromFilter(filter: Filter): void {
-    const select = this.controlsContainer.querySelector('select') as HTMLSelectElement;
-    const inputs = this.controlsContainer.querySelectorAll(
-      'input[type="date"], input[type="datetime-local"]',
-    ) as NodeListOf<HTMLInputElement>;
-    if (!select || inputs.length < 2) return;
+  /** Choose an operator, and lay the boxes out for it. */
+  private setMode(mode: string): void {
+    const select = this.controlsContainer.querySelector('select')!;
+    select.value = mode;
+    select.dispatchEvent(new Event('change'));
+  }
+
+  /** A text, UUID or interval column: one box, and for the first two a mode. */
+  private populateTextFromFilter(filter: Filter): boolean {
+    let mode: string;
+    let text: string;
+    if (filter.type === 'pattern') [mode, text] = [filter.mode, filter.pattern];
+    else if (filter.type === 'point') [mode, text] = ['exact', String(filter.value)];
+    else return false;
+
+    const select = this.controlsContainer.querySelector('select');
+    const input = this.controlsContainer.querySelector('input');
+    const modes = select ? Array.from(select.options, (option) => option.value) : ['contains'];
+    if (!input || !modes.includes(mode)) return false;
+    if (select) select.value = mode;
+    // The box holds no line break, and spaces at its ends are not applied.
+    return fill(input, text) && input.value.trim() === text;
+  }
+
+  private populateBooleanFromFilter(filter: Filter): boolean {
+    let named: string[];
+    let withNull: boolean;
+    if (filter.type === 'null' || filter.type === 'not-null') {
+      [named, withNull] = [[], filter.type === 'null'];
+    } else if (filter.type === 'point') {
+      withNull = (filter.value ?? null) === null;
+      named = withNull ? [] : [String(filter.value)];
+    } else if (filter.type === 'set' || filter.type === 'not-set') {
+      [named, withNull] = [filter.values.map(String), filter.includeNull === true];
+    } else {
+      return false;
+    }
+    // By their text: a click on the chart sends 'true' and 'false' as text.
+    if (named.some((value) => value !== 'true' && value !== 'false')) return false;
+
+    const excludes = filter.type === 'not-set' || filter.type === 'not-null';
+    const ticks = [
+      named.includes('true') !== excludes,
+      named.includes('false') !== excludes,
+      withNull,
+    ];
+    const checkboxes = this.controlsContainer.querySelectorAll('input');
+    ticks.forEach((ticked, i) => (checkboxes[i]!.checked = ticked));
+    // With none ticked the panel has no filter, and this one keeps no row.
+    return ticks.includes(true);
+  }
+
+  private populateDateFromFilter(filter: Filter): boolean {
+    const [input1, input2] = this.boxes();
 
     if (filter.type === 'range') {
-      const minIsOpen = typeof filter.min === 'number' && !Number.isFinite(filter.min as number);
-      const maxIsOpen = typeof filter.max === 'number' && !Number.isFinite(filter.max as number);
-
+      const minIsOpen = isOpen(filter.min);
+      const maxIsOpen = isOpen(filter.max);
+      if (minIsOpen && maxIsOpen) return false;
       if (!minIsOpen && !maxIsOpen) {
-        // Detect timestamp equality pattern: same base minute with :59.999999 suffix
-        const minStr = String(filter.min);
-        const maxStr = String(filter.max);
+        // What the panel's own "=" makes on a timestamp: the whole minute.
+        const minute = String(filter.min).slice(0, 16);
         if (
           this.column.type === 'timestamp' &&
-          maxStr.endsWith(':59.999999') &&
-          minStr.slice(0, 16) === maxStr.slice(0, 16)
+          filter.min === `${minute}:00` &&
+          filter.max === `${minute}:59.999999`
         ) {
-          select.value = 'eq';
-          inputs[0]!.value = minStr.slice(0, 16); // Show the base minute
-          inputs[1]!.style.display = 'none';
-        } else {
-          select.value = 'between';
-          inputs[0]!.value = minStr;
-          inputs[1]!.value = maxStr;
-          inputs[1]!.style.display = '';
+          this.setMode('eq');
+          return fill(input1, minute);
         }
-      } else if (maxIsOpen && !minIsOpen) {
-        select.value = filter.minExclusive ? 'after' : 'on-or-after';
-        inputs[0]!.value = String(filter.min);
-        inputs[1]!.style.display = 'none';
-      } else if (minIsOpen && !maxIsOpen) {
-        select.value = filter.maxInclusive ? 'on-or-before' : 'before';
-        inputs[0]!.value = String(filter.max);
-        inputs[1]!.style.display = 'none';
+        const hasMin = this.fillDate(input1, filter.min);
+        return this.fillDate(input2, filter.max) && hasMin;
       }
-    } else if (filter.type === 'point') {
-      select.value = 'eq';
-      inputs[0]!.value = String(filter.value ?? '');
-      inputs[1]!.style.display = 'none';
+      if (maxIsOpen) this.setMode(filter.minExclusive ? 'after' : 'on-or-after');
+      else this.setMode(filter.maxInclusive ? 'on-or-before' : 'before');
+      return this.fillDate(input1, maxIsOpen ? filter.min : filter.max);
     }
-  }
-
-  private populateTimeFromFilter(filter: Filter): void {
-    const inputs = this.controlsContainer.querySelectorAll(
-      'input[type="time"]',
-    ) as NodeListOf<HTMLInputElement>;
-    if (inputs.length < 2) return;
-
-    if (filter.type === 'range') {
-      const minIsOpen = typeof filter.min === 'number' && !Number.isFinite(filter.min as number);
-      const maxIsOpen = typeof filter.max === 'number' && !Number.isFinite(filter.max as number);
-
-      inputs[0]!.value = minIsOpen ? '' : String(filter.min);
-      inputs[1]!.value = maxIsOpen ? '' : String(filter.max);
-    }
-  }
-
-  private populateUuidFromFilter(filter: Filter): void {
-    const select = this.controlsContainer.querySelector('select') as HTMLSelectElement;
-    const input = this.controlsContainer.querySelector('input[type="text"]') as HTMLInputElement;
-    if (!select || !input) return;
-
     if (filter.type === 'point') {
-      select.value = 'exact';
-      input.value = String(filter.value ?? '');
-    } else if (filter.type === 'pattern') {
-      select.value = 'contains';
-      input.value = filter.pattern;
+      this.setMode('eq');
+      // On a timestamp the panel's "=" is the whole minute, not one instant.
+      return this.fillDate(input1, filter.value) && this.column.type === 'date';
     }
+    return false;
   }
 
-  private populateIntervalFromFilter(filter: Filter): void {
-    const input = this.controlsContainer.querySelector('input[type="text"]') as HTMLInputElement;
-    if (!input) return;
+  /**
+   * Put a date filter's bound in `input`, cut to what it takes: the day of a
+   * date, all DuckDB reads on a DATE column, or a date and time without its
+   * `Z`, to the millisecond. A chart's brush sends
+   * `2024-01-05T00:00:00.000Z`, and code may give a `Date`. False when the
+   * input does not hold the whole of it.
+   */
+  private fillDate(input: HTMLInputElement, bound: unknown): boolean {
+    const text =
+      bound instanceof Date && !Number.isNaN(bound.getTime()) ? bound.toISOString() : String(bound);
+    // A year past 9999 has a sign, `+012000-01-01`, which the input refuses.
+    const [, day = '', rest = ''] = /^(?:\+0*)?(\d{4,}-\d\d-\d\d)(.*)$/.exec(text) ?? [];
+    if (this.column.type === 'date') return fill(input, day);
 
-    if (filter.type === 'pattern') {
-      input.value = filter.pattern;
-    }
+    const time = /^(?:[T ](\d\d:\d\d(?::\d\d)?)(?:\.(\d+))?Z?)?$/.exec(rest);
+    // No day, or a zone other than UTC, in which the time is not the one shown.
+    if (!day || !time) return fill(input, '');
+    const [, clock = '00:00', fraction = ''] = time;
+    const millis = fraction.slice(0, 3);
+    const filled = fill(input, `${day}T${clock}${millis && `.${millis}`}`);
+    return filled && !/[1-9]/.test(fraction.slice(3));
+  }
+
+  private populateTimeFromFilter(filter: Filter): boolean {
+    const [input1, input2] = this.boxes();
+    if (filter.type !== 'range') return false;
+
+    const minIsOpen = isOpen(filter.min);
+    const maxIsOpen = isOpen(filter.max);
+    // 24:00:00, the end of a brush to midnight, is no time the box takes.
+    const hasMin = minIsOpen || fill(input1, String(filter.min));
+    const hasMax = maxIsOpen || fill(input2, String(filter.max));
+    return hasMin && hasMax && !(minIsOpen && maxIsOpen);
   }
 
   // =========================================

@@ -306,6 +306,16 @@ made it: the panel, a chart, a preset, an undo or `addFilter`. What a user
 types is kept, without applying it, while the panel is closed and opened
 again for the same column, until that column's filter changes.
 
+- **A filter the controls cannot say** stands above them in the words of its
+  chip: `in {Paris, Oslo}` for two bars picked on a chart, `1 day – 7 days`
+  for a brush on an interval column. A screen reader reads them with the
+  first control.
+- **Apply** makes the filter the controls say. While no control has changed
+  since they showed the filter in force, it leaves that filter as it is.
+- **"Between"** keeps its upper bound, and a brush over a chart's inner bars
+  leaves it out. The boxes show the same two numbers for both, and applying
+  them after a change includes the bound.
+
 ## Reading the current filter state
 
 ```ts

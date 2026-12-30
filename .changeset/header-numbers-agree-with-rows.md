@@ -17,6 +17,6 @@ The charts and numbers in the column headers agree with the rows, and a click on
 
 **Changed**
 
-- With `visualizations: false`, the headers show "892 / 1,234 rows" while a filter is active, as they do with charts. They always showed the count of the whole table.
+- With `visualizations: false`, the headers show "892 / 1,234 rows" while a filter is active, and "0 rows" for an empty table, as they do with charts. They always showed the count of the whole table, and nothing for an empty one.
 - With `visualizations: false`, the custom stats panels of a `statsPanelRegistry` are built, as the guide says. They were ignored. With no chart to give them numbers, they get `update(null)`, so a panel that needs numbers has to query them. Leave the option out to keep the headers as they were.
 - `Ctrl`/`Cmd`-click on a category while a text pattern filters the column is a plain click: it replaces the pattern.

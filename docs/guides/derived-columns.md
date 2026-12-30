@@ -345,7 +345,9 @@ value-count filter's `'active'` as malformed JSON and fail every query, and a
 the filters. Integers and DECIMALs are the exception: DuckDB compares a
 number with an integer of any width, or a DECIMAL of any precision and
 scale, by value, so `INTEGER` made `BIGINT`, or `DECIMAL(12,3)` made
-`DECIMAL(13,4)`, keeps them. `replaceDerivedColumn` drops them the same way.
+`DECIMAL(13,4)`, keeps them. A long id held as text, as the filter panel
+holds one, becomes a number when it is out of the new type's range: as text
+it would fail every query. `replaceDerivedColumn` drops them the same way.
 
 The columns that read the edited one, directly or through others, can change
 type with it: with `due_copy = due`, a `due` made a `DATE` makes `due_copy` a

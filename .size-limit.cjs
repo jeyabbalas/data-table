@@ -22,8 +22,8 @@
  * inlines the shared ModalHost code into each modal consumer):
  *   root entry · ESM               11.84 kB   →  12.1 kB cap (2.2 %)
  *   advanced entry · ESM            2.14 kB   →   2.25 kB cap (5.1 %)
- *   stylesheet                     23.52 kB   →  23.7 kB cap (0.8 %)
- *   lazy ExportDialog chunk       117.20 kB   → 120 kB   cap (2.4 %)
+ *   stylesheet                     23.64 kB   →  23.7 kB cap (0.3 %)
+ *   lazy ExportDialog chunk       120.20 kB   → 123 kB   cap (2.4 %)
  *   lazy SQLFilterModal chunk       2.55 kB   →   2.6 kB cap (2.0 %)
  *   lazy DerivedColumnModal         3.80 kB   →   3.95 kB cap (3.9 %)
  *   lazy DerivedColumnEditPanel     3.22 kB   →   3.3 kB cap (2.5 %)
@@ -131,7 +131,11 @@
  * derived columns rebuilt in the order they read each other and reported
  * when they cannot be, the types of an edited column's readers, and the
  * merge that keeps the edits made while an undo, a redo or a reset runs
- * took it to 117.20 kB, and the cap to 120 kB.
+ * took it to 117.20 kB, and the cap to 120 kB. What a load, a reload and a
+ * saved session need since left it at 119.17 kB. A filter panel that shows
+ * the filter in force, whichever part of the table made it, and keeps it
+ * over incomplete input, with long ids kept digit for digit from the panel
+ * to DuckDB, took it to 120.20 kB, and the cap to 123 kB.
  *
  * AnnotatedRowsTable chunk history. New with the annotated-rows filter, at
  * 2.25 kB: the DuckDB table of a table's annotated rows, kept current with
@@ -239,7 +243,7 @@ module.exports = [
   {
     name: 'lazy ExportDialog chunk · ESM',
     path: 'dist/VisualizationRegistry-*.js',
-    limit: '120 kB',
+    limit: '123 kB',
   },
   {
     name: 'lazy SQLFilterModal chunk · ESM',

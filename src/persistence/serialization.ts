@@ -383,7 +383,8 @@ export function snapshotFromState(
  * otherwise fail every query on text that is not JSON; a range filter on a
  * TIME WITH TIME ZONE column whose bounds have no offset compares the time
  * of day its column's chart shows; and a range filter's `valueType: 'time'`
- * on a column that is not TIME or TIME WITH TIME ZONE goes. An annotated
+ * on a column that is not TIME or TIME WITH TIME ZONE goes; and a number
+ * given as text that is out of its column's range is a `number`. An annotated
  * filter keeps the annotated rows of this table, the one it is restored to.
  * Only the schema's columns are known here, not the derived columns the
  * snapshot brings back. The snapshot's column order is made

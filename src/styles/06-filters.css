@@ -120,6 +120,15 @@
   background: var(--dt-primary-light);
 }
 
+/* A filter the controls cannot say, in its chip's words */
+.dt-filter-field-note {
+  margin-bottom: 0.375rem;
+  font-size: var(--dt-font-size-sm);
+  color: var(--dt-text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* Controls area */
 .dt-filter-field-controls {
   display: flex;

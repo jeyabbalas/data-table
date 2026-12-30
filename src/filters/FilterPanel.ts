@@ -120,7 +120,7 @@ export class FilterPanel {
     this.unsubscribe = this.state.filtersByColumn.subscribe(() => {
       if (!this.destroyed && this.isOpen) {
         if (this.currentField && !this.currentField.isSelfUpdate) {
-          this.currentField.syncFromState();
+          this.showFilterInForce(this.currentField);
         }
         // Update clear button visibility
         const hasFilter = this.currentColumn
@@ -258,6 +258,10 @@ export class FilterPanel {
         messages: this.messages,
       });
       this.body.appendChild(this.currentField.getElement());
+    } else {
+      // Its filter may have changed while the panel was closed: by its chip,
+      // a chart, an undo, a preset.
+      this.showFilterInForce(this.currentField);
     }
 
     this.currentColumn = column;
@@ -294,10 +298,19 @@ export class FilterPanel {
   }
 
   /**
+   * Have the field show the column's filter, unless it does: what the user has
+   * typed and not applied stays then.
+   */
+  private showFilterInForce(field: FilterPanelField): void {
+    if (!field.showsFilterInForce()) field.syncFromState();
+  }
+
+  /**
    * Close the panel
    *
    * Note: close() does NOT destroy currentField. This is intentional:
-   * it preserves user input so re-opening the same column shows previous values.
+   * it preserves user input so re-opening the same column shows previous values,
+   * unless the column's filter has changed meanwhile, which is shown instead.
    * The field is destroyed when switching columns (open with different column)
    * or when the panel itself is destroyed.
    */

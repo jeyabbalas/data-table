@@ -22,19 +22,32 @@ export interface FilterChipOptions {
   messages?: Strings | undefined;
 }
 
+const MS_PER_DAY = 86_400_000;
+
 /**
- * Format a value for display in a filter chip
+ * Format a value for display in a filter chip. A `Date` shows in UTC, by
+ * which the filter compares it and the cells show it, with its time unless
+ * that is midnight.
  */
 export function formatDisplayValue(value: unknown): string {
   if (value === null || value === undefined) {
     return 'null';
   }
   if (value instanceof Date) {
-    return value.toLocaleDateString('en-US', {
+    const day = value.toLocaleDateString('en-US', {
       month: 'short',
       day: 'numeric',
       year: 'numeric',
+      timeZone: 'UTC',
     });
+    // Midnight, or an invalid date.
+    if (!(value.getTime() % MS_PER_DAY)) return day;
+    // `T12:00:00.000Z` as 12:00: no seconds, or fraction of one, it has not.
+    const time = value
+      .toISOString()
+      .split('T')[1]!
+      .replace(/(:00)?\.000Z$|Z$/, '');
+    return `${day}, ${time}`;
   }
   if (typeof value === 'number') {
     if (value === 0) return '0';

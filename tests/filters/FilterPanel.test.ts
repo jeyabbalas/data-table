@@ -96,6 +96,82 @@ describe('FilterPanel', () => {
   });
 
   // =========================================
+  // Reopening
+  // =========================================
+
+  describe('reopened for the same column', () => {
+    const inputs = () =>
+      [
+        ...panel.getElement().querySelectorAll<HTMLInputElement>('.dt-filter-field-controls input'),
+      ].map((input) => (input.type === 'checkbox' ? input.checked : input.value));
+    const nullToggle = () =>
+      panel.getElement().querySelector<HTMLInputElement>('input[type="radio"]:checked')!.value;
+    const reopen = (column: string) => {
+      panel.close();
+      panel.open(column, anchor);
+    };
+
+    // The field was kept from the last time, and nothing told it.
+    it('shows no filter after the filter was removed elsewhere', () => {
+      actions.addFilter({ type: 'pattern', column: 'name', pattern: 'Par', mode: 'contains' });
+      panel.open('name', anchor);
+      expect(inputs()).toEqual(['Par']);
+      panel.close();
+      actions.removeFilter('name');
+      reopen('name');
+      expect(inputs()).toEqual(['']);
+
+      actions.addFilter({ type: 'null', column: 'name' });
+      reopen('name');
+      expect(nullToggle()).toBe('null');
+      panel.close();
+      actions.removeFilter('name');
+      reopen('name');
+      expect(nullToggle()).toBe('any');
+    });
+
+    it('ticks every box of a boolean again', () => {
+      actions.addFilter({ type: 'point', column: 'active', value: true });
+      panel.open('active', anchor);
+      expect(inputs()).toEqual([true, false, false]);
+      panel.close();
+      actions.clearFilters();
+      reopen('active');
+      expect(inputs()).toEqual([true, true, true]);
+    });
+
+    it('shows the filter another part of the table set, and nothing of the old one', () => {
+      actions.addFilter({ type: 'range', column: 'price', min: 1, max: 2, maxInclusive: true });
+      panel.open('price', anchor);
+      panel.close();
+      actions.addFilter({ type: 'range', column: 'price', min: 50, max: 60, maxInclusive: true });
+      reopen('price');
+      expect(inputs()).toEqual(['50', '60']);
+      panel.close();
+      actions.addFilter({ type: 'null', column: 'price' });
+      reopen('price');
+      expect(inputs()).toEqual(['', '']);
+      expect(nullToggle()).toBe('null');
+    });
+
+    it('keeps what was typed and not applied while its filter stays', () => {
+      actions.addFilter({ type: 'range', column: 'price', min: 1, max: 2, maxInclusive: true });
+      panel.open('price', anchor);
+      const box = panel.getElement().querySelector<HTMLInputElement>('input[type="number"]')!;
+      box.value = '7';
+      reopen('price');
+      expect(inputs()).toEqual(['7', '2']);
+      // Another column's filter is none of its business, open or closed.
+      actions.addFilter({ type: 'point', column: 'active', value: true });
+      expect(inputs()).toEqual(['7', '2']);
+      panel.close();
+      actions.removeFilter('active');
+      reopen('price');
+      expect(inputs()).toEqual(['7', '2']);
+    });
+  });
+
+  // =========================================
   // Header Content
   // =========================================
 

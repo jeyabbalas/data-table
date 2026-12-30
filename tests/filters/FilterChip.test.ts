@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { defaultStrings, mergeStrings } from '@/core/Strings';
 import {
   CHIP_VALUE_MAX_LENGTH,
@@ -71,14 +71,39 @@ describe('formatDisplayValue', () => {
     expect(formatDisplayValue('')).toBe('');
   });
 
-  it('should format Date objects', () => {
-    // Use noon UTC to avoid timezone-related day shifts
-    const d = new Date('2024-03-15T12:00:00.000Z');
-    const result = formatDisplayValue(d);
-    // Should contain month, day, year
-    expect(result).toMatch(/Mar/);
-    expect(result).toMatch(/15/);
-    expect(result).toMatch(/2024/);
+  // A filter compares a Date by its UTC time, as cells show dates. The chip
+  // named the day before, west of Greenwich, and never the time.
+  describe.each(['America/New_York', 'UTC', 'Asia/Kolkata'])('a Date, in %s', (zone) => {
+    beforeEach(() => void vi.stubEnv('TZ', zone));
+    afterEach(() => void vi.unstubAllEnvs());
+
+    it.each([
+      ['2024-03-15T00:00:00.000Z', 'Mar 15, 2024'],
+      ['1969-12-31T00:00:00.000Z', 'Dec 31, 1969'],
+      ['2024-03-15T12:00:00.000Z', 'Mar 15, 2024, 12:00'],
+      ['2024-03-15T23:59:59.000Z', 'Mar 15, 2024, 23:59:59'],
+      ['2024-03-15T00:00:00.250Z', 'Mar 15, 2024, 00:00:00.250'],
+      ['+012000-01-01T00:00:00.000Z', 'Jan 1, 12000'],
+    ])('should show %s in UTC', (iso, expected) => {
+      expect(new Date(2024, 0, 1).getTimezoneOffset()).toBe(
+        { 'America/New_York': 300, UTC: 0, 'Asia/Kolkata': -330 }[zone],
+      );
+      expect(formatDisplayValue(new Date(iso))).toBe(expected);
+    });
+
+    it('should show the days of a range of Dates as they were given', () => {
+      const filter: Filter = {
+        type: 'range',
+        column: 'created',
+        min: new Date('2024-01-01'),
+        max: new Date('2025-01-01'),
+      };
+      expect(formatFilter(filter).description).toBe('Jan 1, 2024 \u2013 Jan 1, 2025');
+    });
+  });
+
+  it('should say so of a Date that is none', () => {
+    expect(formatDisplayValue(new Date(NaN))).toBe('Invalid Date');
   });
 });
 
@@ -161,17 +186,14 @@ describe('formatFilter', () => {
     });
 
     it('should format range with Date objects', () => {
-      // Use noon UTC to avoid timezone-related day shifts
       const filter: Filter = {
         type: 'range',
         column: 'created',
         min: new Date('2024-01-05T12:00:00.000Z'),
-        max: new Date('2024-03-22T12:00:00.000Z'),
+        max: new Date('2024-03-22T00:00:00.000Z'),
       };
       const result = formatFilter(filter);
-      expect(result.description).toMatch(/Jan.*5.*2024/);
-      expect(result.description).toContain('\u2013');
-      expect(result.description).toMatch(/Mar.*22.*2024/);
+      expect(result.description).toBe('Jan 5, 2024, 12:00 \u2013 Mar 22, 2024');
     });
   });
 

@@ -108,11 +108,11 @@ See [Filter types](#filter-types) for full fields. Union members: `RangeFilter`,
 
 ### SQL authoring helpers
 
-| Symbol                 | Signature                                               | Purpose                                                                                           |
-| ---------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `quoteIdentifier`      | `(name: string) => string`                              | Quote a column/table identifier for DuckDB.                                                       |
-| `formatSQLValue`       | `(value: unknown) => string`                            | Format a JS value as a DuckDB literal.                                                            |
-| `filtersToWhereClause` | `(filters: Filter[], excludeColumn?: string) => string` | The `WHERE` clause (without the keyword) of a filter list, as the table builds it; `''` for none. |
+| Symbol                 | Signature                                               | Purpose                                                                                                           |
+| ---------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `quoteIdentifier`      | `(name: string) => string`                              | Quote a column/table identifier for DuckDB.                                                                       |
+| `formatSQLValue`       | `(value: unknown) => string`                            | Format a JS value as a DuckDB literal. A fraction DuckDB would misread gets an exponent (`0.9998616592038773e0`). |
+| `filtersToWhereClause` | `(filters: Filter[], excludeColumn?: string) => string` | The `WHERE` clause (without the keyword) of a filter list, as the table builds it; `''` for none.                 |
 
 ### Filter presets
 
@@ -1157,6 +1157,16 @@ interface PointFilter {
 
 table.actions.addFilter({ type: 'point', column: 'sku', value: 'A-42' });
 ```
+
+#### Numbers longer than a JavaScript number
+
+A `number` keeps 15 to 17 significant digits: `1790000000000000350` is `1790000000000000300`. In a point, set, not-set or range filter on an integer or `DECIMAL` column, give a longer value as text. DuckDB reads it as the column's type, with every digit. The filter panel does the same for what the user types, so such a filter holds strings in `state.filters`, in `filterChange`, and in sessions and presets; every other typed number is a `number`.
+
+```ts
+table.actions.addFilter({ type: 'point', column: 'order_id', value: '1790000000000000350' });
+```
+
+As text, a number the column cannot hold (`'99999999999999999999'` on a `BIGINT`) is a Conversion Error in every query, so the panel gives such a number as a `number`, which matches no row. A session restore, `loadFilterPreset`, and an edit of a derived column that narrows its type turn text out of the column's range into a `number`; `addFilter` changes nothing (`src/filters/typedNumbers.ts`).
 
 #### `valueType: 'text'`
 

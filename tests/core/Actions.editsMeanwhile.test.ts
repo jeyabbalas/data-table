@@ -50,10 +50,11 @@ async function drain(): Promise<void> {
   for (let i = 0; i < 12; i++) await Promise.resolve();
 }
 
-/** The DuckDB type the mock gives an expression: a date for one that says so. */
+/** The DuckDB type the mock gives an expression: a date or a BIGINT for one that says so. */
 function reply(sql: string): unknown[] {
   if (!/^DESCRIBE SELECT \(/.test(sql)) return [];
-  return [{ column_name: 'v', column_type: sql.includes('DATE') ? 'DATE' : 'INTEGER' }];
+  const type = ['DATE', 'BIGINT'].find((name) => sql.includes(name)) ?? 'INTEGER';
+  return [{ column_name: 'v', column_type: type }];
 }
 
 async function answerAll(h: Harness): Promise<void> {
@@ -233,6 +234,25 @@ describe('an edit of a column the running step takes away or retypes', () => {
     expect(h.state.filters.get()).toEqual([]);
     expect(h.state.sortColumns.get()).toEqual([{ column: 'x2', direction: 'asc' }]);
     expect(h.undoManager.undoDepth).toBe(2);
+  });
+
+  // As text, an id the step's narrower type cannot hold would fail every query.
+  it('makes a long id held as text a number the type it changes to can compare', async () => {
+    const ID = '1790000000000000350';
+    const h = await tableWithX2();
+    await run(h, h.actions.updateDerivedColumn('x2', expression('x2', 'a::BIGINT')));
+    const undo = h.actions.undo();
+    await drain();
+    h.actions.addFilter({ type: 'point', column: 'x2', value: ID });
+    h.actions.toggleSort('x2');
+    expect(await run(h, undo)).toBe(true);
+    const fitted = [{ type: 'point', column: 'x2', value: Number(ID) }];
+    expect(h.state.schema.get().find((column) => column.name === 'x2')?.originalType).toBe(
+      'INTEGER',
+    );
+    expect(h.state.filters.get()).toEqual(fitted);
+    await run(h, h.actions.undo());
+    expect(h.state.filters.get()).toEqual(fitted);
   });
 });
 

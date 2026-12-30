@@ -12,6 +12,9 @@ import type { AnnotationSeverity } from '../annotations/types';
  * interval column. Bounds may be widened to strict comparisons via `maxInclusive` /
  * `minExclusive`. Constructed by histogram brushing or explicit
  * `actions.addFilter({ type: 'range', … })` calls.
+ *
+ * On an integer or DECIMAL column, give a bound with more digits than a
+ * JavaScript number holds as text: see {@link PointFilter.value}.
  */
 export interface RangeFilter {
   type: 'range';
@@ -58,6 +61,13 @@ export interface RangeFilter {
 export interface PointFilter {
   type: 'point';
   column: string;
+  /**
+   * The value to match. A JavaScript number keeps 15 to 17 significant
+   * digits, so give a longer one on a BIGINT, HUGEINT or DECIMAL column as
+   * text, as the filter panel does: DuckDB reads `'1790000000000000350'` as
+   * the column's type, every digit. A number the column cannot hold must stay
+   * a number, since as text it fails every query with a Conversion Error.
+   */
   value: string | number | boolean | Date | null;
   /**
    * What the value is compared with. Left out, it is the column's value:

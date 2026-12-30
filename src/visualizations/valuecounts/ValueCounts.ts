@@ -21,6 +21,7 @@
 
 import { DataTableError, QueryError } from '../../core/errors';
 import type { ColumnSchema, Filter } from '../../core/types';
+import type { PointFilter } from '../../filters/FilterTypes';
 import type { CategoricalColumnStats } from '../../statistics/ColumnStatsTypes';
 import { BaseVisualization } from '../BaseVisualization';
 import type { VisualizationOptions } from '../BaseVisualization';
@@ -138,6 +139,51 @@ interface RenderSegment {
   otherCount?: number | undefined;
 }
 
+/**
+ * Whether two segments stand for the same rows, whatever their counts. A
+ * value named "Other" or "\u2205" is not the group its name is shown for.
+ */
+function isSameSegment(a: RenderSegment, b: RenderSegment): boolean {
+  return a.isNull === b.isNull && a.isOther === b.isOther && a.value === b.value;
+}
+
+/** The values a filter keeps, or leaves out, as the filter gives them. */
+interface ListedValues {
+  excluded: boolean;
+  values: unknown[];
+  /** Whether it keeps the NULL rows. */
+  withNull: boolean;
+  valueType?: PointFilter['valueType'];
+}
+
+/** The list of a filter on values; null for any other filter. */
+function listedValues(filter: Filter): ListedValues | null {
+  switch (filter.type) {
+    case 'point':
+      return filter.value === null
+        ? { excluded: false, values: [], withNull: true }
+        : {
+            excluded: false,
+            values: [filter.value],
+            withNull: false,
+            valueType: filter.valueType,
+          };
+    case 'set':
+    case 'not-set':
+      return {
+        excluded: filter.type === 'not-set',
+        values: filter.values,
+        withNull: filter.includeNull === true,
+        valueType: filter.valueType,
+      };
+    case 'null':
+    case 'not-null':
+      return { excluded: filter.type === 'not-null', values: [], withNull: filter.type === 'null' };
+    default:
+      return null;
+  }
+}
+
 // =========================================
 // ValueCounts Class
 // =========================================
@@ -194,16 +240,17 @@ export class ValueCounts extends BaseVisualization {
   // Top N category values for exclusion filter (used when clicking "Other")
   private topCategoryValues: string[] = [];
 
-  // Cached initial (unfiltered) category order and counts for stable crossfilter rendering
+  // Cached initial (unfiltered) category order for stable crossfilter rendering
   private initialCategoryOrder: string[] | null = null;
   private initialHasOther = false;
-  private initialSegmentCounts: Map<string, number> | null = null;
+
+  // The filter this chart emitted last (null: it took its filter off), until
+  // the table's filters, which hold it, reach the chart. That can take as
+  // long as the queries ahead of it, and another click may come first.
+  private emittedFilter: Filter | null | undefined;
 
   /** Cached initial (unfiltered) data for ghost background */
   private initialData: ValueCountsData | null = null;
-
-  // Folded count overrides for Other segment after render-time category folding
-  private foldedCountOverrides: Map<string, number> | null = null;
 
   // Palette resolved from CSS custom properties at the top of each render().
   private colors!: ValueCountsColors;
@@ -218,6 +265,12 @@ export class ValueCounts extends BaseVisualization {
   // =========================================
   // Data Fetching
   // =========================================
+
+  /** Take the table's filters, which hold what this chart emitted. */
+  public override async updateFilters(filters: Filter[]): Promise<void> {
+    this.emittedFilter = undefined;
+    await super.updateFilters(filters);
+  }
 
   /**
    * Fetch value counts data from DuckDB.
@@ -255,13 +308,6 @@ export class ValueCounts extends BaseVisualization {
             .filter((s) => !s.isOther)
             .map((s) => s.value);
           this.initialHasOther = unfilteredData.segments.some((s) => s.isOther);
-          this.initialSegmentCounts = new Map();
-          for (const seg of unfilteredData.segments) {
-            this.initialSegmentCounts.set(seg.isOther ? 'Other' : seg.value, seg.count);
-          }
-          if (unfilteredData.nullCount > 0) {
-            this.initialSegmentCounts.set('\u2205', unfilteredData.nullCount);
-          }
           this.initialData = unfilteredData;
         }
 
@@ -292,19 +338,12 @@ export class ValueCounts extends BaseVisualization {
         this.data = fetched;
         this.backgroundData = null;
 
-        // Cache initial order and counts on first unfiltered fetch
+        // Cache initial order on first unfiltered fetch
         if (this.initialCategoryOrder === null) {
           this.initialCategoryOrder = this.data.segments
             .filter((s) => !s.isOther)
             .map((s) => s.value);
           this.initialHasOther = this.data.segments.some((s) => s.isOther);
-          this.initialSegmentCounts = new Map();
-          for (const seg of this.data.segments) {
-            this.initialSegmentCounts.set(seg.isOther ? 'Other' : seg.value, seg.count);
-          }
-          if (this.data.nullCount > 0) {
-            this.initialSegmentCounts.set('\u2205', this.data.nullCount);
-          }
         }
         this.initialData = this.data;
       }
@@ -452,6 +491,7 @@ export class ValueCounts extends BaseVisualization {
    * Also builds backgroundSegments when backgroundData exists.
    */
   private buildRenderSegments(): void {
+    const drawn = this.renderSegments;
     if (!this.data) {
       this.renderSegments = [];
       this.backgroundSegments = [];
@@ -511,6 +551,14 @@ export class ValueCounts extends BaseVisualization {
 
     // Adaptively fold small categories into "Other" based on available width
     this.foldExcessCategories();
+
+    // The selection holds positions among these segments. When others are
+    // drawn than before, as a resize folds and unfolds categories, it is
+    // read from the filter again.
+    const unchanged =
+      drawn.length === this.renderSegments.length &&
+      drawn.every((seg, i) => isSameSegment(seg, this.renderSegments[i]!));
+    if (drawn.length > 0 && !unchanged) this.pendingFilterSync = true;
   }
 
   /**
@@ -530,24 +578,15 @@ export class ValueCounts extends BaseVisualization {
     const regularCount = layoutSegments.filter(
       (s) => !s.isOther && !s.isNull && !s.isAllUnique,
     ).length;
-    if (regularCount <= 1) {
-      this.foldedCountOverrides = null;
-      return;
-    }
+    if (regularCount <= 1) return;
 
     const chartWidth = this.width - PADDING.left - PADDING.right;
-    if (chartWidth <= 0) {
-      this.foldedCountOverrides = null;
-      return;
-    }
+    if (chartWidth <= 0) return;
 
     let folded = false;
 
-    // Iteratively fold the smallest regular category that doesn't fit.
-    // Uses seg.count directly (not initialSegmentCounts) because:
-    // - background segments already have initial counts
-    // - folding updates Other's count, keeping total correct across iterations
-
+    // Iteratively fold the smallest regular category that doesn't fit. Folding
+    // adds to Other's count, which keeps the total correct across iterations.
     while (true) {
       const numSegments = this.renderSegments.length;
       const totalBorderWidth = (numSegments - 1) * LAYOUT.segmentBorderWidth;
@@ -584,7 +623,7 @@ export class ValueCounts extends BaseVisualization {
 
       // Fold this category into "Other" in renderSegments
       const foldValue = this.renderSegments[smallestIdx]?.value;
-      if (!foldValue) break;
+      if (foldValue === undefined) break;
 
       this.foldCategoryIntoOther(this.renderSegments, smallestIdx);
 
@@ -606,28 +645,6 @@ export class ValueCounts extends BaseVisualization {
       this.topCategoryValues = this.renderSegments
         .filter((seg) => !seg.isOther && !seg.isNull && !seg.isAllUnique)
         .map((seg) => seg.value);
-
-      // Store folded Other count so calculateSegmentPositions uses correct counts.
-      // Must use layout segments (background in crossfilter mode) — foreground Other
-      // may have count=0 when a filter is active, which would collapse its width.
-      const layoutSource =
-        this.backgroundData !== null && this.backgroundSegments.length > 0
-          ? this.backgroundSegments
-          : this.renderSegments;
-      const otherSeg = layoutSource.find((s) => s.isOther);
-      if (otherSeg) {
-        this.foldedCountOverrides = new Map();
-        this.foldedCountOverrides.set('Other', otherSeg.count);
-      }
-
-      // Prune selection indices that are now out of bounds
-      for (const idx of [...this.selectedSegments]) {
-        if (idx >= this.renderSegments.length) {
-          this.selectedSegments.delete(idx);
-        }
-      }
-    } else {
-      this.foldedCountOverrides = null;
     }
   }
 
@@ -669,7 +686,7 @@ export class ValueCounts extends BaseVisualization {
    * highlighted segments so the visualization reflects panel-created filters.
    */
   private syncVisualStateFromFilter(): void {
-    const ownFilter = this.options.filters.find((f) => f.column === this.column.name);
+    const ownFilter = this.ownFilter();
 
     if (!ownFilter) {
       this.selectedSegments.clear();
@@ -785,7 +802,8 @@ export class ValueCounts extends BaseVisualization {
   /**
    * Calculate positions for each segment (including null).
    * When backgroundData exists, uses backgroundSegments for total count
-   * and proportions (background determines segment widths).
+   * and proportions (background determines segment widths). Their counts are
+   * the unfiltered ones, Other's with the categories folded into it.
    */
   private calculateSegmentPositions(): void {
     // Use background segments for layout when crossfilter is active
@@ -799,22 +817,7 @@ export class ValueCounts extends BaseVisualization {
       return;
     }
 
-    // Use initial segment counts for stable widths when available,
-    // with folded count overrides taking priority (for merged Other)
-    const useInitialCounts = this.initialSegmentCounts !== null;
-    const getCount = (seg: RenderSegment): number => {
-      const key = seg.isOther ? 'Other' : seg.value;
-      if (this.foldedCountOverrides) {
-        const override = this.foldedCountOverrides.get(key);
-        if (override !== undefined) return override;
-      }
-      if (useInitialCounts) {
-        return this.initialSegmentCounts!.get(key) ?? seg.count;
-      }
-      return seg.count;
-    };
-
-    const totalCount = layoutSegments.reduce((sum, seg) => sum + getCount(seg), 0);
+    const totalCount = layoutSegments.reduce((sum, seg) => sum + seg.count, 0);
 
     if (totalCount === 0) {
       this.segmentPositions = [];
@@ -831,7 +834,7 @@ export class ValueCounts extends BaseVisualization {
     let subMinCount = 0;
 
     for (let i = 0; i < numSegments; i++) {
-      const proportion = getCount(layoutSegments[i]!) / totalCount;
+      const proportion = layoutSegments[i]!.count / totalCount;
       const ideal = proportion * availableWidth;
       idealWidths.push(ideal);
       const sub = ideal < LAYOUT.minSegmentWidth;
@@ -908,21 +911,15 @@ export class ValueCounts extends BaseVisualization {
         : this.renderSegments;
     const numSegments = layoutSegments.length;
 
-    // Build a lookup map from foreground segments by value for crossfilter matching
-    const fgByValue = new Map<string, RenderSegment>();
-    if (hasCrossfilter) {
-      for (const seg of this.renderSegments) {
-        fgByValue.set(seg.value, seg);
-      }
-    }
-
     for (let i = 0; i < this.segmentPositions.length; i++) {
       const pos = this.segmentPositions[i]!;
       const bgSegment = layoutSegments[i];
       if (!bgSegment) continue;
 
-      // For crossfilter, find matching foreground segment by value
-      const fgSegment = hasCrossfilter ? fgByValue.get(bgSegment.value) : bgSegment;
+      // For crossfilter, find the matching foreground segment
+      const fgSegment = hasCrossfilter
+        ? this.renderSegments.find((seg) => isSameSegment(seg, bgSegment))
+        : bgSegment;
 
       // For hover/selection, use the layout segment index
       const isHovered = this.hoveredSegment === i;
@@ -975,14 +972,11 @@ export class ValueCounts extends BaseVisualization {
       if (hasCrossfilter) {
         // Two-level crossfilter rendering (matching Histogram pattern):
         // 1. Faded color fills the FULL segment width (all initial samples)
-        // 2. Solid color overlays the left portion (fgCount/initialCount)
+        // 2. Solid color overlays the left portion: the share of the
+        //    segment's rows that pass the filters. Both counts of Other
+        //    include the categories folded into it.
         const fgCount = fgSegment ? fgSegment.count : 0;
-
-        // Get initial count for this segment
-        const segKey = bgSegment.isOther ? 'Other' : bgSegment.value;
-        const initialCount = this.initialSegmentCounts?.get(segKey) ?? bgSegment.count;
-
-        const fgProportion = initialCount > 0 ? Math.min(fgCount / initialCount, 1) : 0;
+        const fgProportion = bgSegment.count > 0 ? Math.min(fgCount / bgSegment.count, 1) : 0;
 
         // 1. Draw faded color at full segment width
         drawSegmentRect(
@@ -1317,7 +1311,10 @@ export class ValueCounts extends BaseVisualization {
     if (!this.data) return;
 
     const now = Date.now();
-    const isMultiSelectKey = event?.metaKey || event?.ctrlKey;
+    // A pattern has no values to add one to or take one from: Ctrl/Cmd+click
+    // is a plain click on it.
+    const isMultiSelectKey =
+      (event?.metaKey || event?.ctrlKey) && this.ownFilter()?.type !== 'pattern';
 
     // Check if click is in the bar area (vertically)
     const inBarArea = y >= PADDING.top && y <= this.height - PADDING.bottom;
@@ -1386,144 +1383,110 @@ export class ValueCounts extends BaseVisualization {
     // Check if segment supports multi-select (regular categories, null, and Other)
     const canMultiSelect = !effectiveSegment.isAllUnique;
 
+    let filter: Filter | null;
     if (isMultiSelectKey && canMultiSelect) {
-      // Multi-select mode with Ctrl/Cmd
-      if (this.selectedSegments.has(clickedIndex)) {
-        // Ctrl+click on selected → remove from selection
-        this.selectedSegments.delete(clickedIndex);
-        if (this.selectedSegments.size === 0) {
-          this.clearSelection();
-          return;
-        }
-      } else {
-        // Ctrl+click on unselected → add to selection
-        // First clear any non-multi-selectable segments (AllUnique)
-        for (const idx of [...this.selectedSegments]) {
-          const seg = this.renderSegments[idx] ?? this.backgroundSegments[idx];
-          if (seg?.isAllUnique) {
-            this.selectedSegments.delete(idx);
-          }
-        }
+      // Multi-select mode with Ctrl/Cmd: add the segment, or take it off
+      filter = this.filterWithToggled(clickedIndex, effectiveSegment);
+      if (!filter) {
+        // Selected or not: a chart of distinct values shows no selection
         this.selectedSegments.add(clickedIndex);
+        this.clearSelection();
+        return;
       }
     } else {
       // Single-select mode (no modifier, or clicked on non-multi-selectable)
       this.selectedSegments.clear();
       this.selectedSegments.add(clickedIndex);
+      filter = this.filterForSegments(this.selectedSegments);
     }
 
+    // Show the filter at once, as it will be shown when it comes back with
+    // the table's filters. It is null for "All Unique" only, a display-only
+    // segment and not a value to filter on.
+    if (filter) {
+      this.emittedFilter = filter;
+      this.syncVisualStateFromFilter();
+    }
     this.hoveredSegment = null;
     this.render();
-    this.updateSelectedStats();
-    this.createFilterForSelection();
-    this.options.onSelectionChange?.(this.column.name, true);
+    if (filter) {
+      this.emitSelectionDetail();
+      this.options.onFilterChange?.(filter);
+    }
+    // False for a filter that no segment shows: Escape clears a selection.
+    this.options.onSelectionChange?.(this.column.name, this.selectedSegments.size > 0);
   }
 
   /**
-   * Create and emit filter for clicked segment (single selection)
+   * The column's filter with the segment at `index` added, or taken off if
+   * the filter lets its rows through; null when nothing is left of it.
+   *
+   * Made from the filter in force and not from the selected segments, as the
+   * filter can name values that have no segment: ones folded into "Other",
+   * or that no row holds. They stay in it.
    */
-  private createFilterForSegment(segment: RenderSegment): void {
-    if (segment.isAllUnique) {
-      // "All Unique" is a display-only segment, not a real filterable value
-      return;
-    }
-    if (segment.isNull) {
-      // Null filter
-      this.options.onFilterChange?.({
-        column: this.column.name,
-        type: 'null',
-      });
-    } else if (segment.isOther) {
-      // Exclusion filter - NOT IN top N values
-      this.options.onFilterChange?.({
-        column: this.column.name,
-        type: 'not-set',
-        values: this.topCategoryValues,
-      });
-    } else {
-      // Point filter for category value
-      this.options.onFilterChange?.({
-        column: this.column.name,
-        type: 'point',
-        value: segment.value,
-      });
-    }
-  }
-
-  /**
-   * Create and emit filter based on current selection (single or multi)
-   */
-  private createFilterForSelection(): void {
-    if (this.selectedSegments.size === 0) {
-      return;
-    }
-
-    if (this.selectedSegments.size === 1) {
-      // Single selection - use existing logic
-      const idx = [...this.selectedSegments][0]!;
-      const segment = this.renderSegments[idx] ?? this.backgroundSegments[idx];
-      if (segment) {
-        this.createFilterForSegment(segment);
+  private filterWithToggled(index: number, segment: RenderSegment): Filter | null {
+    const own = this.ownFilter();
+    const listed = own && !segment.isOther ? listedValues(own) : null;
+    // Without "Other" the segments are all the values there are, and say in
+    // full what an exclusion keeps: none of them, when the last goes too.
+    if (listed && (!listed.excluded || this.renderSegments.some((s) => s.isOther))) {
+      let { values, withNull } = listed;
+      if (segment.isNull) {
+        withNull = !withNull;
+      } else if (values.some((value) => String(value) === segment.value)) {
+        values = values.filter((value) => String(value) !== segment.value);
+      } else {
+        values = [...values, segment.value];
       }
-      return;
+      return this.filterOf({ ...listed, values, withNull });
     }
 
-    // Multiple selections - categorize selected segments
+    const segments = new Set(this.selectedSegments);
+    if (!segments.delete(index)) segments.add(index);
+    return this.filterForSegments(segments);
+  }
+
+  /** The filter that keeps the rows of these segments; null for none of them. */
+  private filterForSegments(segments: ReadonlySet<number>): Filter | null {
     const selectedValues: string[] = [];
-    let hasNull = false;
+    let withNull = false;
     let hasOther = false;
-    for (const idx of this.selectedSegments) {
+    for (const idx of segments) {
       const segment = this.renderSegments[idx] ?? this.backgroundSegments[idx];
       if (segment?.isNull) {
-        hasNull = true;
+        withNull = true;
       } else if (segment?.isOther) {
         hasOther = true;
       } else if (segment && !segment.isAllUnique) {
         selectedValues.push(segment.value);
       }
     }
+    // With "Other": all but the top categories that are not selected
+    return this.filterOf({
+      excluded: hasOther,
+      values: hasOther
+        ? this.topCategoryValues.filter((value) => !selectedValues.includes(value))
+        : selectedValues,
+      withNull,
+    });
+  }
 
-    if (hasOther) {
-      // Other selected: exclude non-selected regular categories
-      const nonSelectedValues = this.topCategoryValues.filter((v) => !selectedValues.includes(v));
-
-      if (nonSelectedValues.length === 0) {
-        // All regular categories + Other selected
-        if (hasNull) {
-          // All segments selected → emit match-everything filter (keeps visual state)
-          this.options.onFilterChange?.({
-            column: this.column.name,
-            type: 'not-set',
-            values: [],
-            includeNull: true,
-          });
-        } else {
-          this.options.onFilterChange?.({
-            column: this.column.name,
-            type: 'not-null',
-          });
-        }
-      } else {
-        this.options.onFilterChange?.({
-          column: this.column.name,
-          type: 'not-set',
-          values: nonSelectedValues,
-          ...(hasNull && { includeNull: true }),
-        });
-      }
-    } else if (selectedValues.length > 0) {
-      this.options.onFilterChange?.({
-        column: this.column.name,
-        type: 'set',
-        values: selectedValues,
-        ...(hasNull && { includeNull: true }),
-      });
-    } else if (hasNull) {
-      this.options.onFilterChange?.({
-        column: this.column.name,
-        type: 'null',
-      });
+  /** The filter for a list of values, in its simplest form; null for an empty list. */
+  private filterOf({ excluded, values, withNull, valueType }: ListedValues): Filter | null {
+    const column = this.column.name;
+    const asText = valueType && { valueType };
+    if (excluded) {
+      // No value left out: a filter that keeps every row, for the selection
+      // it shows, or every row but the NULLs.
+      if (values.length === 0 && !withNull) return { column, type: 'not-null' };
+      return { column, type: 'not-set', values, ...(withNull && { includeNull: true }), ...asText };
     }
+    if (values.length === 0) return withNull ? { column, type: 'null' } : null;
+    if (values.length === 1 && !withNull) {
+      return { column, type: 'point', value: values[0] as PointFilter['value'], ...asText };
+    }
+    return { column, type: 'set', values, ...(withNull && { includeNull: true }), ...asText };
   }
 
   /**
@@ -1566,8 +1529,9 @@ export class ValueCounts extends BaseVisualization {
     );
   }
 
-  /** This column's active filter, if any. */
+  /** This column's active filter, if any: what this chart emitted last, until it comes back. */
   private ownFilter(): Filter | undefined {
+    if (this.emittedFilter !== undefined) return this.emittedFilter ?? undefined;
     return this.options.filters.find((f) => f.column === this.column.name);
   }
 
@@ -1589,10 +1553,10 @@ export class ValueCounts extends BaseVisualization {
    * Patterns are never countable: they match by predicate, so folded values
    * can match without being named anywhere.
    *
-   * The chart's own gestures always stay countable — clicking Other emits
-   * `not-set` over exactly the visible top categories — so this suppresses
-   * only the externally-constructed filters that cannot be rendered
-   * truthfully.
+   * A click's own filter stays countable — clicking Other emits `not-set`
+   * over exactly the visible top categories — so this suppresses only
+   * filters made elsewhere that cannot be rendered truthfully, and those a
+   * Ctrl/Cmd+click added to.
    */
   private canCountCommittedDetail(filter: Filter | undefined): boolean {
     if (!filter) return true;
@@ -1619,13 +1583,10 @@ export class ValueCounts extends BaseVisualization {
    * Emit the committed-selection detail — or clear it when this column's
    * filter cannot be counted from the drawn segments.
    *
-   * Every path that *restores* the committed text after a hover, or
-   * publishes it after a filter sync, routes through here instead of
+   * Every path that publishes the committed text, after a click or a filter
+   * sync, or *restores* it after a hover, routes through here instead of
    * calling `updateSelectedStats()` directly, so suppression is a property
-   * of the filter rather than of whichever gesture fired last. (The
-   * `handleClick` path keeps its direct call: a selection built by clicking
-   * segments is countable by construction, and its filter has not
-   * round-tripped yet.)
+   * of the filter rather than of whichever gesture fired last.
    */
   private emitSelectionDetail(): void {
     // Without data nothing is drawn, so no detail describes it.
@@ -1752,6 +1713,7 @@ export class ValueCounts extends BaseVisualization {
     this.options.onStatsChange?.(null);
     this.render();
     if (hadSelection && !this.destroyed) {
+      this.emittedFilter = null;
       this.options.onSelectionChange?.(this.column.name, false);
       // Signal filter removal
       this.options.onFilterChange?.(null);

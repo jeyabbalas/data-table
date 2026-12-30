@@ -10,7 +10,7 @@ import type { Filter } from '../core/types';
 import type { WorkerBridge } from '../data/WorkerBridge';
 import {
   fetchIntervalColumnStats,
-  secondsToIntervalString,
+  intervalStatsText,
 } from '../visualizations/histogram/IntervalHistogramData';
 import type { IntervalColumnStats } from './ColumnStatsTypes';
 
@@ -20,8 +20,7 @@ import type { IntervalColumnStats } from './ColumnStatsTypes';
  * Runs the interval histogram's stats query, so the minimum, median and
  * maximum are computed on the chart's seconds scale (a month is 30.4375
  * days), and formatted like `4d 4h 0.5s`. All three are of the rows the
- * filters pass; under a filter the chart's stats line keeps the unfiltered
- * minimum and maximum beside the filtered median.
+ * filters pass, as in the chart's stats line.
  */
 export async function fetchIntervalStats(
   tableName: string,
@@ -33,8 +32,6 @@ export async function fetchIntervalStats(
   try {
     const stats = await fetchIntervalColumnStats(tableName, column, filters, bridge);
     const total = stats.count + stats.nullCount;
-    const display = (seconds: number | null): string | null =>
-      seconds === null ? null : secondsToIntervalString(seconds);
 
     return {
       kind: 'interval',
@@ -42,9 +39,7 @@ export async function fetchIntervalStats(
       nonNullCount: stats.count,
       nullCount: stats.nullCount,
       filteredTotalRows: unfilteredTotal !== undefined ? total : null,
-      minDisplay: display(stats.minSeconds),
-      maxDisplay: display(stats.maxSeconds),
-      medianDisplay: display(stats.medianSeconds),
+      ...intervalStatsText(stats),
     };
   } catch (error) {
     console.error(

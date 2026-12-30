@@ -349,6 +349,17 @@ describe('formatDefaultStats - Numeric Line 2', () => {
     expect(result).toContain('all values: 42');
   });
 
+  it('says "all values" only of one value: two long ids can be one JavaScript number', () => {
+    // 1790000000000000350 and 1790000000000000351, as the stats hold them.
+    const ids = { min: 1790000000000000300, max: 1790000000000000300, median: 1790000000000000300 };
+    expect(formatStatsLine2(makeNumeric({ ...ids, distinctCount: 2 }), 'integer')).toBe(
+      'min 1.79e+18 · med 1.79e+18 · max 1.79e+18',
+    );
+    expect(formatStatsLine2(makeNumeric({ ...ids, distinctCount: 1 }), 'integer')).toBe(
+      'all values: 1.79e+18',
+    );
+  });
+
   it('uses scientific notation for large values', () => {
     const result = formatDefaultStats(
       makeNumeric({ min: 0, max: 1200000, median: 50000 }),
@@ -512,14 +523,18 @@ describe('formatDefaultStats - Categorical Line 2', () => {
     expect(result).toContain('100% true');
   });
 
-  it('rounds boolean percentage correctly at boundary', () => {
-    // 999/1000 = 99.9% → rounds to 100% (Math.round behavior)
-    const result = formatDefaultStats(
-      makeCategorical({ trueCount: 999, nonNullCount: 1000 }),
-      'boolean',
-    );
-    expect(result).toContain('100% true');
+  it('says 0% and 100% of a boolean only when they are exact', () => {
+    const line2 = (trueCount: number, nonNullCount: number): string =>
+      formatStatsLine2(makeCategorical({ trueCount, nonNullCount }), 'boolean');
+    // 99.9% and 0.1%: one row is false, and one is true.
+    expect(line2(999, 1000)).toBe('99% true');
+    expect(line2(1, 1000)).toBe('1% true');
+    expect(line2(995_100, 1_000_000)).toBe('99% true');
+    expect(line2(1000, 1000)).toBe('100% true');
+    expect(line2(0, 1000)).toBe('0% true');
+  });
 
+  it('rounds boolean percentage correctly at boundary', () => {
     // 1/3 = 33.33% → rounds to 33%
     const result2 = formatDefaultStats(
       makeCategorical({ trueCount: 1, nonNullCount: 3 }),
@@ -539,6 +554,14 @@ describe('formatDefaultStats - Categorical Line 2', () => {
     const result = formatDefaultStats(makeCategorical(), 'uuid');
     expect(result).toContain('12 unique');
     expect(result).toContain('(1%)');
+  });
+
+  it('says 100% unique of a uuid column only when every value is', () => {
+    const line2 = (distinctCount: number, nonNullCount = 1000): string =>
+      formatStatsLine2(makeCategorical({ distinctCount, nonNullCount }), 'uuid');
+    expect(line2(999)).toBe('999 unique (99%)');
+    expect(line2(1)).toBe('1 unique (1%)');
+    expect(line2(1, 1)).toBe('1 unique (100%)');
   });
 
   it('shows "all unique" for uuid when all distinct', () => {
@@ -661,6 +684,46 @@ describe('formatStatsLine2 - temporal extremes', () => {
     );
   });
 
+  it('shows the times of a range within one day', () => {
+    const line2 = (min: string, max: string, nonFiniteCount = 0): string =>
+      formatStatsLine2(makeTemporal({ min, max, nonFiniteCount }), 'timestamp');
+    // "all values: 2024-05-01" would be false.
+    expect(line2('2024-05-01T08:00:00.000Z', '2024-05-01T17:26:06.000Z')).toBe(
+      '2024-05-01 08:00:00 – 17:26:06',
+    );
+    expect(line2('2024-05-01T00:00:00.000Z', '2024-05-01T17:26:06.250Z', 2)).toBe(
+      '2024-05-01 00:00:00 – 17:26:06 · 2 non-finite',
+    );
+    expect(line2('-000043-03-15T08:00:00.000Z', '-000043-03-15T09:30:00.000Z')).toBe(
+      '-000043-03-15 08:00:00 – 09:30:00',
+    );
+    // Within one second, its fractions, as the cells write them.
+    expect(line2('2024-05-01T08:00:00.100Z', '2024-05-01T08:00:00.950Z')).toBe(
+      '2024-05-01 08:00:00.1 – 08:00:00.95',
+    );
+    expect(line2('2024-05-01T08:00:00.000Z', '2024-05-01T08:00:00.001Z')).toBe(
+      '2024-05-01 08:00:00 – 08:00:00.001',
+    );
+    // Two days show no times, and neither does one value.
+    expect(line2('2024-05-01T23:59:59.000Z', '2024-05-02T00:00:00.000Z')).toBe(
+      '2024-05-01 – 2024-05-02',
+    );
+    expect(line2('2024-05-01T08:00:00.000Z', '2024-05-01T08:00:00.000Z')).toBe(
+      'all values: 2024-05-01',
+    );
+  });
+
+  it('reads the text a custom chart gives for a date, and escapes it', () => {
+    const line2 = (min: string, max: string): string =>
+      formatStatsLine2(makeTemporal({ min, max, nonFiniteCount: 0 }), 'timestamp');
+    expect(line2('2024-05-01 08:00:00', '2024-05-01 17:00:00')).toBe(
+      '2024-05-01 08:00:00 – 17:00:00',
+    );
+    expect(line2('2024-05-01', '2024-05-01 17:00:00')).toBe('2024-05-01 00:00:00 – 17:00:00');
+    expect(line2('2024-05-01 <b>', '2024-05-01 <i>')).toBe('2024-05-01 &lt;b&gt; – &lt;i&gt;');
+    expect(line2('<b>', '<i>')).toBe('&lt;b&gt; – &lt;i&gt;');
+  });
+
   it('takes the note from messages', () => {
     const messages = mergeStrings(defaultStrings, {
       statistics: { nonFiniteCount: (count) => `${count} non finies`, separator: ' | ' },
@@ -692,6 +755,17 @@ describe('formatDefaultStats - Time Line 2', () => {
     expect(result).toContain('08:00:00');
     expect(result).toContain('23:45:00');
     expect(result).toContain('\u2013');
+  });
+
+  it('shows the fractions of a range within one second', () => {
+    const line2 = (minSeconds: number, maxSeconds: number): string =>
+      formatStatsLine2(makeTime({ minSeconds, maxSeconds }), 'time');
+    // "all values: 08:00:00" would be false.
+    expect(line2(28800.1, 28800.95)).toBe('08:00:00.1 – 08:00:00.95');
+    expect(line2(28800, 28800.000001)).toBe('08:00:00 – 08:00:00.000001');
+    expect(line2(28800.5, 28801.5)).toBe('08:00:00 – 08:00:01');
+    expect(line2(28800.5, 28800.5)).toBe('all values: 08:00:00');
+    expect(line2(0, 86400)).toBe('00:00:00 – 24:00:00');
   });
 
   it('shows "all values" for single time', () => {

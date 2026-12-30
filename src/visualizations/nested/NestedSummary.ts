@@ -38,7 +38,14 @@ import type { NestedColumnStats } from '../../statistics/ColumnStatsTypes';
 import { BaseVisualization } from '../BaseVisualization';
 import type { VisualizationOptions } from '../BaseVisualization';
 import { inkFor, resolveColor, resolveScope } from '../palette';
-import { drawSegmentRect, escapeHTML, findSlotAtX, formatPercent, truncateText } from '../utils';
+import {
+  drawSegmentRect,
+  escapeHTML,
+  findSlotAtX,
+  formatPercent,
+  truncateText,
+  wholePercent,
+} from '../utils';
 import { fetchNestedSummaryData } from './NestedSummaryData';
 import type { NestedSummaryData } from './NestedSummaryData';
 
@@ -499,10 +506,7 @@ export class NestedSummaryVisualization extends BaseVisualization {
    * rows nor 100% for one without all of them.
    */
   private shareText(count: number): string {
-    const total = this.data!.total;
-    let percent = Math.round((count / total) * 100);
-    if (count < total) percent = Math.min(percent, 99);
-    if (count > 0) percent = Math.max(percent, 1);
+    const percent = wholePercent(count, this.data!.total);
     return (percent / 100).toLocaleString(undefined, { style: 'percent' });
   }
 

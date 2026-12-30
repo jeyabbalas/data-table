@@ -380,7 +380,11 @@ export class LazyVizController {
 
   private onKeepBand(records: IntersectionObserverEntry[]): void {
     if (this.destroyed) return;
-    for (const record of records) {
+    // Only where each column is now. On a busy page one report can hold a
+    // column's way out and its way back in, and then nothing would make its
+    // chart again: the create band has already had its say.
+    const latest = new Map(records.map((record) => [record.target, record]));
+    for (const record of latest.values()) {
       if (record.isIntersecting) continue;
       const name = columnNameOf(record.target);
       const entry = name === null ? undefined : this.entries.get(name);

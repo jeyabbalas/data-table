@@ -170,6 +170,39 @@ describe('LazyVizController', () => {
     expect(live.has('c0')).toBe(false);
   });
 
+  it('keeps the charts of columns that left and came back in one report', async () => {
+    const { names, world, controller, live, created } = setup(80);
+    controller.sync(names.map(column));
+    world.flush();
+    await drain();
+    const first = [...live.keys()];
+
+    // End, then Home, in two frames of a busy page: one callback gets the
+    // columns' way out and their way back in.
+    world.scrollUndelivered(80 * COLUMN_WIDTH - VIEWPORT);
+    world.scrollTo(0);
+    await drain();
+    expect([...live.keys()]).toEqual(first);
+    expect(first.every((name) => !live.get(name)!.destroyed)).toBe(true);
+    // Nothing is made anew, nor for the columns passed at the other end.
+    expect(created).toEqual(first);
+  });
+
+  it('drops the charts of columns that came and left in one report', async () => {
+    const { names, world, controller, live } = setup(80);
+    controller.sync(names.map(column));
+    world.flush();
+    await drain();
+
+    world.scrollTo(30 * COLUMN_WIDTH);
+    await drain();
+    // Home and back to the end, then all of it at once.
+    world.scrollUndelivered(0);
+    world.scrollTo(80 * COLUMN_WIDTH - VIEWPORT);
+    await drain();
+    expect([...live.keys()].sort()).toEqual(names.slice(68).sort());
+  });
+
   it('bounds charts at the width of the view plus both margins after a sweep', async () => {
     const { names, world, controller, live, created } = setup(300);
     controller.sync(names.map(column));

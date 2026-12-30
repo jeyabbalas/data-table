@@ -90,8 +90,9 @@ To disable visualizations entirely:
 await createDataTable({ container, source, visualizations: false });
 ```
 
-With visualizations off, column headers still show column stats but no
-chart.
+With visualizations off, a column header has no chart and no summary of its
+values. It still shows the row count, `892 / 1,234 rows` while a filter is
+active, and a [custom stats panel](./stats-panels.md) if you register one.
 
 ## Charts on wide tables
 
@@ -170,8 +171,13 @@ and selection.
 **Detail region — lines 2+.** Normally the type-specific summary
 (`min · med · max`, `12 unique`, a date range …), computed on the
 filtered rows; for a nested column, its type (`x double · y double · tier
-varchar`). When the column's **own** filter has a chart
-representation, the detail instead shows the committed selection:
+varchar`). It says `all values: …` only when the smallest and largest are
+equal, and `0%` or `100%` only when that is exact: one `false` among 1,000
+rows reads `99% true`. Timestamps of one day show their times,
+`2024-05-01 08:00:00 – 17:26:06`.
+
+When the column's **own** filter has a chart representation, the detail
+instead shows the committed selection:
 
 ```
 1,500 / 10,000 rows        ← after all filters (same on every column)
@@ -205,9 +211,14 @@ and the funnel indicator still reflect them:
   as their own segment and rolls the rest into Other, whose total it knows
   but whose membership it does not — so `IN`/`=` on a folded value would
   undercount, and `NOT IN` would overcount by exactly that value's rows.
-  Rather than state a wrong number, the detail is omitted. Filters built
-  by the chart's own gestures are always countable, including the
-  `NOT IN` that clicking Other emits.
+  Rather than state a wrong number, the detail is omitted. The filter a
+  click makes is always countable, including the `NOT IN` that clicking
+  Other emits.
+
+On a categorical column, `Ctrl`/`Cmd`-click adds a segment to the column's
+filter, or takes it off. It starts from the filter in force, however that
+was made, and leaves the values in it that have no segment of their own as
+they are. A pattern has no values to add to, so there it is a plain click.
 
 A continuous histogram can only draw bin-aligned brushes, so a range
 filter created through the panel or API snaps its drawn brush (and the

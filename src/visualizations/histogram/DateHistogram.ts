@@ -70,6 +70,9 @@ function filterBoundMs(value: unknown): number {
   ).getTime();
 }
 
+/** The smallest and largest date of some rows, or nulls when the chart can draw none. */
+type ValueRange = Pick<DateHistogramData, 'min' | 'max'>;
+
 // =========================================
 // DateHistogram Class
 // =========================================
@@ -126,11 +129,14 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
 
   /**
    * Fetch foreground data aligned to the cached initialData bin structure.
+   *
+   * `rows` is the range of the rows that pass the filters, for the stats:
+   * `data` keeps the unfiltered range, which the axis is drawn from.
    */
   private async fetchAlignedForeground(
     filters: Filter[],
     seq: number,
-  ): Promise<DateHistogramData | null> {
+  ): Promise<{ data: DateHistogramData; rows?: ValueRange } | null> {
     const initial = this.initialData!;
     const { tableName, bridge } = this.options;
     const col = this.column.name;
@@ -142,7 +148,9 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
 
     if (initial.bins.length === 0) {
       const maxBins = this.options.maxBins ?? 15;
-      return fetchDateHistogramData(tableName, col, filters, bridge, maxBins, allChartable);
+      return {
+        data: await fetchDateHistogramData(tableName, col, filters, bridge, maxBins, allChartable),
+      };
     }
 
     if (initial.isNumericBinning && initial.min && initial.max) {
@@ -165,15 +173,18 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
       if (seq !== this.fetchSequence || this.destroyed) return null;
 
       return {
-        bins: fgBins,
-        nullCount: fgStats.nullCount,
-        min: initial.min,
-        max: initial.max,
-        total: fgStats.count + fgStats.nullCount,
-        interval: initial.interval,
-        isSingleValue: initial.isSingleValue,
-        isNumericBinning: true,
-        nonFiniteCount: fgStats.nonFiniteCount,
+        data: {
+          bins: fgBins,
+          nullCount: fgStats.nullCount,
+          min: initial.min,
+          max: initial.max,
+          total: fgStats.count + fgStats.nullCount,
+          interval: initial.interval,
+          isSingleValue: initial.isSingleValue,
+          isNumericBinning: true,
+          nonFiniteCount: fgStats.nonFiniteCount,
+        },
+        rows: fgStats,
       };
     } else {
       const [rawFgBins, fgStats] = await Promise.all([
@@ -194,15 +205,18 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
       }));
 
       return {
-        bins: fgBins,
-        nullCount: fgStats.nullCount,
-        min: initial.min,
-        max: initial.max,
-        total: fgStats.count + fgStats.nullCount,
-        interval: initial.interval,
-        isSingleValue: initial.isSingleValue,
-        isNumericBinning: false,
-        nonFiniteCount: fgStats.nonFiniteCount,
+        data: {
+          bins: fgBins,
+          nullCount: fgStats.nullCount,
+          min: initial.min,
+          max: initial.max,
+          total: fgStats.count + fgStats.nullCount,
+          interval: initial.interval,
+          isSingleValue: initial.isSingleValue,
+          isNumericBinning: false,
+          nonFiniteCount: fgStats.nonFiniteCount,
+        },
+        rows: fgStats,
       };
     }
   }
@@ -228,16 +242,18 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
     try {
       const allFilters = this.options.filters;
       const hasAnyFilter = allFilters.length > 0;
+      let rows: ValueRange | undefined;
 
       if (hasAnyFilter) {
         // Any filter active → show ghost (initialData) behind filtered foreground
         if (!(await this.ensureInitialData(seq))) return;
 
-        const fgData = await this.fetchAlignedForeground(allFilters, seq);
-        if (!fgData) return;
+        const foreground = await this.fetchAlignedForeground(allFilters, seq);
+        if (!foreground) return;
 
         this.backgroundData = this.initialData;
-        this.data = fgData;
+        this.data = foreground.data;
+        rows = foreground.rows;
       } else {
         // Branch A: no filters → simple fetch, cache initial
         const maxBins = this.options.maxBins ?? 15;
@@ -262,7 +278,7 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
       }
 
       // Emit column stats for default stats display
-      this.emitDefaultStats();
+      this.emitDefaultStats(rows);
 
       // Sync visual state from filter (e.g., panel-created range → brush overlay)
       if (this.isFilterUpdate || hasAnyFilter) {
@@ -293,20 +309,23 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
   }
 
   /**
-   * Emit computed column stats via onDefaultStatsChange callback.
+   * Emit computed column stats via onDefaultStatsChange callback, with the
+   * range of the rows that pass the filters, `rows`, which `data` lacks when
+   * its bars are aligned to the unfiltered ones.
    */
-  private emitDefaultStats(): void {
+  private emitDefaultStats(rows?: ValueRange): void {
     if (!this.data || !this.options.onDefaultStatsChange) return;
 
     const bgTotal = this.backgroundData?.total ?? null;
+    const { min, max } = rows ?? this.data;
     const stats: TemporalColumnStats = {
       kind: 'temporal',
       totalRows: bgTotal ?? this.data.total,
       nonNullCount: this.data.total - this.data.nullCount,
       nullCount: this.data.nullCount,
       filteredTotalRows: bgTotal !== null ? this.data.total : null,
-      min: this.data.min ? this.data.min.toISOString() : null,
-      max: this.data.max ? this.data.max.toISOString() : null,
+      min: min ? min.toISOString() : null,
+      max: max ? max.toISOString() : null,
       nonFiniteCount: this.data.nonFiniteCount ?? 0,
     };
     this.options.onDefaultStatsChange(stats);

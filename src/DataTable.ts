@@ -851,16 +851,22 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
 
   // Table-wide line 1 for stats slots with no per-column stats: columns
   // without a visualization, and viz columns before their first fetch lands.
+  const tableWideLine1 = (): string => {
+    const tr = state.totalRows.get();
+    return state.filters.get().length > 0
+      ? messages.statistics.filteredRowCount(state.filteredRows.get(), tr)
+      : messages.statistics.rowCount(tr);
+  };
   // escapeHtml: messages.* are consumer-overridable functions whose return
   // value lands in innerHTML.
-  const tableWideLine1Html = (): string => {
-    const prefix = opts.classPrefix ?? 'dt';
-    const tr = state.totalRows.get();
-    const text =
-      state.filters.get().length > 0
-        ? messages.statistics.filteredRowCount(state.filteredRows.get(), tr)
-        : messages.statistics.rowCount(tr);
-    return `<span class="${prefix}-stats-line1">${escapeHtml(text)}</span>`;
+  const tableWideLine1Html = (): string =>
+    `<span class="${opts.classPrefix ?? 'dt'}-stats-line1">${escapeHtml(tableWideLine1())}</span>`;
+  // With `visualizations: false` a header keeps the plain text it was made
+  // with: line 1 is all it has, and an element for it would be one more for
+  // each column of a wide table.
+  const showTableWideLine1 = (statsEl: HTMLElement): void => {
+    if (opts.visualizations === false) statsEl.textContent = tableWideLine1();
+    else statsEl.innerHTML = tableWideLine1Html();
   };
 
   if (opts.visualizations !== false) {
@@ -1164,7 +1170,7 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
   const resetStatsSlot = (header: ColumnHeader): void => {
     const renderChartStats = chartStatsRenderers.get(header.getColumn().name);
     if (renderChartStats) renderChartStats();
-    else header.getStatsElement().innerHTML = tableWideLine1Html();
+    else showTableWideLine1(header.getStatsElement());
   };
 
   /**
@@ -1299,17 +1305,6 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
       statsPanelCoordinator = new StatsPanelCoordinator(state, undefined, actions);
     }
 
-    // Per-column work (viz instances + custom stats panels) is gated by the
-    // `visualizations` opt; the coordinator above is now wired regardless so
-    // the public `filterChange` event always carries a fresh row count.
-    if (!vizController) {
-      // No vizs created and no syncExistingFilters call below — reset
-      // pendingVizInit so loadDataImpl doesn't await a stale promise from a
-      // previous attach pass.
-      pendingVizInit = Promise.resolve();
-      return;
-    }
-
     const mounted = new Set(tableContainer.getColumnWindow().mountedColumns.get());
     const vizColumns: ColumnSchema[] = [];
     for (const header of headers) {
@@ -1325,24 +1320,26 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
       // A header that carried over has its slot as it was: its chart's, its
       // panel's, or the table-wide count `refreshNonVizStats` keeps current.
       // Otherwise the table-wide count, until the column's chart exists.
-      if (!hasPanel && !carriedOver) header.getStatsElement().innerHTML = tableWideLine1Html();
+      if (!hasPanel && !carriedOver) showTableWideLine1(header.getStatsElement());
     }
 
     // Destroys the charts that do not carry over, then creates the ones in
-    // view.
-    vizController.sync(vizColumns, kept);
+    // view. There is no controller, and no chart, with `visualizations: false`.
+    vizController?.sync(vizColumns, kept);
 
     // Rebroadcast any filters already in state (e.g., restored from session)
-    // to a new relation. Both coordinators return a Promise; we feed those
-    // into pendingVizInit so loadDataImpl can await them in parallel with the
-    // table body's first SELECT. Errors per task are swallowed by allSettled
-    // below — viz fetch errors already route via options.onError → 'error'
-    // event with source: 'visualization'; panel errors via source:
-    // 'stats-panel'; the count query in updateFilteredRowCount is
-    // best-effort. A column change on the same relation needs none of this:
-    // charts and panels that carried over are current, and new ones are made
-    // with the filters in force.
-    const initPromises: Promise<unknown>[] = [vizController.whenWaveSettled()];
+    // to a new relation, and count the rows they keep of it: an edited
+    // derived column can keep others under the same filters. Both
+    // coordinators return a Promise; we feed those into pendingVizInit so
+    // loadDataImpl can await them in parallel with the table body's first
+    // SELECT. Errors per task are swallowed by allSettled below — viz fetch
+    // errors already route via options.onError → 'error' event with source:
+    // 'visualization'; panel errors via source: 'stats-panel'; the count
+    // query in updateFilteredRowCount is best-effort. A column change on the
+    // same relation needs none of this: charts and panels that carried over
+    // are current, and new ones are made with the filters in force.
+    const initPromises: Promise<unknown>[] = [];
+    if (vizController) initPromises.push(vizController.whenWaveSettled());
     if (relationChanged) {
       initPromises.push(
         coordinator.syncExistingFilters(),
@@ -1576,42 +1573,36 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
     if (statsPanelTimer !== null) clearTimeout(statsPanelTimer);
     statsPanelTimer = setTimeout(buildMountedStatsPanels, STATS_PANEL_SETTLE_MS);
   };
-  if (vizController) {
-    const columnWindow = tableContainer.getColumnWindow();
-    unsubscribes.push(columnWindow.mountedColumns.subscribe(syncStatsPanels));
-    // Build the charts and panels skipped during a derived-column change: the
-    // charts now, the panels once the mounted columns hold still. After a
-    // success the attach pass that follows builds them anyway; after a
-    // failure nothing else would. A task rather than a microtask, so it runs
-    // after the state update that follows the change and the attach pass it
-    // schedules.
-    actions.setOnRelationSettled(() => {
-      setTimeout(() => {
-        if (destroyed) return;
-        vizController?.requeueWanted();
-        syncStatsPanels(columnWindow.mountedColumns.get());
-      }, 0);
-    });
-  }
+  const columnWindow = tableContainer.getColumnWindow();
+  unsubscribes.push(columnWindow.mountedColumns.subscribe(syncStatsPanels));
+  // Build the charts and panels skipped during a derived-column change: the
+  // charts now, the panels once the mounted columns hold still. After a
+  // success the attach pass that follows builds them anyway; after a
+  // failure nothing else would. A task rather than a microtask, so it runs
+  // after the state update that follows the change and the attach pass it
+  // schedules.
+  actions.setOnRelationSettled(() => {
+    setTimeout(() => {
+      if (destroyed) return;
+      vizController?.requeueWanted();
+      syncStatsPanels(columnWindow.mountedColumns.get());
+    }, 0);
+  });
 
   // Keep the row-count stats line live for every column without a live
-  // chart: columns with no visualization (e.g. uuid), and chart columns out
-  // of view, whose charts do not exist. A live chart refreshes its own stats
-  // via the `onDefaultStatsChange` callback in `createVizForColumn`. A column
-  // with a custom stats panel — chart or not — is skipped because the panel
-  // owns the slot and receives filter updates from `StatsPanelCoordinator`
-  // directly.
+  // chart: columns with no visualization (e.g. uuid, or every column with
+  // `visualizations: false`), and chart columns out of view, whose charts do
+  // not exist. A live chart refreshes its own stats via the
+  // `onDefaultStatsChange` callback in `createVizForColumn`. A column with a
+  // custom stats panel — chart or not — is skipped because the panel owns the
+  // slot and receives filter updates from `StatsPanelCoordinator` directly.
   const refreshNonVizStats = (): void => {
     if (destroyed) return;
     if (!state.tableName.get()) return;
     const headers = tableContainer.getColumnHeaders();
     for (const header of headers) {
       const column = header.getColumn();
-      // With visualizations off, a column that would have had a chart is
-      // skipped, as it always was.
-      if (
-        vizController ? vizController.hasLiveViz(column.name) : vizRegistry.isApplicable(column)
-      ) {
+      if (vizController?.hasLiveViz(column.name)) {
         // A live chart without stats of its own shows the table-wide count
         // too.
         chartsWithoutStats.get(column.name)?.();
@@ -1626,7 +1617,7 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
         if (!panel.isDestroyed()) continue;
         activeStatsPanels.delete(column.name);
       }
-      header.getStatsElement().innerHTML = tableWideLine1Html();
+      showTableWideLine1(header.getStatsElement());
     }
   };
   // `filters` and `filteredRows` both change in one filter cycle, in the

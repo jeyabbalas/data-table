@@ -63,7 +63,8 @@ export type NestedExtractKind = 'value' | 'length' | 'tag';
  *   quotes; a number, boolean, object or array as its JSON text; JSON `null`
  *   as NULL.
  * - `'number'`: that text as a DOUBLE, NULL where it is not a number. A JSON
- *   string holding a number counts; a boolean does not.
+ *   string holding a number counts; a boolean does not. A DOUBLE rounds
+ *   integers past 2^53: read long ids as `'string'`.
  * - `'boolean'`: that text as a BOOLEAN, NULL where it is not one.
  * - `'json'`: `json_extract`, a JSON value, so objects and arrays stay
  *   inspectable.

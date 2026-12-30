@@ -81,7 +81,11 @@ afterEach(() => {
 
 const ROW = SHOWCASE.DEMO;
 
-async function mountTable(): Promise<{ table: DataTable; container: HTMLElement }> {
+/** A table over `data`, a table of `rows` rows in the harness's database. */
+async function mountOn(
+  data: Pick<LoadResult, 'tableName' | 'schema'>,
+  rows: number,
+): Promise<{ table: DataTable; container: HTMLElement }> {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const table = await createDataTable({
@@ -93,16 +97,22 @@ async function mountTable(): Promise<{ table: DataTable; container: HTMLElement 
     exportDialog: false,
     visualizations: false,
   });
-  table.state.tableName.set(loaded.tableName);
-  table.state.baseTableName.set(loaded.tableName);
-  table.state.totalRows.set(MANIFEST.rowCount);
-  table.state.filteredRows.set(MANIFEST.rowCount);
-  initializeColumnsFromSchema(table.state, loaded.schema);
-  // The DEMO row's cells, read and rendered.
-  await vi.waitFor(() => expect(cell(container, ROW, 'point').textContent).toContain('gold'), {
-    timeout: 10_000,
-  });
+  table.state.tableName.set(data.tableName);
+  table.state.baseTableName.set(data.tableName);
+  table.state.totalRows.set(rows);
+  table.state.filteredRows.set(rows);
+  initializeColumnsFromSchema(table.state, data.schema);
   return { table, container };
+}
+
+async function mountTable(): Promise<{ table: DataTable; container: HTMLElement }> {
+  const mounted = await mountOn(loaded, MANIFEST.rowCount);
+  // The DEMO row's cells, read and rendered.
+  await vi.waitFor(
+    () => expect(cell(mounted.container, ROW, 'point').textContent).toContain('gold'),
+    { timeout: 10_000 },
+  );
+  return mounted;
 }
 
 function cell(container: HTMLElement, row: number, column: string): HTMLElement {
@@ -223,6 +233,30 @@ describe('the value inspector through createDataTable (real DuckDB, nested fixtu
     expect([...table.state.selectedRows.get()]).toEqual([2]);
     expect(table.state.focusedCell.get()).toEqual({ row: ROW, column: 'people' });
     escapeBackToGrid(container, 'people');
+    await table.destroy();
+  }, 30_000);
+
+  it('adds a long id inside JSON as a column with every digit', async () => {
+    // Ids that differ in the last digit, as snowflake ids do: one DOUBLE.
+    const ids = ['1838275613270274049', '1838275613270274050'];
+    await harness!.conn.query(
+      `CREATE TABLE posts AS SELECT i AS __rowid__, CAST('{"id":' || (${ids[0]} + i) || '}' AS JSON) AS post
+       FROM range(2) t(i)`,
+    );
+    const post = { name: 'post', type: 'string', nullable: true, originalType: 'JSON' } as const;
+    const { table, container } = await mountOn({ tableName: 'posts', schema: [post] }, 2);
+    await vi.waitFor(() => expect(cell(container, 1, 'post').textContent).toContain(ids[1]), {
+      timeout: 10_000,
+    });
+
+    cell(container, 0, 'post').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await treeShown(container, [`post: json, 1 key, {id: ${ids[0]}}`, `id: ${ids[0]}`]);
+    const item = panel(container)!.querySelectorAll('[role="treeitem"]')[1]!;
+    item.querySelector<HTMLButtonElement>('.dt-value-tree__add')!.click();
+    await vi.waitFor(() =>
+      expect(table.state.schema.get().map((c) => c.name)).toEqual(['post', 'post_id']),
+    );
+    expect(await table.actions.getColumnValues('post_id')).toEqual(ids);
     await table.destroy();
   }, 30_000);
 });

@@ -1034,11 +1034,23 @@ function sliceOf(json: JsonNode, { start, end }: ValueTreeBucket): JsonNode {
   return json;
 }
 
-/** How a value inside JSON or VARIANT is read as a column, by the kind of the one shown. */
+/**
+ * How a value inside JSON or VARIANT is read as a column, by the kind of the
+ * one shown. A number DOUBLE does not hold is read as text: an integer past
+ * 2^53, which would be rounded, two long ids to one, and `1e400`, which
+ * would be infinite. A long decimal is not: DuckDB's JSON functions read it
+ * as a DOUBLE themselves, so its text has the same digits.
+ */
 function jsonLeafOf(node: ValueTreeNode): JsonLeafKind {
   switch (node.json.kind) {
-    case 'number':
-      return 'number';
+    case 'number': {
+      const { raw } = node.json;
+      const value = Number(raw);
+      const isHeld = /^-?\d+$/.test(raw)
+        ? Number.isSafeInteger(value)
+        : Number.isFinite(value) || !/\d/.test(raw); // no digits: `NaN`, `-inf`
+      return isHeld ? 'number' : 'string';
+    }
     case 'boolean':
       return 'boolean';
     case 'object':

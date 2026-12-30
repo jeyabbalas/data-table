@@ -874,6 +874,36 @@ describe('ValueInspector', () => {
       inspector.destroy();
     });
 
+    // DOUBLE, which 'number' reads as, holds every integer up to 2^53 only. A
+    // long decimal stays a number: DuckDB's JSON reads it as a double, so its
+    // text has the same digits.
+    it.each([
+      ['9007199254740991', 'number'],
+      ['9007199254740993', 'string'],
+      ['-9007199254740993', 'string'],
+      // A double itself, but the ids beside it are not.
+      ['1838275613270274048', 'string'],
+      ['170141183460469231731687303715884105727', 'string'],
+      ['1e400', 'string'],
+      ['1.5', 'number'],
+      ['1e21', 'number'],
+      ['0.1234567890123456789', 'number'],
+      ['NaN', 'number'],
+      ['-inf', 'number'],
+    ])('inside JSON, reads the number %s as a %s', async (raw, jsonLeaf) => {
+      const extract = extractHook();
+      const { bridge } = makeBridge(() => jsonRow(`{"id":${raw}}`));
+      const inspector = mount(bridge, { extract });
+      openOn(inspector, { name: 'doc', type: 'string', nullable: true, originalType: 'JSON' });
+      await settle();
+      await nextFrame();
+      items(inspector)[1]!.querySelector<HTMLButtonElement>('.dt-value-tree__add')!.click();
+      expect(extract.onExtract).toHaveBeenLastCalledWith(
+        expect.objectContaining({ path: ['id'], extract: 'value', jsonLeaf }),
+      );
+      inspector.destroy();
+    });
+
     it('offers nothing on a bucket', async () => {
       const list: ColumnSchema = {
         name: 'long_list',

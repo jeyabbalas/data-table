@@ -220,7 +220,8 @@ a JSON key in the wrong case reads NULL in every row. `extract` reads the value
 or a union's `'tag'`; `jsonLeaf` says how a value inside JSON reads
 (`'string'`, `'number'`, `'boolean'` or `'json'`; `'number'` and `'boolean'`
 cast the value's text, so `"12.5"` reads as 12.5 and `1`, `0` and `"true"` as
-booleans). The default name, such as
+booleans). A `'number'` is a `DOUBLE`, which rounds integers past 2^53: read
+long ids as `'string'`, which keeps every digit. The default name, such as
 `point_x`, needs no quoting and gets `_2`, `_3` when taken; pass `name` to
 choose one. Extracts of one column stay together in the order made
 (`point, point_x, point_y`), a pinned source's go right after the pinned
@@ -260,7 +261,9 @@ text or number field (not the "Read as" select) or `Ctrl/Cmd+Enter` adds it.
 
 The value inspector does the same for the node it is on: its footer's "Add as
 column", "Add length as column", "Add size as column" and "Add tag as column",
-a row's "+" on hover, or `Ctrl/Cmd+Enter`. From either, the column goes right
+a row's "+" on hover, or `Ctrl/Cmd+Enter`. Inside JSON it reads the value as
+the kind of the one shown: a number as `'number'`, or, for an integer past
+2^53, as `'string'`. From either, the column goes right
 after its source as one undo entry, the cursor moves to it, on its header
 from the panel or on the inspected row from the inspector, the view scrolls
 to it and the live region says "Column point_x added". A failure stays in

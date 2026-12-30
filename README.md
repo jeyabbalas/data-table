@@ -471,7 +471,7 @@ degradations like `STYLESHEET_MISSING` / `PERSISTENCE_UNAVAILABLE`:
 
 ```ts
 table.on('error', ({ error, source }) => {
-  if (error.code === 'PARSE_FAILED') toast('Could not read that file.');
+  if (error.code === 'LOAD_PARSE_FAILED') toast('Could not read that file.');
   else if (source === 'persistence') console.warn(error);
   else reportToSentry(error);
 });

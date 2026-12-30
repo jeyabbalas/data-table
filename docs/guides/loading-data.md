@@ -709,7 +709,7 @@ export. It survives sort, filter, and derived-column add / remove;
 only a fresh `loadData()` reassigns it.
 
 If your source already contains a column named `__rowid__`, the loader
-rejects with `LoadError('RESERVED_COLUMN_NAME')`. Rename the source
+rejects with `LoadError('LOAD_RESERVED_COLUMN_NAME')`. Rename the source
 column (e.g. to `_rowid_orig`) and reload.
 
 The synthetic column is hidden from the rendered grid by default and
@@ -731,7 +731,7 @@ for a runnable demo.
 - **A bare file name is not a URL.** `'data.csv'` rejects with `SOURCE_AMBIGUOUS`; write `'./data.csv'` or `'/data.csv'`. Relative URLs resolve against `window.location.href`, not the page's `<base href>`. A `file:` URL is fetched like any other, which browsers refuse from a web page; pass the `File` instead.
 - **CORS and redirects.** `fetch()` uses default redirect handling and CORS enforcement. For cross-origin loads, the server must send `Access-Control-Allow-Origin`.
 - **Reloading doesn't reset columns.** If the new dataset has a different schema, old column visibility/width settings may dangle until the session is cleared. Call `table.clearSession()` before a schema change.
-- **Source must not contain a column named `__rowid__`.** That name is reserved for the synthetic row id. The loader throws `LoadError('RESERVED_COLUMN_NAME')` rather than silently rename or overwrite.
+- **Source must not contain a column named `__rowid__`.** That name is reserved for the synthetic row id. The loader throws `LoadError('LOAD_RESERVED_COLUMN_NAME')` rather than silently rename or overwrite.
 - **Peak memory during a large swap.** `loadData()` drops the previous DuckDB base table after the new one is live (or replaces it atomically when the `tableName` matches), so the catalog stays clean across reloads. While the new load is in flight, both buffers coexist briefly — for very large dataset swaps where peak main-thread memory matters, `destroy()` + recreate releases the previous buffers earlier.
 - **Progress is coarse.** There is one report per stage (`reading` 0%, `parsing` 25%, `indexing` 90%) and no byte or row counts, so a large file stays at 25% for most of its load.
 

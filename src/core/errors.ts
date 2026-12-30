@@ -141,7 +141,7 @@ export class QueryError extends DataTableError {
  * @example
  * try { await table.loadData(file); }
  * catch (err) {
- *   if (err instanceof LoadError && err.code === 'PARSE_FAILED') {
+ *   if (err instanceof LoadError && err.code === 'LOAD_PARSE_FAILED') {
  *     toast('That file does not look like a valid CSV/JSON/Parquet.');
  *   }
  * }

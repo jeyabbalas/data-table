@@ -75,7 +75,7 @@ export type TableEvents = {
    *
    * @example
    * table.on('error', ({ error, source }) => {
-   *   if (error instanceof LoadError && error.code === 'PARSE_FAILED') {
+   *   if (error instanceof LoadError && error.code === 'LOAD_PARSE_FAILED') {
    *     toast('Could not read that file.');
    *   } else if (source === 'persistence') {
    *     // IDB failures are non-fatal; degrade quietly.

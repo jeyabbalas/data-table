@@ -326,7 +326,7 @@ query / persistence ones.
 ```ts
 table.on('error', ({ error, source }) => {
   if (source === 'stats-panel') reportPanelFailure(error);
-  else if (error.code === 'PARSE_FAILED') toast('Could not read that file.');
+  else if (error.code === 'LOAD_PARSE_FAILED') toast('Could not read that file.');
   else reportToSentry(error);
 });
 ```

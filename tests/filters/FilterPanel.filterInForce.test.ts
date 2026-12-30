@@ -357,3 +357,107 @@ describe('the filter panel of a boolean column', () => {
     ]);
   });
 });
+
+/**
+ * jsdom takes no typing, so half a value is told by a stubbed `badInput`
+ * here; `tests/browser/filter-panel.spec.ts` types one in Chromium.
+ */
+describe('Apply on controls that make no filter, over a filter in force', () => {
+  const range = (type: string): Filter => ({ type: 'range', column: c, ...VALUES[type]! });
+  const VALUES: Record<string, { min: string | number; max: string | number }> = {
+    DOUBLE: { min: 10, max: 20 },
+    DATE: { min: '2024-01-05', max: '2024-02-01' },
+    TIMESTAMP: { min: '2024-01-05T10:00', max: '2024-02-01T10:00' },
+    TIME: { min: '10:00:00', max: '20:00:00' },
+  };
+  const half = (box: HTMLInputElement) => {
+    box.value = '';
+    const validity = { badInput: true, valueMissing: false } as ValidityState;
+    Object.defineProperty(box, 'validity', { configurable: true, value: validity });
+  };
+
+  it.each(['DOUBLE', 'DATE', 'TIMESTAMP'])(
+    'keeps it and asks for the bound left out: %s',
+    (type) => {
+      open(type, range(type));
+      for (const i of [0, 1]) {
+        const box = boxes()[i]!;
+        const kept = box.value;
+        box.value = '';
+        const invalid = vi.fn();
+        box.addEventListener('invalid', invalid);
+        apply();
+        expect(state.filters.get()).toEqual([range(type)]);
+        expect(invalid).toHaveBeenCalledOnce();
+        expect(box.validity.valueMissing).toBe(true);
+        box.value = kept;
+        box.dispatchEvent(new Event('input'));
+        expect(box.required).toBe(false);
+      }
+    },
+  );
+
+  it.each(['DOUBLE', 'DATE', 'TIMESTAMP', 'TIME'])('keeps it over half a value: %s', (type) => {
+    open(type, range(type));
+    const box = boxes()[1]!;
+    const report = vi.spyOn(box, 'reportValidity');
+    half(box);
+    apply();
+    expect(state.filters.get()).toEqual([range(type)]);
+    expect(report).toHaveBeenCalledOnce();
+    // Half a value, not none: the browser says so by itself.
+    expect(box.required).toBe(false);
+  });
+
+  it.each(['DOUBLE', 'DATE', 'TIMESTAMP', 'TIME'])(
+    'removes it with every box empty: %s',
+    (type) => {
+      open(type, range(type));
+      for (const box of boxes()) box.value = '';
+      apply();
+      expect(state.filters.get()).toEqual([]);
+      expect(boxes().some((box) => box.required)).toBe(false);
+    },
+  );
+
+  it('takes one bound of a time, which is a filter', () => {
+    open('TIME', range('TIME'));
+    boxes()[1]!.value = '';
+    apply();
+    expect(state.filters.get()).toEqual([
+      { type: 'range', column: c, min: '10:00:00', max: Infinity },
+    ]);
+  });
+
+  it('does not ask for the second bound of an operator that has one', () => {
+    open('DOUBLE', range('DOUBLE'));
+    const select = all<HTMLSelectElement>('select')[0]!;
+    select.value = 'gte';
+    boxes()[1]!.value = '';
+    apply();
+    expect(state.filters.get()).toEqual([{ type: 'range', column: c, min: 10, max: Infinity }]);
+  });
+
+  it.each([
+    ['VARCHAR', 'regex', '[a', { type: 'pattern', column: c, pattern: 'a', mode: 'contains' }],
+    ['VARCHAR', 'regex', '(?=a)', { type: 'point', column: c, value: 'a' }],
+    ['UUID', 'exact', '3f33', { type: 'point', column: c, value: UUIDS[0]! }],
+  ] as [string, string, string, Filter][])(
+    'keeps it over a %s that is no %s, %s',
+    (type, mode, typed, filter) => {
+      open(type, filter);
+      all<HTMLSelectElement>('select')[0]!.value = mode;
+      const box = boxes()[0]!;
+      box.value = typed;
+      apply();
+      expect(state.filters.get()).toEqual([filter]);
+      expect(box.validationMessage).not.toBe('');
+      // Typing takes the message away, and an empty box the filter.
+      box.value = '';
+      box.dispatchEvent(new Event('input'));
+      expect(box.validationMessage).toBe('');
+      apply();
+      expect(state.filters.get()).toEqual([]);
+    },
+  );
+});

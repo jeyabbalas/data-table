@@ -312,6 +312,11 @@ again for the same column, until that column's filter changes.
   first control.
 - **Apply** makes the filter the controls say. While no control has changed
   since they showed the filter in force, it leaves that filter as it is.
+  Empty controls remove the filter.
+- **Incomplete input** changes nothing: "between" with one bound, half a
+  number or date, a regular expression or UUID that does not read as one. The
+  filter in force stays, and the browser says at the box what is wrong, in
+  its own language unless the text is one of `messages.filters.validation`.
 - **"Between"** keeps its upper bound, and a brush over a chart's inner bars
   leaves it out. The boxes show the same two numbers for both, and applying
   them after a change includes the bound.

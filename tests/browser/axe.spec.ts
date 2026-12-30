@@ -443,9 +443,14 @@ for (const theme of ['light', 'dark'] as const) {
   // text on blue), which a control that sets no colour of its own shows.
 
   test(`the filter panel is axe-clean in ${theme}`, async ({ page }) => {
-    // A number column's field, then a text column's, which has other controls.
+    // A number column's field, then a text column's, which has other controls
+    // and, over them, the words of a filter they cannot say.
     await mountTable(page, { columns: 6, rows: 50 });
     await setTableTheme(page, theme);
+    await page.evaluate(() => {
+      const { actions } = (window as unknown as TestWindow).__dt;
+      actions.addFilter({ type: 'set', column: 'c1', values: ['k1', 'k2'] });
+    });
     const panel = page.locator(`#${HOST_ID} .dt-filter-panel`);
     for (const column of ['c0', 'c1']) {
       await page
@@ -455,6 +460,9 @@ for (const theme of ['light', 'dark'] as const) {
       await settle(page);
       await assertDialogClean(page, `the filter panel on ${column}, ${theme}`);
       await expect(panel).toHaveAccessibleName(`Filter: ${column}`);
+      await expect(panel.locator('.dt-filter-field-note')).toBeVisible({
+        visible: column === 'c1',
+      });
       await page.keyboard.press('Escape');
       await expect(panel).toBeHidden();
     }

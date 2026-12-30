@@ -28,6 +28,13 @@ export interface FilterPanelFieldOptions {
   messages?: Strings;
 }
 
+/**
+ * What the controls say: a filter, `null` when they are empty, or
+ * `'incomplete'` when something in them is left out or is none of the
+ * column's values.
+ */
+type ControlsFilter = Filter | null | 'incomplete';
+
 /** Whether a range's bound is an open end, `±Infinity`. */
 function isOpen(bound: unknown): boolean {
   return typeof bound === 'number' && !Number.isFinite(bound);
@@ -184,9 +191,11 @@ export class FilterPanelField {
   }
 
   /**
-   * Wire Enter key on an input to trigger applyFilter.
+   * Make Enter in an input apply the filter, and typing in it take away what
+   * the last Apply said of it.
    */
-  private wireEnterKey(input: HTMLInputElement): void {
+  private wireInput(input: HTMLInputElement): void {
+    input.addEventListener('input', () => this.acceptInput(input));
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -244,8 +253,8 @@ export class FilterPanelField {
     updateLayout();
 
     select.addEventListener('change', () => updateLayout());
-    this.wireEnterKey(input1);
-    this.wireEnterKey(input2);
+    this.wireInput(input1);
+    this.wireInput(input2);
   }
 
   private createStringControls(): void {
@@ -277,7 +286,7 @@ export class FilterPanelField {
     c.appendChild(select);
     c.appendChild(input);
 
-    this.wireEnterKey(input);
+    this.wireInput(input);
   }
 
   private createBooleanControls(): void {
@@ -359,8 +368,8 @@ export class FilterPanelField {
     updateLayout();
 
     select.addEventListener('change', () => updateLayout());
-    this.wireEnterKey(input1);
-    this.wireEnterKey(input2);
+    this.wireInput(input1);
+    this.wireInput(input2);
   }
 
   private createTimeControls(): void {
@@ -390,8 +399,8 @@ export class FilterPanelField {
     c.appendChild(input1);
     c.appendChild(label2);
     c.appendChild(input2);
-    this.wireEnterKey(input1);
-    this.wireEnterKey(input2);
+    this.wireInput(input1);
+    this.wireInput(input2);
   }
 
   private createUuidControls(): void {
@@ -420,7 +429,7 @@ export class FilterPanelField {
     c.appendChild(select);
     c.appendChild(input);
 
-    this.wireEnterKey(input);
+    this.wireInput(input);
   }
 
   private createIntervalControls(): void {
@@ -437,7 +446,7 @@ export class FilterPanelField {
 
     c.appendChild(input);
 
-    this.wireEnterKey(input);
+    this.wireInput(input);
   }
 
   // =========================================
@@ -449,6 +458,10 @@ export class FilterPanelField {
    * they are as they were when they showed the filter in force: they may not
    * say all of it, as for two values picked on a chart, or not to the end, as
    * for a brush whose upper bound is left out.
+   *
+   * Empty controls remove the filter. Incomplete ones, such as "between" with
+   * one bound or half a date, leave it in force, and the browser says at the
+   * box what is wrong.
    */
   applyFilter(): void {
     if (this.destroyed) return;
@@ -471,7 +484,9 @@ export class FilterPanelField {
     }
 
     // Build type-specific filter
+    for (const input of this.controlsContainer.querySelectorAll('input')) this.acceptInput(input);
     const filter = this.buildTypeFilter();
+    if (filter === 'incomplete') return;
     if (filter) {
       this.setFilter(filter);
     } else {
@@ -497,6 +512,34 @@ export class FilterPanelField {
     });
   }
 
+  /**
+   * Have the browser say at `input` why it makes no filter: `message`, or in
+   * the browser's own words that it is empty or holds half a value.
+   */
+  private refuseInput(input: HTMLInputElement, message = ''): 'incomplete' {
+    input.setCustomValidity(message);
+    input.required = !message && !input.validity.badInput;
+    input.reportValidity();
+    return 'incomplete';
+  }
+
+  /** Take back what {@link refuseInput} said of `input`. */
+  private acceptInput(input: HTMLInputElement): void {
+    input.setCustomValidity('');
+    input.required = false;
+  }
+
+  /**
+   * The texts of `boxes`, `null` when all are empty, or `'incomplete'` when
+   * one holds half a value or, unless `mayBeOpen`, is empty.
+   */
+  private readBoxes(boxes: HTMLInputElement[], mayBeOpen = false): string[] | null | 'incomplete' {
+    const isHalf = (box: HTMLInputElement) => box.validity.badInput;
+    if (boxes.every((box) => !box.value && !isHalf(box))) return null;
+    const wrong = boxes.find((box) => isHalf(box) || (!mayBeOpen && !box.value));
+    return wrong ? this.refuseInput(wrong) : boxes.map((box) => box.value);
+  }
+
   private getNullToggleValue(): string {
     const radios = this.nullGroup.querySelectorAll(
       'input[type="radio"]',
@@ -507,7 +550,7 @@ export class FilterPanelField {
     return 'any';
   }
 
-  private buildTypeFilter(): Filter | null {
+  private buildTypeFilter(): ControlsFilter {
     const type = this.column.type;
 
     if (type === 'integer' || type === 'float' || type === 'decimal') {
@@ -528,27 +571,19 @@ export class FilterPanelField {
     return null;
   }
 
-  private buildNumericFilter(): Filter | null {
-    const select = this.controlsContainer.querySelector('select') as HTMLSelectElement;
-    const inputs = this.controlsContainer.querySelectorAll(
-      'input[type="number"]',
-    ) as NodeListOf<HTMLInputElement>;
-    const mode = select.value;
-    const val1 = inputs[0]?.value.trim();
-    const val2 = inputs[1]?.value.trim();
-
-    if (!val1) return null;
+  private buildNumericFilter(): ControlsFilter {
+    const mode = this.controlsContainer.querySelector('select')!.value;
+    const texts = this.readBoxes(this.boxes().slice(0, mode === 'between' ? 2 : 1));
+    if (texts === null || texts === 'incomplete') return texts;
     // Digits a number would lose stay text, where the column can hold them.
-    const num1 = readTypedNumber(val1, this.column.originalType);
-    if (Number.isNaN(num1)) return null;
+    const [num1 = 0, num2 = 0] = texts.map((text) =>
+      readTypedNumber(text, this.column.originalType),
+    );
 
     const col = this.column.name;
 
     switch (mode) {
       case 'between': {
-        if (!val2) return null;
-        const num2 = readTypedNumber(val2, this.column.originalType);
-        if (Number.isNaN(num2)) return null;
         // Allow min > max — DuckDB will correctly return 0 rows
         return { type: 'range', column: col, min: num1, max: num2, maxInclusive: true };
       }
@@ -569,7 +604,7 @@ export class FilterPanelField {
     }
   }
 
-  private buildStringFilter(): Filter | null {
+  private buildStringFilter(): ControlsFilter {
     const select = this.controlsContainer.querySelector('select') as HTMLSelectElement;
     const input = this.controlsContainer.querySelector('input[type="text"]') as HTMLInputElement;
     const mode = select.value;
@@ -582,24 +617,17 @@ export class FilterPanelField {
       const v = this.messages.filters.validation;
       // Defense-in-depth: cap regex length to prevent expensive compilation
       if (value.length > 1000) {
-        input.setCustomValidity(v.regexTooLong);
-        input.reportValidity();
-        return null;
+        return this.refuseInput(input, v.regexTooLong);
       }
       // Block RE2-unsupported features (DuckDB uses RE2, not JavaScript RegExp)
       if (/\(\?[=!<]|\\[1-9]/.test(value)) {
-        input.setCustomValidity(v.regexUnsupported);
-        input.reportValidity();
-        return null;
+        return this.refuseInput(input, v.regexUnsupported);
       }
       try {
         new RegExp(value);
       } catch {
-        input.setCustomValidity(v.regexInvalid);
-        input.reportValidity();
-        return null;
+        return this.refuseInput(input, v.regexInvalid);
       }
-      input.setCustomValidity('');
     }
 
     const col = this.column.name;
@@ -671,22 +699,16 @@ export class FilterPanelField {
     return null;
   }
 
-  private buildDateFilter(): Filter | null {
-    const select = this.controlsContainer.querySelector('select') as HTMLSelectElement;
-    const inputs = this.controlsContainer.querySelectorAll(
-      'input[type="date"], input[type="datetime-local"]',
-    ) as NodeListOf<HTMLInputElement>;
-    const mode = select.value;
-    const val1 = inputs[0]?.value;
-    const val2 = inputs[1]?.value;
-
-    if (!val1) return null;
+  private buildDateFilter(): ControlsFilter {
+    const mode = this.controlsContainer.querySelector('select')!.value;
+    const texts = this.readBoxes(this.boxes().slice(0, mode === 'between' ? 2 : 1));
+    if (texts === null || texts === 'incomplete') return texts;
+    const [val1 = '', val2 = ''] = texts;
 
     const col = this.column.name;
 
     switch (mode) {
       case 'between': {
-        if (!val2) return null;
         return { type: 'range', column: col, min: val1, max: val2, maxInclusive: true };
       }
       case 'eq':
@@ -715,14 +737,10 @@ export class FilterPanelField {
     }
   }
 
-  private buildTimeFilter(): Filter | null {
-    const inputs = this.controlsContainer.querySelectorAll(
-      'input[type="time"]',
-    ) as NodeListOf<HTMLInputElement>;
-    const val1 = inputs[0]?.value;
-    const val2 = inputs[1]?.value;
-
-    if (!val1 && !val2) return null;
+  private buildTimeFilter(): ControlsFilter {
+    const texts = this.readBoxes(this.boxes(), true);
+    if (texts === null || texts === 'incomplete') return texts;
+    const [val1 = '', val2 = ''] = texts;
 
     const col = this.column.name;
     // A TIME WITH TIME ZONE is compared by its time of day as written, as
@@ -743,13 +761,13 @@ export class FilterPanelField {
       type: 'range',
       column: col,
       min: -Infinity,
-      max: val2!,
+      max: val2,
       maxInclusive: true,
       ...timeOfDay,
     };
   }
 
-  private buildUuidFilter(): Filter | null {
+  private buildUuidFilter(): ControlsFilter {
     const select = this.controlsContainer.querySelector('select') as HTMLSelectElement;
     const input = this.controlsContainer.querySelector('input[type="text"]') as HTMLInputElement;
     const mode = select.value;
@@ -762,11 +780,8 @@ export class FilterPanelField {
     if (mode === 'exact') {
       const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
       if (!uuidRegex.test(value)) {
-        input.setCustomValidity(this.messages.filters.validation.uuidInvalid);
-        input.reportValidity();
-        return null;
+        return this.refuseInput(input, this.messages.filters.validation.uuidInvalid);
       }
-      input.setCustomValidity('');
       return { type: 'point', column: col, value };
     }
     return { type: 'pattern', column: col, pattern: value, mode: 'contains' };
@@ -1050,8 +1065,7 @@ export class FilterPanelField {
         input.checked = true; // Boolean: all checked = no filter
       } else {
         input.value = '';
-        // Clear any stale custom validity (e.g., from regex/UUID validation errors)
-        input.setCustomValidity('');
+        this.acceptInput(input);
       }
     }
 

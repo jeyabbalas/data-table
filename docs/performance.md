@@ -83,7 +83,7 @@ holding the loaded data.
 
 The scrollbar is proportioned by a spacer element whose height is
 `min(totalRows × rowHeight, 15,000,000 px)` (`setTotalRows`,
-`src/table/VirtualScroller.ts:434-443`). The cap exists because browsers
+`src/table/VirtualScroller.ts:516-526`). The cap exists because browsers
 silently clamp element heights — Blink/WebKit saturate at ≈33,554,431 px,
 Gecko at ≈17,895,697 px — so an uncapped spacer stops growing partway
 through a large dataset and strands the scrollbar: before the cap, a
@@ -91,20 +91,23 @@ through a large dataset and strands the scrollbar: before the cap, a
 honors, and scrolling bottomed out near row ~1,048,576. Datasets at or
 below 468,750 rows at 32 px fit under the cap and scroll exactly as
 before, with `scrollTop` as the virtual position. Above it, the scroller
-maps physical scroll positions into virtual row space: deltas up to one
-viewport height (wheel, trackpad, keyboard) move linearly so native
+maps physical scroll positions into virtual row space: a wheel, a
+trackpad or a key moves the rows as far as it scrolls, so native
 scrolling feels unchanged, larger jumps (scrollbar thumb drags) map
 proportionally across the full range, and the two spaces reconcile
 exactly at the edges — `scrollTop` 0 is row 0, max scroll puts the last
-row fully in view. The mapping reads the measured `scrollHeight` at
-event time, so an engine that clamps below 15M px anyway (Chrome at high
-zoom) self-corrects. Rows are positioned with inline `top` rather than
+row fully in view. Chrome's limit is one of device pixels: on a screen of
+more than 2.2 of them to the CSS pixel, browser zoom included, as a Retina
+screen at 125%, the cap is `33,000,000 / devicePixelRatio` px, and follows
+a zoom. The row at the top of the view stays there through a zoom, a
+derived column added or removed, and a change of the row count. Rows are
+positioned with inline `top` rather than
 `transform: translateY`, which is float32 and quantizes to whole pixels
 above ~8.4M px.
 
 **This holds only while the container's height is bounded.** The height is
 read as `clientHeight` off the internal scroll element
-(`calculateVisibleRange`, `src/table/VirtualScroller.ts:353`), and that
+(`calculateVisibleRange`, `src/table/VirtualScroller.ts:424`), and that
 element inherits its size from the element you mount into. There is no
 `height` option and no fallback height in the library: sizing is entirely
 the host page's job.
@@ -116,7 +119,7 @@ auto-height parent resolves to `auto`, making the root content-sized. The
 scroll element (`flex: 1; min-height: 0`) then grows to its own content —
 and that content has the explicit `min(rowCount × rowHeight,
 15,000,000 px)` spacer height written onto it so the scrollbar is
-proportioned correctly (`setTotalRows`, `VirtualScroller.ts:434-443`). So
+proportioned correctly (`setTotalRows`, `VirtualScroller.ts:516-526`). So
 `clientHeight` comes back as the height of the entire spacer, the computed
 visible range covers every row under the cap, and the body treats that
 range like any other: it builds a DOM row — or a placeholder row — for

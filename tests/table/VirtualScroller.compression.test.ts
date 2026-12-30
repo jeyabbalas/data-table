@@ -203,12 +203,19 @@ describe('VirtualScroller scroll-space compression', () => {
     const scroller = createCompressedScroller();
     const scrollContainer = scroller.getScrollContainer();
 
-    for (const k of [0, 123, 500]) {
+    for (const { k, scrollTop } of [
+      { k: 0, scrollTop: 0 },
+      // Nearer an edge than a quarter of the scrollbar's way, the scrollbar
+      // keeps as far from it as the rows are, up to that quarter.
+      { k: 20, scrollTop: 640 },
+      { k: 123, scrollTop: MAX_SCROLL / 4 },
+      { k: 500, scrollTop: Math.round(((500 * ROW_HEIGHT) / MAX_V_TOP) * MAX_SCROLL) },
+      { k: 970, scrollTop: MAX_SCROLL - (MAX_V_TOP - 970 * ROW_HEIGHT) },
+    ]) {
       scroller.scrollToRow(k, 'start');
-      const virtualTarget = k * ROW_HEIGHT;
       expect(Math.floor(scroller.getVirtualScrollTop() / ROW_HEIGHT)).toBe(k);
-      expect(scroller.getVirtualScrollTop()).toBe(virtualTarget);
-      expect(scrollContainer.scrollTop).toBe(Math.round((virtualTarget / MAX_V_TOP) * MAX_SCROLL));
+      expect(scroller.getVirtualScrollTop()).toBe(k * ROW_HEIGHT);
+      expect(scrollContainer.scrollTop).toBe(scrollTop);
     }
 
     scroller.destroy();
@@ -454,5 +461,285 @@ describe('VirtualScroller scroll-space compression', () => {
     expect(scroller.getVirtualScrollTop()).toBe(800);
 
     scroller.destroy();
+  });
+
+  describe('keeps the row at the top through every change of height', () => {
+    it('when fewer rows bring the height under the cap', () => {
+      const scroller = createCompressedScroller();
+      const scrollContainer = scroller.getScrollContainer();
+      scroller.scrollToRow(40, 'start');
+
+      // 90 rows are 2,880 px, under the cap: `scrollTop` is the row position.
+      scroller.setTotalRows(90);
+      expect(scroller.getVirtualScrollTop()).toBe(40 * ROW_HEIGHT);
+      expect(scrollContainer.scrollTop).toBe(40 * ROW_HEIGHT);
+
+      scroller.destroy();
+    });
+
+    it('and shows the last rows when that row is gone', () => {
+      const scroller = createCompressedScroller();
+      scroller.scrollToRow(500, 'start');
+
+      scroller.setTotalRows(90);
+      expect(scroller.getVirtualScrollTop()).toBe(90 * ROW_HEIGHT - VIEWPORT_HEIGHT);
+      expect(scroller.getVisibleRange().end).toBe(90);
+
+      scroller.destroy();
+    });
+
+    it('when rows are added while the scrollbar is at its end', () => {
+      // At the cap exactly, then over it, then over it again.
+      const scroller = createCompressedScroller();
+      const scrollContainer = scroller.getScrollContainer();
+      scroller.setTotalRows(100);
+      scrollContainer.scrollTop = MAX_SCROLL;
+      scroller.refresh();
+      expect(scroller.getVirtualScrollTop()).toBe(90 * ROW_HEIGHT);
+
+      scroller.setTotalRows(TOTAL_ROWS);
+      expect(scroller.getVirtualScrollTop()).toBe(90 * ROW_HEIGHT);
+
+      scrollContainer.scrollTop = MAX_SCROLL;
+      scroller.refresh();
+      expect(scroller.getVirtualScrollTop()).toBe(MAX_V_TOP);
+      scroller.setTotalRows(2 * TOTAL_ROWS);
+      expect(scroller.getVirtualScrollTop()).toBe(MAX_V_TOP);
+
+      scroller.destroy();
+    });
+
+    it('while the table is hidden, once it shows again', () => {
+      const scroller = createCompressedScroller();
+      const scrollContainer = scroller.getScrollContainer();
+      scroller.scrollToRow(40, 'start');
+
+      // Under `display: none` there is no height, and `scrollTop` reads 0.
+      const shownAt = scrollContainer.scrollTop;
+      Object.defineProperty(scrollContainer, 'clientHeight', { value: 0, configurable: true });
+      scrollContainer.scrollTop = 0;
+      scroller.setTotalRows(90);
+      expect(scroller.getVirtualScrollTop()).toBe(40 * ROW_HEIGHT);
+
+      // The browser puts back the `scrollTop` the element had.
+      Object.defineProperty(scrollContainer, 'clientHeight', {
+        value: VIEWPORT_HEIGHT,
+        configurable: true,
+      });
+      scrollContainer.scrollTop = shownAt;
+      scroller.refresh();
+      expect(scroller.getVirtualScrollTop()).toBe(40 * ROW_HEIGHT);
+      expect(scrollContainer.scrollTop).toBe(40 * ROW_HEIGHT);
+
+      scroller.destroy();
+    });
+  });
+
+  describe('initialVirtualScrollTop', () => {
+    /** A scroller as a body rebuilt or loaded anew makes one, opened at `top`. */
+    const openAt = (top: number, rows: number, scrollTop = 0) => {
+      const external = document.createElement('div');
+      const body = document.createElement('div');
+      external.appendChild(body);
+      container.appendChild(external);
+      Object.defineProperty(external, 'clientHeight', {
+        value: VIEWPORT_HEIGHT,
+        configurable: true,
+      });
+      external.scrollTop = scrollTop;
+      const scroller = new VirtualScroller(body, {
+        rowHeight: ROW_HEIGHT,
+        maxVirtualHeight: MAX_VIRTUAL_HEIGHT,
+        externalScrollContainer: external,
+        initialVirtualScrollTop: top,
+      });
+      scroller.setTotalRows(rows);
+      return scroller;
+    };
+
+    it.each([
+      ['under the cap', 90],
+      ['over the cap', TOTAL_ROWS],
+    ])('opens at that position %s, wherever the scroll container was', (_, rows) => {
+      for (const scrollTop of [0, 900]) {
+        const scroller = openAt(40 * ROW_HEIGHT, rows, scrollTop);
+        expect(scroller.getVirtualScrollTop()).toBe(40 * ROW_HEIGHT);
+        // It stays there with the scroll event the write causes.
+        scroller.refresh();
+        expect(scroller.getVirtualScrollTop()).toBe(40 * ROW_HEIGHT);
+        scroller.destroy();
+      }
+    });
+
+    it('opens at the last rows when there are fewer', () => {
+      const scroller = openAt(40 * ROW_HEIGHT, 20);
+      expect(scroller.getVirtualScrollTop()).toBe(20 * ROW_HEIGHT - VIEWPORT_HEIGHT);
+      scroller.destroy();
+    });
+
+    it('is for the first rows only', () => {
+      const scroller = openAt(40 * ROW_HEIGHT, 0);
+      scroller.setTotalRows(TOTAL_ROWS);
+      expect(scroller.getVirtualScrollTop()).toBe(0);
+      scroller.destroy();
+    });
+  });
+
+  describe('at the default cap', () => {
+    const createLargeScroller = (rows = 1_000_000) => {
+      const scroller = new VirtualScroller(container, { rowHeight: ROW_HEIGHT });
+      Object.defineProperty(scroller.getScrollContainer(), 'clientHeight', {
+        value: VIEWPORT_HEIGHT,
+        configurable: true,
+      });
+      scroller.setTotalRows(rows);
+      return scroller;
+    };
+
+    it('moves the rows as far as a wheel whose events piled up in one frame', () => {
+      const scroller = createLargeScroller();
+      const scrollContainer = scroller.getScrollContainer();
+      scroller.scrollToRow(100_000, 'start');
+      for (let i = 0; i < 100; i++) {
+        scrollContainer.scrollTop += 100;
+        scroller.refresh();
+      }
+      const before = scroller.getVirtualScrollTop();
+
+      scrollContainer.scrollTop += 2_400;
+      scroller.refresh();
+      expect(scroller.getVirtualScrollTop()).toBe(before + 2_400);
+
+      scroller.destroy();
+    });
+
+    it('still maps the smallest drag of the scrollbar in proportion', () => {
+      const scroller = createLargeScroller();
+      const scrollContainer = scroller.getScrollContainer();
+      scroller.scrollToRow(100_000, 'start');
+
+      // Half a px of a track as long as the viewport.
+      const maxScroll = 15_000_000 - VIEWPORT_HEIGHT;
+      scrollContainer.scrollTop += Math.round(maxScroll / VIEWPORT_HEIGHT / 2);
+      scroller.refresh();
+      expect(scroller.getVirtualScrollTop()).toBeCloseTo(
+        (scrollContainer.scrollTop / maxScroll) * (32_000_000 - VIEWPORT_HEIGHT),
+        3,
+      );
+
+      scroller.destroy();
+    });
+
+    it.each([
+      ['up from row 100', 100, -100],
+      ['down from the last 100 rows', 1_000_000 - 110, 100],
+    ])('wheels %s to the edge without skipping a row', (_, row, step) => {
+      const scroller = createLargeScroller();
+      const scrollContainer = scroller.getScrollContainer();
+      scroller.scrollToRow(row, 'start');
+
+      const edge = step < 0 ? 0 : 1_000_000 * ROW_HEIGHT - VIEWPORT_HEIGHT;
+      let at = scroller.getVirtualScrollTop();
+      for (let i = 0; i < 40 && at !== edge; i++) {
+        scrollContainer.scrollTop += step;
+        scroller.refresh();
+        const next = scroller.getVirtualScrollTop();
+        expect(Math.abs(next - at)).toBeLessThanOrEqual(Math.abs(step));
+        at = next;
+      }
+      expect(at).toBe(edge);
+
+      scroller.destroy();
+    });
+  });
+
+  describe('on a screen of many pixels to the CSS px', () => {
+    let changeRatio: (ratio: number) => void;
+    let listeners: Map<string, () => void>;
+
+    beforeEach(() => {
+      listeners = new Map();
+      vi.stubGlobal('devicePixelRatio', 1);
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: true,
+        addEventListener: (_type: string, listener: () => void) => listeners.set(query, listener),
+        removeEventListener: () => listeners.delete(query),
+      }));
+      changeRatio = (ratio) => {
+        const query = `(resolution: ${window.devicePixelRatio}dppx)`;
+        vi.stubGlobal('devicePixelRatio', ratio);
+        listeners.get(query)?.();
+      };
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    // 14,080,000 px: under the default cap, over what Chrome lays out at a
+    // ratio of 2.5 (33,554,432 / 2.5 = 13,421,772).
+    const ROWS = 440_000;
+
+    const create = () => {
+      const scroller = new VirtualScroller(container, { rowHeight: ROW_HEIGHT });
+      Object.defineProperty(scroller.getScrollContainer(), 'clientHeight', {
+        value: VIEWPORT_HEIGHT,
+        configurable: true,
+      });
+      scroller.setTotalRows(ROWS);
+      return scroller;
+    };
+    const heightOf = (scroller: VirtualScroller) =>
+      Number.parseFloat(scroller.getContentContainer().style.height);
+
+    it('asks for no more height than the browser gives', () => {
+      vi.stubGlobal('devicePixelRatio', 2);
+      const retina = create();
+      expect(heightOf(retina)).toBe(ROWS * ROW_HEIGHT);
+      retina.destroy();
+
+      vi.stubGlobal('devicePixelRatio', 2.5);
+      const zoomed = create();
+      expect(heightOf(zoomed)).toBeLessThanOrEqual(33_554_432 / 2.5);
+      zoomed.scrollToRow(ROWS - 1, 'end');
+      expect(zoomed.getVisibleRange().end).toBe(ROWS);
+      expect(zoomed.getScrollTop()).toBeLessThanOrEqual(33_554_432 / 2.5 - VIEWPORT_HEIGHT);
+      zoomed.destroy();
+    });
+
+    it('follows a zoom, with or without a resize, and keeps the row at the top', () => {
+      const scroller = create();
+      scroller.scrollToRow(430_000, 'start');
+      const top = 430_000 * ROW_HEIGHT;
+
+      changeRatio(2.5);
+      expect(heightOf(scroller)).toBeLessThanOrEqual(33_554_432 / 2.5);
+      expect(scroller.getVirtualScrollTop()).toBe(top);
+
+      changeRatio(4);
+      expect(heightOf(scroller)).toBeLessThanOrEqual(33_554_432 / 4);
+      expect(scroller.getVirtualScrollTop()).toBe(top);
+
+      vi.stubGlobal('devicePixelRatio', 1);
+      scroller.refresh();
+      expect(heightOf(scroller)).toBe(ROWS * ROW_HEIGHT);
+      expect(scroller.getVirtualScrollTop()).toBe(top);
+      expect(scroller.getScrollTop()).toBe(top);
+
+      scroller.destroy();
+      expect(listeners.size).toBe(0);
+    });
+
+    it('keeps that row though the browser has cut the height and the position already', () => {
+      const scroller = create();
+      const scrollContainer = scroller.getScrollContainer();
+      scroller.scrollToRow(430_000, 'start');
+
+      scrollContainer.scrollTop = 13_421_772 - VIEWPORT_HEIGHT;
+      changeRatio(2.5);
+      expect(scroller.getVirtualScrollTop()).toBe(430_000 * ROW_HEIGHT);
+
+      scroller.destroy();
+    });
   });
 });

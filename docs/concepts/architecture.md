@@ -225,10 +225,10 @@ spacer (see [Scroll-space compression](#scroll-space-compression)).
 
 How _many_ rows that slice contains comes from a single measurement:
 `clientHeight` on the internal scroll container `.dt-body-scroll`
-([`src/table/VirtualScroller.ts:353`](../../src/table/VirtualScroller.ts)).
+([`src/table/VirtualScroller.ts:424`](../../src/table/VirtualScroller.ts)).
 The rendered count is `⌈clientHeight / rowHeight⌉ + 2 × bufferRows`, with
 `bufferRows` defaulting to 5
-([`src/table/VirtualScroller.ts:366-374`, `:148`](../../src/table/VirtualScroller.ts))
+([`src/table/VirtualScroller.ts:440-448`, `:185`](../../src/table/VirtualScroller.ts))
 — roughly 29 rows in a 600 px viewport at the default `rowHeight`.
 `bufferRows` is not reachable through `createDataTable`; only a direct
 `VirtualScroller` construction from `/advanced` can change it.
@@ -261,33 +261,47 @@ scrollbar would stop reaching rows past ~1,048,576 in Chrome and
 ~559,240 in Firefox. `setTotalRows()` therefore writes
 `min(totalRows × rowHeight, 15,000,000)` px. The cap — the
 module-private `DEFAULT_MAX_VIRTUAL_HEIGHT = 15_000_000`
-([`src/table/VirtualScroller.ts:73`](../../src/table/VirtualScroller.ts))
+([`src/table/VirtualScroller.ts:81`](../../src/table/VirtualScroller.ts))
 — leaves margin under the tightest engine's clamp and stays below the
 range where float32 arithmetic quantizes positions by a pixel or more.
+Blink's clamp counts layout pixels, of which a CSS pixel has
+`devicePixelRatio`, browser zoom included, so the cap is
+`33,000,000 / devicePixelRatio` where that is less: from a ratio of 2.2,
+a Retina screen at 110%
+([`src/table/VirtualScroller.ts:569-572`](../../src/table/VirtualScroller.ts)).
+`refresh()`, which a resize of the body calls, and a `matchMedia`
+listener on the ratio fit the spacer to a new one.
 
 Below the cap — up to 468,750 rows at the default 32 px — nothing
 changes: the physical scroll position _is_ the virtual position, the
 mapping is the identity, and `scrollHeight` is never read. Above it, the
 scroller keeps one virtual anchor, `virtualScrollTop`, and updates it
 once per scroll event with a dual-mode mapping
-([`src/table/VirtualScroller.ts:311-342`](../../src/table/VirtualScroller.ts)):
+([`src/table/VirtualScroller.ts:372-401`](../../src/table/VirtualScroller.ts)):
 
 ```
 delta     = scrollTop − lastScrollTop
 maxScroll = scrollHeight − viewportHeight     // measured, not requested
 maxVTop   = totalRows × rowHeight − viewportHeight
+limit     = max(viewportHeight, maxScroll / (4 × viewportHeight))
 
 if scrollTop ≤ 0:                   vTop = 0        // top reconciliation
 else if scrollTop ≥ maxScroll − 1:  vTop = maxVTop  // bottom reconciliation
-else if |delta| ≤ viewportHeight:   vTop = clamp(vTop + delta, 0, maxVTop)   // linear
+else if |delta| ≤ limit:            vTop = clamp(vTop + delta, 0, maxVTop)   // linear
 else:                               vTop = (scrollTop / maxScroll) × maxVTop // proportional
 ```
 
-Wheel ticks, trackpad momentum frames, and arrow/PageDown presses all
-move less than one viewport height per event, so they take the _linear_
-branch: rows move exactly as far as the user scrolled — native feel at
-any dataset size. Scrollbar thumb drags, `Home`/`End`, and programmatic
-jumps move farther and take the _proportional_ branch, which maps the
+Wheel ticks, trackpad momentum frames, and arrow/PageDown presses take
+the _linear_ branch: rows move exactly as far as the user scrolled —
+native feel at any dataset size. Scrollbar thumb drags, `Home`/`End`, and
+programmatic jumps move farther than `limit` and take the _proportional_
+branch. The limit is what tells the two apart. One pixel of the thumb's
+track is worth at least `maxScroll / viewportHeight`, some 47,000 px in a
+viewport 320 px tall, and a drag can move by a fraction of a CSS pixel on
+a dense screen, hence the quarter. The events of a fast wheel, or of a
+frame that took long, add up to a few thousand; with a limit of one
+viewport height they were taken for a drag, and the view jumped hundreds
+of rows. The proportional branch maps the
 physical position across the full virtual range, dividing before
 multiplying because `scrollTop × maxVTop` can exceed 2^53 at 50M+ rows.
 The edge branches reconcile the two spaces exactly. The top one is
@@ -297,9 +311,9 @@ would ever fire to close the gap. The bottom one lands the last row
 exactly flush with the viewport's bottom edge (the `− 1` tolerates
 fractional `scrollTop` on hidpi screens). `maxScroll` derives from the
 _measured_ `scrollHeight` at event time — falling back to the requested
-height where measurement reports 0, as in jsdom — so when an engine
-clamps the spacer below the cap (Chrome does at high zoom), the mapping
-self-corrects to the extent that actually exists.
+height where measurement reports 0, as in jsdom — so should an engine
+clamp the spacer below the cap all the same, the mapping self-corrects to
+the extent that actually exists.
 
 Both modes then derive the range from the virtual position —
 `rawStart = ⌊vTop / rowHeight⌋`,
@@ -307,13 +321,13 @@ Both modes then derive the range from the virtual position —
 and position the viewport container at
 `offsetY = scrollTop − vTop + start × rowHeight`. That is what
 `VisibleRange.offsetY` now means
-([`src/table/VirtualScroller.ts:46-51`](../../src/table/VirtualScroller.ts)):
+([`src/table/VirtualScroller.ts:54-59`](../../src/table/VirtualScroller.ts)):
 the physical Y offset at which the viewport container is positioned
 inside the (possibly height-capped) content element, equal to
 `start × rowHeight` whenever the dataset fits under the cap. The offset
 is applied as an inline `style.top` rather than
 `transform: translateY(…)`
-([`src/table/VirtualScroller.ts:392-404`](../../src/table/VirtualScroller.ts)):
+([`src/table/VirtualScroller.ts:466-478`](../../src/table/VirtualScroller.ts)):
 `top` resolves through layout, which is fixed-point and exact at these
 magnitudes, while compositor transforms are float32, which quantizes by
 more than a pixel above ~8.4M px.
@@ -321,17 +335,24 @@ more than a pixel above ~8.4M px.
 Two operations touch the anchor directly. `scrollToRow()` computes its
 target in virtual space and writes the anchor rather than inverting the
 lossy proportional map, so any index lands exactly even above the cap
-([`src/table/VirtualScroller.ts:507-574`](../../src/table/VirtualScroller.ts)).
-A target just short of an edge keeps its physical position off the
-pixels the edge branches snap from, `scrollTop` 0 and the last pixel,
-which would otherwise move the anchor to the edge and leave the row
-partly out of view.
-`setTotalRows()` writes the newly capped height, then re-anchors
-preserving the current position — never proportionally re-deriving it,
-which would teleport a linearly-scrolled user
-([`src/table/VirtualScroller.ts:426-464`](../../src/table/VirtualScroller.ts)).
+([`src/table/VirtualScroller.ts:649-688`](../../src/table/VirtualScroller.ts)).
+The scrollbar goes to its proportional place, but leaves as much room to
+an edge as the rows have, up to 1,000,000 px: a wheel moves rows and
+scrollbar alike, and with less room the scrollbar would reach the edge
+first and the edge branch skip the rows left. So `PageDown` to row 100 of
+a million and a wheel back up passes every row.
+`setTotalRows()` writes the newly capped height, then keeps the row at the
+top of the view there, whichever side of the cap the old and the new
+height are on — never proportionally re-deriving the position from
+`scrollTop`, which would teleport a linearly-scrolled user
+([`src/table/VirtualScroller.ts:501-566`](../../src/table/VirtualScroller.ts)).
 `getVirtualScrollTop()` exposes the anchor: the virtual-space
-counterpart of `getScrollTop()`, identical below the cap. The cap itself
+counterpart of `getScrollTop()`, identical below the cap. When
+`TableContainer` builds a new body, for a derived column or a load, it
+hands that position to the new scroller, as `scrollTop` alone does not say
+which rows are in view. While the table is hidden, and the browser
+answers 0 for `scrollTop` and takes no writes, the scroller keeps the
+position it had and applies it when the table shows. The cap itself
 is configurable only as `maxVirtualHeight` on `VirtualScrollerOptions` —
 like `bufferRows`, not reachable through `createDataTable`. It exists so
 tests can exercise compression at human scale; raising it past Gecko's
@@ -435,7 +456,7 @@ public: `fetchBlockSize`, `rowCacheRows`, and `prefetch` are accepted by
 `setTotalRows()` writes an explicit
 `height: min(rowCount × rowHeight, 15,000,000)` px onto the body content
 element `.dt-body`
-([`src/table/VirtualScroller.ts:432-444`](../../src/table/VirtualScroller.ts))
+([`src/table/VirtualScroller.ts:516-526`](../../src/table/VirtualScroller.ts))
 so the scrollbar reflects the whole dataset (see
 [Scroll-space compression](#scroll-space-compression) for the cap). That
 tall element is the content `.dt-body-scroll` is asked to hold, and
@@ -458,7 +479,7 @@ Nothing errors and nothing warns. The scroller measured correctly; it was
 handed the wrong viewport. The only height the library complains about is
 zero: `calculateVisibleRange()` returns an empty range when `clientHeight`
 is 0
-([`src/table/VirtualScroller.ts:356-358`](../../src/table/VirtualScroller.ts)),
+([`src/table/VirtualScroller.ts:427-429`](../../src/table/VirtualScroller.ts)),
 and the [`TableContainer`](../../src/table/TableContainer.ts) constructor
 logs a one-shot `console.warn`.
 An unbounded container has a perfectly good non-zero height, so it trips

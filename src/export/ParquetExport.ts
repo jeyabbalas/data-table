@@ -13,6 +13,7 @@ import {
   isContiguousRange,
   buildSelectQuery,
   buildSelectedRowsQuery,
+  readsInStoredOrder,
 } from './ExportQuery';
 import type { ExportContext } from './ExportQuery';
 
@@ -85,8 +86,11 @@ export function buildParquetQuery(
     );
   }
 
-  // 'all' scope ignores filters; 'filtered' applies them
-  return buildSelectQuery(tableName, columns, filters, context.sortColumns);
+  // 'all' scope ignores filters; 'filtered' applies them. Rows that are in
+  // order already are not sorted: with the sort, 5 million rows of 24 columns
+  // ran out of memory.
+  const sort = readsInStoredOrder(context, filters) ? null : context.sortColumns;
+  return buildSelectQuery(tableName, columns, filters, sort);
 }
 
 /**

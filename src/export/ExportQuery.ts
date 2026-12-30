@@ -25,6 +25,10 @@ export interface ExportContext {
   sortColumns: SortColumn[];
   selectedRows: Set<number>;
   columnOrder: string[];
+  /**
+   * The table's columns. One marked `isDerived` says that the table is a
+   * view of derived columns, whose rows a Parquet export has to sort.
+   */
   schema: ColumnSchema[];
 }
 
@@ -33,6 +37,13 @@ export const BATCH_SIZE = 10_000;
 
 /** Maximum number of selected-row indices per IN clause chunk */
 export const INDEX_CHUNK_SIZE = 10_000;
+
+/**
+ * The most values a set filter may have for DuckDB (1.5.4) to test them row
+ * by row, as `c = 'a' OR c = 'b'`. From one more on it may join the table
+ * with the list of values: see {@link readsInStoredOrder}.
+ */
+export const SCANNED_SET_VALUES = 4;
 
 type RowData = Record<string, unknown>;
 
@@ -367,9 +378,53 @@ export function buildOrderByClause(sortColumns: SortColumn[], tableName: string)
 }
 
 /**
+ * Whether DuckDB finds the rows a filter keeps by looking at each row alone,
+ * and so gives them in the order it stores them. Not for a filter it may
+ * answer with a join, which holds small groups of rows back while a larger
+ * one overtakes them, or gives them in the order of its hash table: a set of
+ * five texts or more (two rows of a million came out in another place), the
+ * annotated rows, and whatever a raw SQL filter says.
+ */
+function keepsStoredOrder(filter: Filter): boolean {
+  switch (filter.type) {
+    case 'annotated':
+    case 'raw-sql':
+      return false;
+    case 'set':
+      return filter.values.length <= SCANNED_SET_VALUES;
+    default:
+      return true;
+  }
+}
+
+/**
+ * Whether the rows of a table that pass `filters` come in the order of the
+ * grid without an `ORDER BY`: there is no sort, so that order is
+ * `__rowid__`, which the loaders number in the order they store the rows,
+ * and DuckDB (one thread, `preserve_insertion_order` on) reads them in it.
+ *
+ * Not with derived columns: the view that holds them gives its rows in the
+ * order of its last window, or as its join with a vector's helper table left
+ * them. Nor with a filter that may become a join ({@link keepsStoredOrder}).
+ */
+export function readsInStoredOrder(
+  context: Pick<ExportContext, 'schema' | 'sortColumns'>,
+  filters: readonly Filter[],
+): boolean {
+  return (
+    context.sortColumns.length === 0 &&
+    !context.schema.some((column) => column.isDerived) &&
+    filters.every(keepsStoredOrder)
+  );
+}
+
+/**
  * Build a SELECT query without LIMIT/OFFSET.
  * Used by Parquet export where DuckDB handles the entire result set via COPY.
  *
+ * @param sortColumns - The sort, or `null` to leave `ORDER BY` out, where
+ *   {@link readsInStoredOrder} allows it. DuckDB sorts complete rows: it
+ *   holds every exported column of every row a second time.
  * @param schema - Read columns as {@link exportColumnRead} says; without
  *   it, every column is read as it is.
  */
@@ -377,7 +432,7 @@ export function buildSelectQuery(
   tableName: string,
   columns: string[],
   filters: Filter[],
-  sortColumns: SortColumn[],
+  sortColumns: SortColumn[] | null,
   schema?: readonly ColumnSchema[],
 ): string {
   let sql = `SELECT ${selectList(columns, schema)} FROM ${quoteIdentifier(tableName)}`;
@@ -389,7 +444,7 @@ export function buildSelectQuery(
     }
   }
 
-  sql += buildOrderByClause(sortColumns, tableName);
+  if (sortColumns) sql += buildOrderByClause(sortColumns, tableName);
   return sql;
 }
 

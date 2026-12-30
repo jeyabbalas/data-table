@@ -813,8 +813,20 @@ As of 0.10.0, with the source of each:
   main thread. Chrome caps a string at about 537 million characters, some
   36,000 rows of a 768-float embedding
   ([Troubleshooting §34](./troubleshooting.md#34-exporting-an-embedding-column-to-csv-or-json-fails)).
-  A Parquet export runs as one `COPY … TO` in DuckDB's worker and builds no
-  text.
+  A Parquet export builds no text.
+- **Parquet exports near the memory limit.** A Parquet export runs as one
+  `COPY … TO` in DuckDB's worker, and needs free memory beside the table: for
+  the rows it is writing, and for the whole file until your page has it. In
+  headless Chromium on an Apple M5 Pro, 5 million rows × 24 columns took
+  18 s for a file of 412 MiB, and 200,000 rows × 1,000 `INTEGER` columns
+  18 s for 251 MiB. With 1,000 `DOUBLE` columns, 2.2 GiB in memory, the
+  export fails with `Out of Memory Error`: export the columns in parts, or
+  fewer rows. An export that DuckDB has to sort needs room for a second copy
+  of the rows and columns it writes, and both of the tables above are too
+  large for that. It sorts when the table has a sort or a derived column,
+  when the filters include a raw SQL filter, an annotated filter or a set of
+  more than four values, and for selected rows that are not one run
+  (`readsInStoredOrder`, `src/export/ExportQuery.ts`).
 - **A horizontal scroll right after a filter change.** When the body is
   already scrolled sideways, then for a second after a filter change the
   table puts its horizontal position back every frame (`FILTER_HOLD_MS`,

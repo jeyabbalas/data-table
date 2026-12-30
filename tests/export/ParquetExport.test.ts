@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { buildParquetQuery, exportToParquet, exportParquetFromState } from '@/export/ParquetExport';
 import type { ExportContext } from '@/export/ExportQuery';
-import type { ColumnSchema } from '@/core/types';
+import type { ColumnSchema, Filter } from '@/core/types';
 
 // =========================================
 // buildParquetQuery Tests
@@ -27,7 +27,7 @@ describe('buildParquetQuery', () => {
     };
   });
 
-  it('should build SELECT without WHERE or LIMIT for scope all', () => {
+  it('should build SELECT without WHERE, ORDER BY or LIMIT for scope all', () => {
     const sql = buildParquetQuery(
       'test_table',
       ['id', 'name', 'price'],
@@ -35,15 +35,56 @@ describe('buildParquetQuery', () => {
       baseContext,
     );
 
-    // ORDER BY "__rowid__" ASC is always emitted so re-exports of the
-    // same table produce byte-identical Parquet files even when the
-    // user's `sortColumns` is empty (DuckDB's parallel scan order is
-    // otherwise non-deterministic).
-    expect(sql).toBe(
-      'SELECT "id", "name", "price" FROM "test_table" ORDER BY "test_table"."__rowid__" ASC',
+    // The rows are stored in `__rowid__` order, and sorting them needs room
+    // for a second copy. ParquetExport.order.duckdb.test.ts checks the order
+    // of the rows in the file.
+    expect(sql).toBe('SELECT "id", "name", "price" FROM "test_table"');
+  });
+
+  it('should order by __rowid__ when the rows come from a view with derived columns', () => {
+    const sql = buildParquetQuery(
+      '__dt_view_test_table__',
+      ['id', 'twice'],
+      { scope: 'all', columns: 'all' },
+      {
+        ...baseContext,
+        schema: [
+          ...schema,
+          {
+            name: 'twice',
+            type: 'integer',
+            nullable: true,
+            originalType: 'INTEGER',
+            isDerived: true,
+          },
+        ],
+      },
     );
-    expect(sql).not.toContain('WHERE');
-    expect(sql).not.toContain('LIMIT');
+
+    expect(sql).toBe(
+      'SELECT "id", "twice" FROM "__dt_view_test_table__" ORDER BY "__dt_view_test_table__"."__rowid__" ASC',
+    );
+  });
+
+  it('should order by __rowid__ only for filters that DuckDB may answer with a join', () => {
+    const set = (count: number): Filter => ({
+      type: 'set',
+      column: 'name',
+      values: Array.from({ length: count }, (_, i) => `n${i}`),
+    });
+    const ordered = (...filters: Filter[]): boolean =>
+      buildParquetQuery(
+        'test_table',
+        ['id'],
+        { scope: 'filtered', columns: 'all' },
+        { ...baseContext, filters },
+      ).endsWith(' ORDER BY "test_table"."__rowid__" ASC');
+
+    const range: Filter = { type: 'range', column: 'price', min: 10, max: 50 };
+    expect(ordered(range, { type: 'not-null', column: 'name' }, set(4))).toBe(false);
+    expect(ordered(range, set(5))).toBe(true);
+    expect(ordered(range, { type: 'annotated', column: '__annotated__', table: 't' })).toBe(true);
+    expect(ordered({ type: 'raw-sql', column: '__raw_sql_1__', sql: 'price > 1' })).toBe(true);
   });
 
   it('should include ORDER BY when sort is active', () => {
@@ -97,12 +138,9 @@ describe('buildParquetQuery', () => {
   });
 
   it('should use LIMIT 0 for selected scope with no selection (empty Parquet, schema preserved)', () => {
-    // Switched from WHERE FALSE to LIMIT 0 because buildSelectQuery
-    // now always emits an ORDER BY tail (the __rowid__ determinism
-    // tiebreaker), and SQL requires WHERE to precede ORDER BY. LIMIT
-    // 0 has the same observable effect (zero-row Parquet with the
-    // right column schema) and composes cleanly with the trailing
-    // ORDER BY.
+    // LIMIT 0 rather than WHERE FALSE, which could not follow the ORDER BY
+    // that buildSelectQuery ends in. The effect is the same: a Parquet file
+    // of no rows with the right columns.
     const sql = buildParquetQuery(
       'test_table',
       ['id', 'name'],

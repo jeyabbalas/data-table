@@ -19,7 +19,9 @@
  * The fix appends `"__rowid__" ASC` as the final tiebreaker, and the
  * empty-sort branches now emit `ORDER BY "__rowid__" ASC` /
  * `OVER(ORDER BY "__rowid__" ASC)` so even sort-less exports are
- * deterministic. Mirrors the idiom used in `Actions.getColumnValues`
+ * deterministic. A Parquet export leaves the `ORDER BY` out where the rows
+ * are stored in that order: `ParquetExport.order.duckdb.test.ts` reads its
+ * files back. Mirrors the idiom used in `Actions.getColumnValues`
  * (Actions.ts:1769) and the loader's table-recreation paths.
  *
  * Every sort key is qualified with the table (`"t"."name"`): CSV and JSON
@@ -87,12 +89,11 @@ describe('ExportQuery — __rowid__ tiebreaker (buildOrderByClause)', () => {
 });
 
 describe('ExportQuery — buildSelectQuery (single-shot Parquet path)', () => {
-  it('always emits ORDER BY (with __rowid__ tiebreaker) for re-export reproducibility', () => {
-    // Pre-fix: empty sort meant no ORDER BY, so DuckDB's parallel
-    // scan order leaked into the output Parquet file. Repeat exports
-    // could differ within tie groups.
-    const sql = buildSelectQuery('t', ['id', 'name'], [], []);
-    expect(sql).toBe('SELECT "id", "name" FROM "t" ORDER BY "t"."__rowid__" ASC');
+  it('orders by __rowid__ when the sort is empty, and not at all when it is null', () => {
+    expect(buildSelectQuery('t', ['id', 'name'], [], [])).toBe(
+      'SELECT "id", "name" FROM "t" ORDER BY "t"."__rowid__" ASC',
+    );
+    expect(buildSelectQuery('t', ['id', 'name'], [], null)).toBe('SELECT "id", "name" FROM "t"');
   });
 
   it('appends __rowid__ tiebreaker when user sort is set', () => {

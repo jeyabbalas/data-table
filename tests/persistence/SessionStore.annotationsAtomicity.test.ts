@@ -632,6 +632,34 @@ describe('a page that goes in the task of its synchronous save', () => {
   });
 });
 
+describe('a session record the browser does not take', () => {
+  it('fails the save with the browser’s reason, which only the abort event has', async () => {
+    const message = 'The serialized keys and/or value are too large (size=1, max=0).';
+    const page = newPage();
+    annotate(page.annotations, 3);
+    await page.save();
+    const stored = await rawSession();
+    // As Chromium does: the put returns, and the transaction has ended.
+    const put = IDBObjectStore.prototype.put;
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+      this: IDBObjectStore,
+      ...args: Parameters<IDBObjectStore['put']>
+    ) {
+      const request = put.apply(this, args);
+      const tx = this.transaction;
+      Object.defineProperty(tx, 'error', { get: () => new DOMException(message, 'UnknownError') });
+      tx.abort();
+      return request;
+    });
+    page.state.sortColumns.set([{ column: 'id', direction: 'asc' }]);
+    await expect(page.save()).rejects.toThrow(message);
+    expect(() => page.saveSync()).not.toThrow();
+    vi.restoreAllMocks();
+    expect(await rawSession()).toEqual(stored);
+    page.store.close();
+  });
+});
+
 describe('delete', () => {
   it('stops the saves asked for before it, which would write what it deletes', async () => {
     const page = newPage();

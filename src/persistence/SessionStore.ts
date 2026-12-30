@@ -387,6 +387,20 @@ function transactionDone(tx: IDBTransaction): Promise<void> {
   });
 }
 
+/**
+ * Commit `tx` now, once its puts are made. Chromium ends a transaction in
+ * the `put` of a value past the size it stores, and there is none left to
+ * commit: its `abort` event, which {@link transactionDone} rejects with,
+ * says why, and the `InvalidStateError` of the commit does not.
+ */
+function commitNow(tx: IDBTransaction): void {
+  try {
+    tx.commit();
+  } catch {
+    // Ended already.
+  }
+}
+
 /** The value stored under `key`, or `ok: false` when it cannot be read. */
 function readRecord(
   db: IDBDatabase,
@@ -458,7 +472,7 @@ function sessionRecordOf(
 function putSessionRecord(db: IDBDatabase, record: StoredSessionRecord): Promise<void> {
   const tx = db.transaction(STORE_NAME, 'readwrite');
   tx.objectStore(STORE_NAME).put(record);
-  tx.commit();
+  commitNow(tx);
   return transactionDone(tx);
 }
 
@@ -516,7 +530,7 @@ function putSessionRecordFirst(
   const sessions = tx.objectStore(STORE_NAME);
   const request = sessions.get(tableName);
   sessions.put({ ...record, __annotations: marker });
-  tx.commit();
+  commitNow(tx);
   let corrected: Promise<void> | null = null;
   request.onsuccess = () => {
     const fields = isPlainObject(request.result) ? correction(request.result) : null;
@@ -776,7 +790,7 @@ function putAnnotationsRecord(
       kept = keeping(records.kept);
       while (putChunk() !== null);
       heads.put(headNow(), tableName);
-      tx.commit();
+      commitNow(tx);
     }
   } catch (error) {
     abort(error);

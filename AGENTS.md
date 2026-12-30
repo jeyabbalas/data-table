@@ -50,7 +50,7 @@ For deeper reference, open [`docs/api-reference.md`](./docs/api-reference.md). F
 
 ### DOES NOT SUPPORT
 
-- **No SSR.** `window`, `document`, `Worker`, `IndexedDB` are required. Guard with `'use client'` / `dynamic({ ssr: false })`.
+- **No SSR.** `window`, `document`, `Worker`, `IndexedDB` are required. Guard with `'use client'`, or `dynamic(…, { ssr: false })` called in a `'use client'` file.
 - **No row-click event.** Use `selectionChange` instead (src/core/TableEvents.ts:125–131). Clicking a row selects it alone (clicking the only selected row clears the selection), `Ctrl`/`Cmd`-click toggles a row, `Shift`-click selects the range from the last row selected or toggled (a click, `Ctrl`/`Cmd`-click or `Enter`), and `Enter` toggles the cursor's row. There are no checkboxes and no select-all key; `actions.selectAll()` selects the rows of the current view. A selection holds 0-based positions in the filtered, sorted view, not row ids, and is kept as it is when the filters or the sort change.
 - **No in-cell editing.** Derived columns cover computed fields; raw cell edits are not in scope.
 - **No built-in mobile touch gestures** beyond what the browser provides.
@@ -74,7 +74,7 @@ Ask these **before writing integration code**, in order. The first answer often 
 2. **Volume.** Approximate rows × columns at peak, and annotations if any: a million are tested, and V8 caps a store near 16.7 million. Above ~5M rows expect noticeable UI latency. The loaded table must fit in browser memory — about 2.5 GiB, or 200K rows × 1,000 numeric columns — and large Parquet files should arrive as a `File`, `Blob`, or URL, not an `ArrayBuffer` ([`docs/guides/loading-data.md#large-parquet-files`](./docs/guides/loading-data.md#large-parquet-files)).
 3. **Mount point and height.** Which `HTMLElement` does the table mount into (`container` takes an element, not a selector), and where does that element's height come from — an explicit `height`, a `flex: 1; min-height: 0` child, a grid track? It must be bounded. If the answer is "it grows with its content", fix that before writing any other integration code; see [`README.md#sizing-the-container`](./README.md#sizing-the-container).
 4. **Persistence.** Should filters/sort/columns survive page reloads? Default: yes (IndexedDB). Say so if the user wants incognito-clean behavior.
-5. **SSR / CSP.** Next.js / Nuxt / Remix? A strict CSP forbidding `cdn.jsdelivr.net`? These drive code layout and `bridgeOptions`.
+5. **Bundler / SSR / CSP.** Next.js or Nuxt? The table does not start until you copy the library's worker to `public/` and pass `bridgeOptions.workerUrl` ([Next.js](./docs/integrations/nextjs.md#first-serve-the-librarys-worker), [Nuxt](./docs/integrations/nuxt.md#first-serve-the-librarys-worker)). Vite 5, 6 or 7? `vite dev` needs `optimizeDeps: { exclude: ['@jeyabbalas/data-table'] }` ([Vite](./docs/integrations/vite.md)). Remix, or a strict CSP forbidding `cdn.jsdelivr.net`? These drive code layout and `bridgeOptions` too.
 6. **Multi-table.** Two or more tables on the same page? Share a `WorkerBridge` (perf) and optionally a `FilterPresetManager`. Keep distinct `tableName`s.
 7. **Custom SQL exposure.** Will end users author raw SQL (`expressionFilter`, `RawSQLFilter`)? If yes, understand that these bypass validation for content — treat them as trusted input.
 8. **Theme / brand.** CSS-variable overrides? Light-only, dark-only, or auto? See [`docs/api-reference.md#i18n-strings`](./docs/api-reference.md) + CSS variable list in `README.md`.

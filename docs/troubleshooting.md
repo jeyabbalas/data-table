@@ -128,6 +128,8 @@ The library uses a `--dt-stylesheet-loaded` CSS custom property as a load sentin
 
 The library needs `window`/`document`/`Worker`. Any SSR framework will attempt to render it on the server and crash or ship empty HTML.
 
+In Next.js and Nuxt, a table that is client-only and still blank is missing the library's worker: the console has a `WorkerInitError`, or `Failed to construct the library's worker`. Copy the worker to `public/` first, as the [Next.js](./integrations/nextjs.md#first-serve-the-librarys-worker) and [Nuxt](./integrations/nuxt.md#first-serve-the-librarys-worker) guides show, and pass its URL.
+
 Fix for Next.js App Router:
 
 ```tsx
@@ -143,7 +145,11 @@ export default function TablePage() {
     let table: DataTable | undefined;
     (async () => {
       if (!ref.current) return;
-      const t = await createDataTable({ container: ref.current, source: '/data.csv' });
+      const t = await createDataTable({
+        container: ref.current,
+        source: '/data.csv',
+        bridgeOptions: { workerUrl: '/dt-worker.js' }, // the copy in public/
+      });
       if (cancelled) {
         await t.destroy();
         return;
@@ -198,7 +204,7 @@ Two workers are involved. The library's worker is a module worker, the `assets/w
 | `WORKER_INIT_TIMEOUT`, after `initializeTimeoutMs` (30 s by default)                                                                                         | DuckDB's `mainModule`, the `.wasm`, did not load or compile. See below.                                                                                                                                                                                                                          | Fix the cause the console names.                                                                                                         |
 | `LoadError`, `LOAD_PARSE_FAILED`, on every load, a CSV's too, about an `XMLHttpRequest`                                                                      | DuckDB cannot fetch its ICU extension, which every load needs: `extensions.duckdb.org` is out of reach, or blocked by `connect-src`.                                                                                                                                                             | Mirror the extensions, and set an absolute `custom_extension_repository` before anything loads. A relative one fails with `Invalid URL`. |
 
-The second row has a cause that no policy is part of: a build tool that moves the library away from its worker file. `vite dev` does with Vite 5, 6 and 7: [leave the library out of pre-bundling](./integrations/vite.md#vite-5-6-and-7-leave-the-library-out-of-pre-bundling).
+The second row has a cause that no policy is part of: a build tool that moves the library away from its worker file. `vite dev` does with Vite 5, 6 and 7: [leave the library out of pre-bundling](./integrations/vite.md#vite-5-6-and-7-leave-the-library-out-of-pre-bundling). [Next.js](./integrations/nextjs.md#first-serve-the-librarys-worker) and [Nuxt](./integrations/nuxt.md#first-serve-the-librarys-worker) do in every build: serve a copy of the worker, and pass its URL as `bridgeOptions.workerUrl`.
 
 A `.wasm` that does not load or compile times out instead of failing at once: DuckDB-WASM leaves that error unhandled, in DuckDB's worker, so nothing reports it but the timeout. DevTools' console has it, in Chromium's words (other browsers word them differently). The causes:
 

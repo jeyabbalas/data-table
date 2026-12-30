@@ -94,6 +94,9 @@ await table.destroy();
 Vite 5, 6 and 7 need one setting, or `vite dev` cannot start the table:
 `optimizeDeps: { exclude: ['@jeyabbalas/data-table'] }`, as the
 [Vite guide](./docs/integrations/vite.md) shows. Vite 8 needs none.
+[Next.js](./docs/integrations/nextjs.md) and
+[Nuxt](./docs/integrations/nuxt.md) apps need a copy of the library's worker
+in `public/`; their guides show how.
 
 For file pickers, URL inputs, or "swap dataset" flows, mount once and load
 on user action — no `destroy()`/recreate dance needed:

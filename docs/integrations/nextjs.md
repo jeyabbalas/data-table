@@ -2,7 +2,48 @@
 
 The library is browser-only — no SSR support. Next.js patterns for
 client-only components differ between the App Router (Next 13+) and the
-Pages Router. Both are covered here.
+Pages Router. Both are covered here, after one step that both need.
+
+## First: serve the library's worker
+
+Next.js does not put the library's worker script where the browser can load
+it. The app builds, and then shows a blank page: `createDataTable()` rejects
+with a `WorkerInitError` coded `WORKER_CRASHED`. Serve a copy of the script
+from `public/`, and tell the library its URL.
+
+1. **Copy the script on every install.** Its file name changes with every
+   release, and it belongs to its version of the library, so let a
+   `postinstall` script look it up:
+
+   ```js
+   // scripts/copy-data-table-worker.mjs
+   import { copyFileSync, mkdirSync, readdirSync } from 'node:fs';
+
+   const assets = new URL('./assets/', import.meta.resolve('@jeyabbalas/data-table'));
+   const worker = readdirSync(assets).find((name) => /^worker-.*\.js$/.test(name));
+   const publicDir = new URL('../public/', import.meta.url);
+
+   mkdirSync(publicDir, { recursive: true });
+   copyFileSync(new URL(worker, assets), new URL('dt-worker.js', publicDir));
+   ```
+
+   ```json
+   {
+     "scripts": {
+       "postinstall": "node scripts/copy-data-table-worker.mjs"
+     }
+   }
+   ```
+
+   Run `npm install` once more to make the first copy, and add
+   `public/dt-worker.js` to `.gitignore`. In a Dockerfile, copy `scripts/`
+   before the install step.
+
+2. **Pass the URL** in every `createDataTable()` call, as the examples below
+   do: `bridgeOptions: { workerUrl: '/dt-worker.js' }`. With a `basePath` in
+   your Next.js config, put it in front: `'/my-base/dt-worker.js'`. A
+   `WorkerBridge` you create yourself takes the same option:
+   `new WorkerBridge({ workerUrl: '/dt-worker.js' })`.
 
 ## App Router — Next 13+
 
@@ -10,7 +51,7 @@ Mark your component with `'use client'`, then use the standard React
 mount pattern:
 
 ```tsx
-// app/components/DataTableView.tsx
+// components/DataTableView.tsx
 'use client';
 
 import { useEffect, useRef } from 'react';
@@ -25,13 +66,22 @@ export function DataTableView({ source }: { source: string }) {
     let cancelled = false;
     let instance: DataTable | undefined;
 
-    void createDataTable({ container: hostRef.current, source }).then((t) => {
-      if (cancelled) {
-        void t.destroy();
-        return;
-      }
-      instance = t;
-    });
+    void createDataTable({
+      container: hostRef.current,
+      source,
+      bridgeOptions: { workerUrl: '/dt-worker.js' },
+    })
+      .then((t) => {
+        if (cancelled) {
+          void t.destroy();
+          return;
+        }
+        instance = t;
+      })
+      .catch((error: unknown) => {
+        // A table that could not start has removed itself; report it.
+        if (!cancelled) console.error(error);
+      });
 
     return () => {
       cancelled = true;
@@ -62,49 +112,61 @@ export default function Page() {
 }
 ```
 
-The server component renders the React tree on the server, but
-`DataTableView` doesn't execute — it's deferred to the client because of
-`'use client'`.
+Next.js prerenders client components on the server too: there,
+`DataTableView` renders its empty `<div>`. The table is created in
+`useEffect`, which runs only in the browser.
 
 ### Dynamic import for heavier isolation
 
 If you want to guarantee no server-side evaluation even of the component's
 module (e.g., if your bundler chains imports that pull in browser-only
-code), use `next/dynamic`:
+code), use `next/dynamic`. Next.js refuses `ssr: false` in a server
+component, so give the `dynamic()` call a `'use client'` file of its own:
+
+```tsx
+// components/DataTableLoader.tsx
+'use client';
+
+import dynamic from 'next/dynamic';
+
+export const DataTableLoader = dynamic(
+  () => import('./DataTableView').then((m) => m.DataTableView),
+  { ssr: false, loading: () => <p>Loading table…</p> },
+);
+```
 
 ```tsx
 // app/dashboard/page.tsx
-import dynamic from 'next/dynamic';
-
-const DataTableView = dynamic(
-  () => import('@/components/DataTableView').then((m) => m.DataTableView),
-  { ssr: false },
-);
+import { DataTableLoader } from '@/components/DataTableLoader';
 
 export default function Page() {
-  return <DataTableView source="/data/trips.csv" />;
+  return <DataTableLoader source="/data/trips.csv" />;
 }
 ```
 
-`ssr: false` tells Next.js never to render on the server. The first paint
-shows `loading: …` (or your custom placeholder); the client hydrates and
-renders the real component.
+`ssr: false` tells Next.js never to render the table's component on the
+server. The first paint shows `loading`; the client then loads the
+component's code and renders it.
 
-## Pages Router — Next ≤12 / 13 compat
+## Pages Router
 
 ```tsx
 // pages/dashboard.tsx
 import dynamic from 'next/dynamic';
 
-const DataTableView = dynamic(() => import('../components/DataTableView'), { ssr: false });
+const DataTableView = dynamic(
+  () => import('../components/DataTableView').then((m) => m.DataTableView),
+  { ssr: false },
+);
 
 export default function DashboardPage() {
   return <DataTableView source="/data/trips.csv" />;
 }
 ```
 
-The `DataTableView` component file itself uses the same React mount
-pattern shown in the [React integration guide](./react.md).
+`DataTableView` is the component above. `dynamic()` wants the component
+itself, so `.then` picks the named export; a default export needs no
+`.then`.
 
 ## Asset serving
 
@@ -149,7 +211,7 @@ const bundles = {
 await createDataTable({
   container,
   source,
-  bridgeOptions: { duckdbBundles: bundles },
+  bridgeOptions: { workerUrl: '/dt-worker.js', duckdbBundles: bundles },
 });
 ```
 
@@ -186,7 +248,7 @@ If session persistence is enabled (default), filters/columns restore.
 
 - **`'use client'` is non-inheritable.** Every component that touches browser-only APIs needs it or must be imported from one that has it.
 - **Don't import the library in a server component.** Even a top-level `import` evaluates during SSR. Confine library imports to client components.
-- **Worker URL across App Router.** Next.js can inline workers or serve them as separate chunks depending on your config. If you see `WORKER_CRASHED` errors in production but not dev, check your webpack/turbopack config for worker handling — see [Webpack integration](./webpack.md) for details.
+- **`WORKER_CRASHED`, or a blank page.** The worker's copy is missing, or its URL is: open `/dt-worker.js` in the browser, and see [First: serve the library's worker](#first-serve-the-librarys-worker).
 - **`next/dynamic`'s loading state is your friend.** Render a skeleton or spinner during the client-only load instead of a blank area.
 - **Streaming SSR and React 18.** The library's mounting happens in `useEffect`, which only runs after hydration. Streaming doesn't change that — the table appears after the component hydrates.
 
@@ -194,5 +256,4 @@ If session persistence is enabled (default), filters/columns restore.
 
 - React: [React integration](./react.md) for the underlying mount pattern
 - CSP / offline: [CSP and offline guide](../guides/csp-and-offline.md)
-- Webpack: [Webpack integration](./webpack.md) (Next.js uses webpack by default)
-- Vite: [Vite integration](./vite.md) (if you're using Next with Turbopack, some details differ)
+- Webpack: [Webpack integration](./webpack.md) (Next.js 15 and older build with webpack by default, Next.js 16 with Turbopack)

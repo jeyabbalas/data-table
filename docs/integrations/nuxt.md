@@ -1,8 +1,55 @@
-# Nuxt 3
+# Nuxt 3 and 4
 
 The library is browser-only. Nuxt's Universal Mode defaults to SSR, so
 every table component must be client-only — either via the `<ClientOnly>`
 component, a `.client.vue` suffix, or a plugin that runs in client mode.
+
+Paths below are Nuxt 3's. Nuxt 4 keeps `app.vue`, `components/` and
+`plugins/` in `app/`; `public/` and `scripts/` stay at the top.
+
+## First: serve the library's worker
+
+Nuxt does not serve the library's worker script where the library looks for
+it. The app builds, and the table does not start: `createDataTable()` rejects
+with a `WorkerInitError` coded `WORKER_CRASHED`. Nuxt 4's dev server is the
+exception, so there the failure shows only in production. Serve a copy of the
+script from `public/`, and tell the library its URL.
+
+1. **Copy the script on every install.** Its file name changes with every
+   release, and it belongs to its version of the library, so let a
+   `postinstall` script look it up:
+
+   ```js
+   // scripts/copy-data-table-worker.mjs
+   import { copyFileSync, mkdirSync, readdirSync } from 'node:fs';
+
+   const assets = new URL('./assets/', import.meta.resolve('@jeyabbalas/data-table'));
+   const worker = readdirSync(assets).find((name) => /^worker-.*\.js$/.test(name));
+   const publicDir = new URL('../public/', import.meta.url);
+
+   mkdirSync(publicDir, { recursive: true });
+   copyFileSync(new URL(worker, assets), new URL('dt-worker.js', publicDir));
+   ```
+
+   Add it to the `postinstall` that Nuxt's starter has:
+
+   ```json
+   {
+     "scripts": {
+       "postinstall": "nuxt prepare && node scripts/copy-data-table-worker.mjs"
+     }
+   }
+   ```
+
+   Run `npm install` once more to make the first copy, and add
+   `public/dt-worker.js` to `.gitignore`. In a Dockerfile, copy `scripts/`
+   before the install step.
+
+2. **Pass the URL** in every `createDataTable()` call, as the examples below
+   do: `bridgeOptions: { workerUrl: '/dt-worker.js' }`. With an
+   `app.baseURL` in your Nuxt config, put it in front:
+   `'/my-base/dt-worker.js'`. A `WorkerBridge` you create yourself takes the
+   same option: `new WorkerBridge({ workerUrl: '/dt-worker.js' })`.
 
 ## Minimal example — `<ClientOnly>` wrapper
 
@@ -31,11 +78,24 @@ import '@jeyabbalas/data-table/styles';
 const props = defineProps<{ source: string }>();
 const host = ref<HTMLElement | null>(null);
 let table: DataTable | undefined;
+let cancelled = false;
 
 onMounted(async () => {
-  if (host.value) {
-    table = await createDataTable({ container: host.value, source: props.source });
+  if (!host.value) return;
+  const { source } = props;
+  const created = await createDataTable({
+    container: host.value,
+    source,
+    bridgeOptions: { workerUrl: '/dt-worker.js' },
+  });
+  if (cancelled) {
+    // The page was left while the table was loading.
+    await created.destroy();
+    return;
   }
+  table = created;
+  // `source` changed while the table was loading.
+  if (props.source !== source) await created.loadData(props.source);
 });
 
 watch(
@@ -46,6 +106,7 @@ watch(
 );
 
 onBeforeUnmount(async () => {
+  cancelled = true;
   if (table && !table.isDestroyed()) await table.destroy();
 });
 </script>
@@ -59,6 +120,11 @@ The height on the host is a requirement, not styling. The table virtualizes
 against the container's measured height and renders only the rows that fit;
 an unbounded container silently defeats virtualization. See
 [Sizing the container](../../README.md#sizing-the-container).
+
+The `cancelled` flag is for a visitor who leaves the page while the table
+loads: `table` is not set yet when `onBeforeUnmount` runs, and without the
+flag the table and its two workers would run until the tab closes. See
+[Vue → Why the `cancelled` flag](./vue.md#why-the-cancelled-flag).
 
 Nuxt auto-imports components from `components/`, so `<DataTableView>` is
 available anywhere without an explicit import.
@@ -108,15 +174,23 @@ Use inside a component:
 ```vue
 <script setup lang="ts">
 const { $dataTable } = useNuxtApp();
+// … `props`, `host`, `table`, `cancelled` and `onBeforeUnmount` as above …
 
 onMounted(async () => {
   await $dataTable.store.open();
-  table = await createDataTable({
-    container: host.value!,
-    source,
+  if (cancelled || !host.value) return;
+  const created = await createDataTable({
+    container: host.value,
+    source: props.source,
+    bridgeOptions: { workerUrl: '/dt-worker.js' },
     presets: { manager: $dataTable.presets },
     persistence: { sessionStore: $dataTable.store },
   });
+  if (cancelled) {
+    await created.destroy();
+    return;
+  }
+  table = created;
 });
 </script>
 ```
@@ -142,8 +216,8 @@ root.
 Same pattern as Next.js: pin `@duckdb/duckdb-wasm` to exactly
 `1.33.1-dev57.0`, copy its `duckdb-browser-eh.worker.js`, `duckdb-eh.wasm`,
 `duckdb-browser-mvp.worker.js` and `duckdb-mvp.wasm` into `public/duckdb/`,
-point `bridgeOptions.duckdbBundles` at them, and mirror DuckDB's `icu`,
-`parquet` and `json` extensions. See
+point `bridgeOptions.duckdbBundles` at them, beside `workerUrl`, and mirror
+DuckDB's `icu`, `parquet` and `json` extensions. See
 [CSP and offline](../guides/csp-and-offline.md).
 
 ## CSP
@@ -176,6 +250,7 @@ policy sent with its script, not the page's. See
 
 ## Gotchas
 
+- **`WORKER_CRASHED` in production only.** The worker's copy is missing, or its URL is: open `/dt-worker.js` in the browser, and see [First: serve the library's worker](#first-serve-the-librarys-worker).
 - **Forgetting `<ClientOnly>` or `.client.vue`.** Trying to render the table during SSR causes errors like "document is not defined" — the library uses `document`/`window`/`Worker` directly.
 - **`useAsyncData` doesn't help.** The library isn't a data fetcher; it mounts DOM and opens a worker. Don't wrap `createDataTable` in `useAsyncData`.
 - **Module auto-import weirdness.** Nuxt auto-imports `useNuxtApp` but not the `@jeyabbalas/data-table` symbols. Import those explicitly.
@@ -185,4 +260,4 @@ policy sent with its script, not the page's. See
 
 - Vue 3: [Vue integration](./vue.md) for the underlying mount pattern
 - CSP / offline: [CSP and offline guide](../guides/csp-and-offline.md)
-- Vite: [Vite integration](./vite.md) (Nuxt 3 uses Vite by default)
+- Vite: [Vite integration](./vite.md) (Nuxt builds with Vite by default)

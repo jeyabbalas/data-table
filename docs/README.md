@@ -58,6 +58,7 @@ need a walkthrough, a reference, or a troubleshooting playbook.
 
 - [Vite](./integrations/vite.md)
 - [Webpack](./integrations/webpack.md)
+- [Rollup, esbuild and Bun](./integrations/rollup-esbuild-bun.md)
 - [CDN (no-build)](./integrations/cdn.md)
 
 ## Release info

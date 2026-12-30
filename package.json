@@ -19,14 +19,17 @@
       "types": "./dist/styles.d.ts",
       "default": "./dist/data-table.css"
     },
-    "./styles.css": "./dist/data-table.css"
+    "./styles.css": "./dist/data-table.css",
+    "./worker": "./dist/worker.js"
   },
   "files": [
     "dist"
   ],
   "style": "./dist/data-table.css",
   "sideEffects": [
-    "**/*.css"
+    "**/*.css",
+    "./dist/worker.js",
+    "./dist/assets/worker-*.js"
   ],
   "engines": {
     "node": ">=20"

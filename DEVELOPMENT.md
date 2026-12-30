@@ -158,9 +158,12 @@ Runs five steps in order:
 1. **`check:css-vars`** — runs `scripts/check-css-vars.mjs`, which verifies that the `--dt-*` variable table in `docs/guides/theming.md` is in sync with the CSS sources under `src/styles/`. If it fails, the error message tells you exactly which variables are missing or extra.
 2. **`tsc --noEmit`** — full type-check using `tsconfig.json`.
 3. **`vite build`** — bundles the library. Outputs:
-   - `dist/data-table.js` (ESM)
-   - `dist/data-table.cjs` (CommonJS)
+   - `dist/data-table.js` and `dist/advanced.js` (ESM), and the chunks they share or load on first use
+   - `dist/assets/worker-<hash>.js` (the worker), and the same script as `dist/worker.js`, which `package.json` exports as `./worker`
    - `dist/data-table.css` (bundled stylesheet)
+
+   A plugin in `vite.config.ts` (`bundler-forms`) then puts the worker's address in the form that Next.js, Nuxt and the other bundlers of the apps that install the library read, and fails the build when it cannot, or when the output has a `{ X } = await import(…)`, which Vite 6 and older misread.
+
 4. **`tsc -p tsconfig.build.json`** — emits declaration files:
    - `dist/index.d.ts`, `dist/advanced.d.ts`, and subtree `.d.ts` files.
 5. **`check:dts`** — runs `scripts/check-dts.mjs`, which type-checks every emitted `.d.ts`. Step 2 checks `src/`, not what ships: the emit uses `stripInternal`, which drops whatever an `@internal` tag is attached to, and a tag in a file's opening comment (even mentioned in prose) is attached to the file's first statement, usually an import.

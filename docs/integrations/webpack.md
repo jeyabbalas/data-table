@@ -188,9 +188,9 @@ A custom `editorFactory` does not replace the packages. See
 ## Fallback — serve the worker script yourself
 
 If your setup does not emit the library's worker, serve a copy of it. The
-package does not export it by path: it is `dist/assets/worker-<hash>.js`
-inside `node_modules/@jeyabbalas/data-table/`, and its name changes with
-every release. Copy it to a fixed URL in your build (with
+package exports it as `@jeyabbalas/data-table/worker`, the file
+`dist/worker.js` (from 0.10.2 on; before, only `dist/assets/worker-<hash>.js`,
+whose name changes with its code). Copy it to a fixed URL in your build (with
 `copy-webpack-plugin`, say), again on every upgrade, and pass that URL:
 
 ```ts

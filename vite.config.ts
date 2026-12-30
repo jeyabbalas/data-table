@@ -133,8 +133,39 @@ function bundlerFormsPlugin(): Plugin {
   };
 }
 
+/**
+ * Plugin to write the library's worker a second time, as dist/worker.js,
+ * which package.json exports as `@jeyabbalas/data-table/worker`. The name of
+ * dist/assets/worker-<hash>.js changes with its code, and an export needs one
+ * that does not. The copy goes without the comment that names a source map,
+ * which would point beside it, where there is none.
+ */
+function workerCopyPlugin(): Plugin {
+  return {
+    name: 'worker-copy',
+    writeBundle() {
+      const assets = resolve(__dirname, 'dist/assets');
+      const workers = readdirSync(assets).filter((f) => /^worker-[\w-]+\.js$/.test(f));
+      if (workers.length !== 1) {
+        this.error(`dist/assets has ${workers.length} worker-*.js files, not 1`);
+      }
+      const code = readFileSync(resolve(assets, workers[0]!), 'utf8');
+      writeFileSync(
+        resolve(__dirname, 'dist/worker.js'),
+        code.replace(/\n\/\/# sourceMappingURL=.*\s*$/, '\n'),
+        'utf8',
+      );
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [buildStylesPlugin(), emitStylesTypeStubPlugin(), bundlerFormsPlugin()],
+  plugins: [
+    buildStylesPlugin(),
+    emitStylesTypeStubPlugin(),
+    bundlerFormsPlugin(),
+    workerCopyPlugin(),
+  ],
   // Asset URLs (used by `new Worker(new URL(...), import.meta.url)` rewrites)
   // must be relative so they resolve correctly from the bundle's installed
   // location in `node_modules/@jeyabbalas/data-table/dist/`. The default `/`

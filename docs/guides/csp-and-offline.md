@@ -246,8 +246,10 @@ your stylesheet instead:
 By default your bundler emits the library's worker,
 `dist/assets/worker-*.js`, with your own scripts, and `worker-src 'self'`
 covers it. Where it cannot, serve a copy: the built worker imports nothing,
-so the file runs on its own (a test checks every build for it). Copy it
-again on every upgrade: it belongs to its version.
+so the file runs on its own (a test checks every build for it). The package
+exports it under a name that stays the same, `@jeyabbalas/data-table/worker`:
+the file `node_modules/@jeyabbalas/data-table/dist/worker.js`, from 0.10.2 on.
+Copy it again on every upgrade: it belongs to its version.
 
 - **At a URL of your own**, with `bridgeOptions.workerUrl`:
 

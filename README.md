@@ -137,9 +137,11 @@ if (!support.supported) {
 
 The library is **ESM-only** since v0.4.0. Use `import` syntax (every modern
 bundler — Vite, webpack 5, Rollup, esbuild, Bun — resolves the ESM build
-by default). It is browser-only and not safe to evaluate during SSR — see
-[Framework integration](#framework-integration) below for client-side
-mounting patterns.
+by default). Rollup, esbuild and Bun leave out the script of its Web Worker:
+[copy it beside your bundle](./docs/integrations/rollup-esbuild-bun.md), or
+the table does not start. The library is browser-only and not safe to
+evaluate during SSR — see [Framework integration](#framework-integration)
+below for client-side mounting patterns.
 
 ## Sizing the container
 
@@ -252,7 +254,7 @@ Full documentation lives under [`docs/`](./docs/README.md). A quick index:
 **Integrations**
 
 - Frameworks: [React](./docs/integrations/react.md) · [Vue](./docs/integrations/vue.md) · [Svelte](./docs/integrations/svelte.md) · [Solid](./docs/integrations/solid.md) · [Next.js](./docs/integrations/nextjs.md) · [Nuxt](./docs/integrations/nuxt.md)
-- Bundlers: [Vite](./docs/integrations/vite.md) · [Webpack](./docs/integrations/webpack.md) · [CDN (no-build)](./docs/integrations/cdn.md)
+- Bundlers: [Vite](./docs/integrations/vite.md) · [Webpack](./docs/integrations/webpack.md) · [Rollup, esbuild and Bun](./docs/integrations/rollup-esbuild-bun.md) · [CDN (no-build)](./docs/integrations/cdn.md)
 
 **Source**
 

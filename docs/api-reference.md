@@ -36,6 +36,7 @@ Every row links back to the source of truth (`src/<file>:<line>`). When the sour
 | `@jeyabbalas/data-table`                           | Facade: `createDataTable`, types, errors, filter helpers, i18n helpers. 95% of consumers only need this.                        |
 | `@jeyabbalas/data-table/advanced`                  | Low-level building blocks: `StateActions`, `UndoManager`, table/filter/derived components, export helpers, `BaseVisualization`. |
 | `@jeyabbalas/data-table/styles` (or `/styles.css`) | Side-effect CSS bundle. Import once before `createDataTable()`.                                                                 |
+| `@jeyabbalas/data-table/worker`                    | The script of the library's Web Worker, to serve yourself (`bridgeOptions.workerUrl`). It imports nothing. Not for the page.    |
 
 Source: `package.json` `exports` field.
 

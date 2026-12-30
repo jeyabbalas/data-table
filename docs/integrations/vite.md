@@ -207,4 +207,5 @@ just feels like a full remount.
 
 - CSP / offline: [CSP and offline guide](../guides/csp-and-offline.md)
 - Webpack: [Webpack integration](./webpack.md) (differences in worker / WASM handling)
+- Rollup, esbuild and Bun: [their integration](./rollup-esbuild-bun.md) (copying the worker)
 - CDN: [CDN integration](./cdn.md) (no-build delivery)

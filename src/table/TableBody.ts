@@ -735,7 +735,8 @@ export class TableBody {
         return;
       }
 
-      const elapsed = now - startTime;
+      // `now` is when the frame began, which can be before `startTime`
+      const elapsed = Math.max(0, now - startTime);
       const progress = Math.min(1, elapsed / duration);
       const eased = 1 - Math.pow(1 - progress, 3); // cubic ease-out
       scrollContainer.scrollTop = Math.round(startScrollTop * (1 - eased));

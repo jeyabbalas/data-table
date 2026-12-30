@@ -931,4 +931,27 @@ describe('TableBody during the filter-change scroll animation', () => {
     expect(reads[0]!.sql).toContain('WHERE');
     harness.body.destroy();
   });
+
+  it('never scrolls down first, though the frame it starts in began before it', () => {
+    vi.useRealTimers();
+    let frame: FrameRequestCallback | null = null;
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      frame = callback;
+      return 1;
+    });
+    const harness = setupTableBody({ totalRows: 1_000, body: { prefetch: false } });
+    void harness.body.initialize();
+    harness.scrollToRow(500);
+    const scroll = harness.body.getVirtualScroller().getScrollContainer();
+    const from = scroll.scrollTop;
+
+    // A frame's callbacks are given the time the frame began: 40 ms ago, when
+    // the change that starts the scroll came late in a long one.
+    harness.state.filters.set([{ type: 'point', column: 'tag', value: 'x' }]);
+    frame!(performance.now() - 40);
+    expect(scroll.scrollTop).toBe(from);
+    frame!(performance.now() + 100);
+    expect(scroll.scrollTop).toBeLessThan(from);
+    harness.body.destroy();
+  });
 });

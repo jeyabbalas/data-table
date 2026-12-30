@@ -2923,6 +2923,8 @@ export class StateActions {
    * `scope: 'filtered'`. For `scope: 'selected'` the values are returned in
    * positional order within the current filter/sort view (same semantics as
    * the export "selected rows" scope) — not strict selection insertion order.
+   * Every call reads from DuckDB: no result is kept in the query cache.
+   *
    * With an annotated filter in force ({@link StateActions.showAnnotatedRows}),
    * a `'filtered'` read keeps the rows the annotations in the store single
    * out, even in the moment before the view catches up with a change to
@@ -3124,12 +3126,10 @@ export class StateActions {
       valKey = 'val';
     }
 
-    // A nested column's JSON text can run to megabytes a row (a 768-float
-    // embedding is some 15,000 characters): the query cache must not keep it.
-    const rows =
-      read === 'json'
-        ? await this.bridge.query<Record<string, unknown>>(sql, signal, { cache: false })
-        : await this.bridge.query<Record<string, unknown>>(sql, signal);
+    // Past the query cache: a million numbers are some 44 MB of row objects
+    // there, five times the array returned, held until the next filter, sort
+    // or derived-column change, and a nested column's JSON text far more.
+    const rows = await this.bridge.query<Record<string, unknown>>(sql, signal, { cache: false });
     this.throwIfDestroyed('getColumnValues');
     return materializeColumn(rows, valKey, entry);
   }

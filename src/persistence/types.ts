@@ -129,6 +129,10 @@ export interface PooledVectorColumnRef {
  *
  * Consumers building their own undo stacks via the `/advanced` entry get
  * dedup only when they share array references explicitly.
+ *
+ * A column of the snapshot's `derivedColumns` with the same array holds this
+ * very `values`, which a structured clone, and so IndexedDB, stores once. A
+ * restore gives equal arrays one copy, however the record held them.
  */
 export interface VectorValuePoolEntry {
   vectorType: string;

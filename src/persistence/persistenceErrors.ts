@@ -33,6 +33,18 @@ export function classifyPersistenceFailure(
 }
 
 /**
+ * Whether a write failed because the value passes the size the browser takes
+ * in one: 133,169,152 bytes in Chromium. Both Chromium and Firefox report an
+ * `UnknownError`, whose message is all that tells it apart. The same value
+ * fails again at every try.
+ *
+ * @internal
+ */
+export function isTooLargeToStore(cause: unknown): boolean {
+  return cause instanceof Error && /\bserialized\b.*\btoo large\b/i.test(cause.message);
+}
+
+/**
  * The error a save reports when the table's annotations record was not
  * written; the session record was, naming the annotations it named before.
  * Its `details.record` is `'annotations'`, which

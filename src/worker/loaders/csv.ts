@@ -2,6 +2,7 @@
  * CSV data loader using DuckDB's native CSV parsing
  */
 
+import { generateTableName } from '../../core/tableNames';
 import { ROWID_COLUMN, type ColumnSchema } from '../../core/types';
 import { mapDuckDBType } from '../../data/SchemaDetector';
 import { getDatabase, getConnection } from '../duckdb';
@@ -17,15 +18,6 @@ import {
   type LoaderContext,
 } from './common';
 import type { LoadResult, CSVLoadOptions } from './types';
-
-let tableCounter = 0;
-
-/**
- * Generate a unique table name
- */
-function generateTableName(): string {
-  return `table_${++tableCounter}_${Date.now()}`;
-}
 
 /** A SQL string literal holding `value`. */
 function sqlString(value: string): string {
@@ -51,7 +43,7 @@ export async function loadCSV(
 ): Promise<LoadResult> {
   const db = context?.db ?? getDatabase();
   const conn = context?.conn ?? getConnection();
-  const tableName = options.tableName || generateTableName();
+  const tableName = options.tableName || generateTableName('table');
 
   // DuckDB's session time zone, UTC unless given; see SourceOptions.timezone.
   await setSessionTimeZone(conn, options.timezone);

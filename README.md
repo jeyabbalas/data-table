@@ -81,6 +81,7 @@ import '@jeyabbalas/data-table/styles';
 const table = await createDataTable({
   container: document.getElementById('my-table')!,
   source: myCsvFileOrUrl, // File | string URL | ArrayBuffer | Blob
+  tableName: 'orders', // the session's key: filters, sort and layout come back on reload
 });
 
 table.on('filterChange', ({ filters, filteredRowCount }) => {
@@ -340,7 +341,7 @@ All features are on by default; pass `false` or a config object to customize:
 
 | Option                 | Default | Notes                                                                                           |
 | ---------------------- | ------- | ----------------------------------------------------------------------------------------------- |
-| `persistence`          | `true`  | Auto-save filters/sort/columns to IndexedDB                                                     |
+| `persistence`          | `true`  | Auto-save filters/sort/columns to IndexedDB, under the `tableName`; nothing without one         |
 | `presets`              | `true`  | Show the "Presets" button for saving filter sets                                                |
 | `undoRedo`             | `true`  | Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z and Ctrl+Y keyboard shortcuts                                      |
 | `expressionFilter`     | `true`  | Show the "Expression" (raw SQL) filter button                                                   |

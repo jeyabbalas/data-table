@@ -3,6 +3,7 @@
 By default, `@jeyabbalas/data-table` persists your filters, sort, column
 layout, derived columns, undo/redo stack and annotations to IndexedDB (keyed
 by the DuckDB table name) and auto-restores them next time the page loads.
+Give the table a `tableName`: without one, nothing is saved.
 This guide covers how that works, how to opt out, how to share storage across
 multiple tables, and how to handle environments where IndexedDB isn't
 available.
@@ -32,7 +33,7 @@ A session snapshot is a JSON-serializable object keyed by `tableName`:
 | `visibleColumns`, `columnOrder`, `pinnedColumns`, `columnWidths`, `hiddenColumnInfo` | Column layout state                                                                                                                                                                                                          |
 | `derivedColumns`                                                                     | Expression and vector column definitions                                                                                                                                                                                     |
 | `undoStack`, `redoStack`                                                             | Undo/redo history                                                                                                                                                                                                            |
-| `vectorValuePool`                                                                    | Deduplicated vector column values shared across undo entries                                                                                                                                                                 |
+| `vectorValuePool`                                                                    | Vector column values of the undo entries, each distinct array once                                                                                                                                                           |
 | `filterPresets`                                                                      | Saved filter presets                                                                                                                                                                                                         |
 | `annotations`                                                                        | Full `AnnotationFile` written by `table.annotations.toJSON()` — every annotation (row / column / cell) plus unknown app-defined fields. Kept in a database of its own; see [below](#annotations-in-a-database-of-their-own). |
 | `columnHeaderTooltips`                                                               | Per-column structured tooltip content (`{ title?, description?, items? }`) attached via `actions.setColumnHeaderTooltip`. See the [column-header tooltips guide](./column-header-tooltips.md).                               |
@@ -82,6 +83,16 @@ On unmount (call `table.destroy()`): the auto-save flushes a final snapshot,
 and a save under way still lands.
 
 ### `tableName` determines the session key
+
+A table loaded without a `tableName`, by `createDataTable` or by a later
+`loadData()`, gets one the library makes up, such as
+`table_1_1767052800000`, new at each load. No later visit could ask for a
+session saved under it, so none is saved, and
+`table.isPersistenceActive()` returns `false` while such data is shown.
+Earlier versions saved one at every visit: the first `SessionStore` a page
+opens deletes those records, and their annotations, in the background. A
+[custom store](#annotations-in-a-database-of-their-own) is still given the sessions of
+such a table, as it may keep them under a key of its own.
 
 Two tables with the _same_ `tableName` share a snapshot — the second one
 overwrites the first. Either provide unique `tableName` values when mounting
@@ -175,10 +186,10 @@ write saves the session record naming the annotations it named before.
 - A save after the annotations change takes 0.43–0.51 s at a million in
   Chromium, 100 chunks, with no task over 16 ms.
 - `saveSync()`, which runs only from `destroy()` and when the page is hidden
-  or unloaded, enqueues all of it at once: the chunks and the head, keeping
-  every record the stored head describes and deleting none, and the session
-  record naming them, which reads the stored one in the same transaction and,
-  when another tab has written the table's annotations since, takes that
+  or unloaded, enqueues and commits all of it at once: the chunks and the
+  head, keeping every record the stored head describes and deleting none, and
+  the session record naming them. When another tab has written the table's
+  annotations since, a second transaction has the session record take that
   tab's record as its fallback. One task of 0.32 s for a changed million. It
   covers a save under way too: when that save is writing the same
   annotations, `saveSync()` names its write rather than writing them again,
@@ -350,8 +361,9 @@ Common causes:
 The table continues working; only persistence is disabled.
 
 `table.isPersistenceActive()` returns `false` when persistence was opted
-out _or_ when IDB was unavailable at init. Check the `warning` event to
-distinguish.
+out, when IDB was unavailable at init, _or_ while the table shows data loaded
+without a [`tableName`](#tablename-determines-the-session-key). Check the
+`warning` event to distinguish.
 
 ## When the session is saved
 
@@ -359,7 +371,9 @@ The library saves by itself:
 
 - half a second after the last change (a debounce),
 - when the tab is hidden and when the page unloads
-  (`visibilitychange`, `beforeunload`), if a save is pending,
+  (`visibilitychange`, `beforeunload`), if a save is pending: the write is
+  committed at once, so a reload or a link followed right after a change
+  keeps that change,
 - in `table.destroy()`.
 
 No method saves a running table at once. `await table.destroy()` is the only
@@ -437,7 +451,10 @@ All `Date` objects in filter values are wrapped as `{ __date__: ISO8601 }`
 before storage, and unwrapped on restore. If you're writing custom code that
 round-trips filters through JSON — a custom backend, a URL state encoder —
 use `serializeFilter` / `deserializeFilter` from `@jeyabbalas/data-table`
-so the wrapping stays consistent.
+so the wrapping stays consistent. `deserializeFilter` also reads the `null`
+that JSON makes of an open end (`Infinity`, in a "greater than" filter) as
+that open end. `JSON.stringify` throws on a `bigint`, which only a filter
+added in code can hold: write its digits as text.
 
 ## Recipes
 
@@ -488,7 +505,8 @@ useEffect(() => {
 - **Two tabs of the same app race on the IDB row.** Two browser tabs that mount a table with the same `tableName` against the same `dt-sessions` database both open their own `SessionStore` and write debounced snapshots. There is no cross-tab coordination (no `BroadcastChannel`, no IDB observer): whichever tab's debounced save lands second wins, and the other tab's most-recent edits are lost on reload. Practical mitigations: scope `tableName` per-tab (e.g. include a tab id or session id), avoid sharing the same `tableName` across tabs that are likely to be edited concurrently, or accept last-writer-wins as the documented contract. A future Phase-9-or-later release may add `BroadcastChannel` coordination; until then, treat IDB session state as single-writer. Annotations follow the same rule: a tab whose annotations the other has replaced since writes its own again at its next save. Two tabs writing the same table's annotations at the same moment can leave neither restorable, which the next reload reports as `PERSISTENCE_ANNOTATIONS_DROPPED` (`'mismatch'`).
 - **`SessionStore` is a thin IDB wrapper — it never throws.** On failure (closed DB, blocked storage) it resolves with `null` / `false`. Check return values and listen for `warning`.
 - **`saveSync()` requires the DB to already be open.** It's a no-op until after `await store.open()` resolves. The library opens the DB during `createDataTable()` init.
-- **Snapshot size grows with derived vectors.** A 1M-row vector column adds ~MBs per snapshot. Use expression columns when possible; otherwise, accept the cost.
+- **Snapshot size grows with derived vectors.** A vector column takes 9 to 13 bytes a value in the session record, about 13 MB for a million rows, once however many undo steps share it. Each version of its values that an undo step still has is stored too. Use expression columns when possible; otherwise, accept the cost.
+- **A record has a largest size.** Chromium stores at most 133,169,152 bytes in one value, which some ten million vector values fill. A save past that fails, and is reported once, as an `error` event with `source: 'persistence'` and the code `SAVE_FAILED` (`The serialized keys and/or value are too large …`). The last session that landed stays. Saving starts again once the derived columns change or the undo history is cleared (`table.actions.getUndoManager()?.clear()`): a vector column you remove stays in the record while an undo step can bring it back.
 - **IDB quotas vary by browser.** Safari is stingiest. Prune old sessions if you mount many. When a save trips `QuotaExceededError`, AutoSave latches a one-shot circuit-breaker: the consumer's `onError` (or the facade's `error` event with `source: 'persistence'`) fires exactly once for that quota episode, and subsequent state mutations skip the save attempt. Calling `table.clearSession()` (which deletes the snapshot) re-arms the breaker — saves resume on the next debounce tick. A quota error on the annotations alone (`details.record: 'annotations'`) stops only their saves: see [Annotations in a database of their own](#annotations-in-a-database-of-their-own).
 - **Private browsing silently fails.** No error, no exception — just a `warning` event. Your UI should handle the no-persist case gracefully.
 - **Session restore happens _after_ data load.** Filters/sort don't apply during the load progress stage; they snap into place on `loadComplete`.

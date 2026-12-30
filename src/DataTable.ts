@@ -56,6 +56,7 @@ import { createTableState } from './core/State';
 import { type Strings, type DeepPartial, defaultStrings, mergeStrings } from './core/Strings';
 import { isStylesheetLoaded } from './core/stylesheet';
 import type { TableEvents } from './core/TableEvents';
+import { sameTableName } from './core/tableNames';
 import type { ColumnSchema, Filter, SortColumn } from './core/types';
 import { UndoManager } from './core/UndoManager';
 import type { DataFormat } from './data/DataLoader';
@@ -64,7 +65,7 @@ import { WorkerBridge, type WorkerBridgeOptions } from './data/WorkerBridge';
 import type { ExpressionEditorFactory } from './derived/ExpressionEditorTypes';
 import { ExportDialog } from './export/ExportDialog';
 import { FilterPresetManager } from './filters/FilterPresets';
-import { AutoSave } from './persistence/AutoSave';
+import { AutoSave, isUnsavedTable } from './persistence/AutoSave';
 import { SessionStore } from './persistence/SessionStore';
 import type { ColumnStatsData } from './statistics/ColumnStatsTypes';
 import { escapeHtml, formatStatsLine1, formatStatsLine2 } from './statistics/StatsFormatters';
@@ -178,9 +179,10 @@ export interface CreateDataTableOptions {
   sourceOptions?: SourceOptions;
   /**
    * Table name used inside DuckDB for `source`, which is also the key its
-   * saved session is stored under. Auto-generated if omitted. Applies to
-   * `source` only: a later `table.loadData()` without its own `tableName`
-   * loads under a generated name, so no saved session is restored.
+   * saved session is stored under. Auto-generated if omitted, and no session
+   * is then saved. Applies to `source` only: a later `table.loadData()`
+   * without its own `tableName` loads under a generated name, so no session
+   * is restored or saved.
    */
   tableName?: string;
 
@@ -188,8 +190,10 @@ export interface CreateDataTableOptions {
 
   /**
    * Persist UI state (filters, sort, columns, derived columns) to IndexedDB
-   * and auto-restore on next mount. Pass `{ sessionStore }` to reuse an
-   * existing store across tables. Default: `true`.
+   * and auto-restore on next mount. Needs a `tableName`, the key the session
+   * is saved under: that of a table loaded without one is not saved. Pass
+   * `{ sessionStore }` to reuse an existing store across tables. Default:
+   * `true`.
    */
   persistence?: boolean | { sessionStore?: SessionStore };
 
@@ -462,7 +466,8 @@ export interface DataTable {
    * `true` if IndexedDB-backed session persistence is active. Returns `false`
    * when persistence was disabled via options OR when IndexedDB was
    * unavailable at init time (check for a `warning` event with code
-   * `PERSISTENCE_UNAVAILABLE` to distinguish).
+   * `PERSISTENCE_UNAVAILABLE` to distinguish), and while the table shows data
+   * loaded without a `tableName`, whose session is not saved.
    */
   isPersistenceActive(): boolean;
 
@@ -1647,8 +1652,9 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
   // one behind landed, failed or was superseded.
   const strandedTables = new Set<string>();
   actions.setOnBaseTableReplaced((tableName) => strandedTables.add(tableName));
-  // The table names loads in flight are making. A reclaim leaves them alone:
-  // a stranded table of the same name is being replaced in place.
+  // The table names loads in flight are making, one entry for each load. A
+  // reclaim leaves them alone: a stranded table of the same name is being
+  // replaced in place.
   const loadingTableNames: string[] = [];
 
   /** Drop a base table, and with it the DuckDB table of its annotated rows. */
@@ -1689,13 +1695,15 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
       // Bridge query cache is invalidated to avoid stale plans bound to the
       // previous dataset's columns.
       bridge.clearQueryCache();
+      const loadPresetManager = loadOpts?.presetManager ?? presetManager ?? undefined;
       const mergedOpts: LoadDataOptions = {
         ...(loadOpts ?? {}),
         format: loadOpts?.sourceFormat ?? loadOpts?.format,
         // Always pass store/presetManager if we have them, so session +
         // preset restore happens as part of loadData.
         sessionStore: loadOpts?.sessionStore ?? sessionStore ?? undefined,
-        presetManager: loadOpts?.presetManager ?? presetManager ?? undefined,
+        presetManager: loadPresetManager,
+        sharedPresets: !ownsPresetManager || loadPresetManager !== presetManager,
         annotationStore,
         // The worker's progress messages, between loadStart and loadComplete
         // or loadError.
@@ -1752,22 +1760,26 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
       }
       // Reclaim the base table the load replaced now that the new one is
       // live, and any other left behind (see `strandedTables`), a
-      // superseded load's own included. Skip the live table's own name —
-      // `CREATE OR REPLACE TABLE` already replaced it atomically in the
-      // loader, and a redundant DROP would race with the live table — and
-      // any a load still in flight is making. Best-effort: a DROP failure
+      // superseded load's own included. Best-effort: a DROP failure
       // must not turn a successful load into a thrown error — we only leak
       // one orphan in that worst case.
-      const newBaseTableName = state.baseTableName.get() ?? state.tableName.get();
-      const reclaim = [...strandedTables];
-      strandedTables.clear();
       if (typeof bridge.dropTable === 'function') {
-        for (const name of reclaim) {
-          if (name === newBaseTableName) continue;
-          if (loadingTableNames.includes(name) && name !== targetTableName) {
-            strandedTables.add(name);
+        for (const name of [...strandedTables]) {
+          // Asked anew before each DROP: another load can start or land while
+          // one is awaited. A name another load is making stays, for that
+          // load to replace or to drop, and so does the table a load running
+          // now replaces, which one rejected for its options puts back.
+          if (!strandedTables.has(name)) continue;
+          if (sameTableName(name, actions.getReplacedTable())) continue;
+          if (sameTableName(name, state.baseTableName.get() ?? state.tableName.get())) {
+            // The live table: `CREATE OR REPLACE TABLE` replaced the one
+            // left behind.
+            strandedTables.delete(name);
             continue;
           }
+          const making = loadingTableNames.filter((loading) => sameTableName(loading, name));
+          if (making.length > (sameTableName(name, targetTableName) ? 1 : 0)) continue;
+          strandedTables.delete(name);
           try {
             await dropBaseTable(name);
           } catch (err) {
@@ -2038,7 +2050,7 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
     },
     destroy,
     isDestroyed: () => destroyed,
-    isPersistenceActive: () => sessionStore !== null,
+    isPersistenceActive: () => sessionStore !== null && !isUnsavedTable(sessionStore, state),
     setColorScheme(scheme) {
       throwIfDestroyed('setColorScheme');
       const next = validateColorScheme(scheme, 'setColorScheme');

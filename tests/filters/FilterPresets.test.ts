@@ -4,7 +4,8 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ConfigurationError } from '@/core/errors';
-import { FilterPresetManager } from '@/filters/FilterPresets';
+import { FilterPresetManager, mergePresets } from '@/filters/FilterPresets';
+import type { FilterPreset } from '@/filters/FilterPresetTypes';
 import type { Filter, RawSQLFilter } from '@/filters/FilterTypes';
 import type { StateActions } from '@/core/Actions';
 
@@ -660,6 +661,73 @@ describe('FilterPresetManager', () => {
   });
 
   // ==========================================
+  // mergePresets()
+  // ==========================================
+
+  describe('mergePresets()', () => {
+    const preset = (id: string, name: string, updatedAt: number): FilterPreset => ({
+      id,
+      name,
+      filters: [],
+      createdAt: 0,
+      updatedAt,
+    });
+    const list = () => manager.getPresets().map((p) => `${p.id} ${p.name} ${p.updatedAt}`);
+
+    it('adds the presets the list lacks after its own', () => {
+      manager.loadPresets([preset('1', 'A', 5)]);
+      mergePresets(manager, [preset('2', 'B', 1), preset('3', 'C', 9)]);
+      expect(list()).toEqual(['1 A 5', '2 B 1', '3 C 9']);
+    });
+
+    it('replaces a preset, in its place, by a newer one of its id alone', () => {
+      manager.loadPresets([preset('1', 'A', 5), preset('2', 'B', 5), preset('3', 'C', 5)]);
+      mergePresets(manager, [preset('1', 'a', 4), preset('2', 'b', 6), preset('3', 'c', 5)]);
+      expect(list()).toEqual(['1 A 5', '2 b 6', '3 C 5']);
+    });
+
+    it('keeps the newer of two presets with one name', () => {
+      manager.loadPresets([preset('1', 'A', 5), preset('2', 'B', 5)]);
+      mergePresets(manager, [preset('3', 'A', 4), preset('4', 'B', 6)]);
+      expect(list()).toEqual(['1 A 5', '4 B 6']);
+    });
+
+    it('keeps names unique when a newer version took the name of another preset', () => {
+      manager.loadPresets([preset('1', 'A', 5), preset('2', 'B', 5)]);
+      mergePresets(manager, [preset('1', 'B', 6)]);
+      expect(list()).toEqual(['1 B 6']);
+      // An older one than its namesake: the list has a newer preset for the name.
+      manager.loadPresets([preset('1', 'A', 5), preset('2', 'B', 9)]);
+      mergePresets(manager, [preset('1', 'B', 6)]);
+      expect(list()).toEqual(['1 A 5', '2 B 9']);
+    });
+
+    it('leaves out the presets deleted since, unless they were loaded again', () => {
+      manager.loadPresets([preset('1', 'A', 5), preset('2', 'B', 5)]);
+      manager.delete('1');
+      manager.delete('2');
+      mergePresets(manager, [preset('1', 'A', 9)]);
+      expect(list()).toEqual([]);
+      manager.loadPresets([preset('2', 'B', 5)]);
+      mergePresets(manager, [preset('2', 'b', 6)]);
+      expect(list()).toEqual(['2 b 6']);
+    });
+
+    it('notifies nobody when nothing changes, and copies what it adds', () => {
+      manager.loadPresets([preset('1', 'A', 5)]);
+      const listener = vi.fn();
+      manager.presets.subscribe(listener);
+      mergePresets(manager, [preset('1', 'A', 5)]);
+      expect(listener).not.toHaveBeenCalled();
+      const added = preset('2', 'B', 1);
+      mergePresets(manager, [added]);
+      expect(listener).toHaveBeenCalledTimes(1);
+      added.name = 'Mutated';
+      expect(list()).toEqual(['1 A 5', '2 B 1']);
+    });
+  });
+
+  // ==========================================
   // Signal reactivity
   // ==========================================
 
@@ -915,6 +983,85 @@ describe('FilterPresetManager', () => {
         'raw-sql',
         'set',
       ]);
+    });
+  });
+
+  // ==========================================
+  // Values JSON has no form for
+  // ==========================================
+
+  describe('values JSON cannot hold', () => {
+    /** The filters `file`'s first preset puts in force. */
+    function loaded(file: string): Filter[] {
+      const fresh = new FilterPresetManager();
+      expect(fresh.importFromJSON(file)).toEqual({ imported: 1, errors: [] });
+      const actions = mockActions();
+      fresh.load(fresh.getPresets()[0].id, actions);
+      return (actions.loadFilterPreset as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    }
+
+    it('keeps "greater than" and "less than" through export and import', () => {
+      // As the filter panel makes them.
+      const filters: Filter[] = [
+        { type: 'range', column: 'price', min: 50, max: Infinity },
+        { type: 'range', column: 'qty', min: -Infinity, max: 10, maxInclusive: true },
+        { type: 'range', column: 'day', min: new Date('2024-01-15'), max: Infinity },
+      ];
+      manager.save('Open', filters);
+      expect(loaded(manager.exportToJSON())).toEqual(filters);
+    });
+
+    it('reads the open end of a file exported before', () => {
+      const file = JSON.stringify({
+        version: 1,
+        presets: [
+          {
+            name: 'P',
+            filters: [{ type: 'range', column: 'price', min: 50, max: null, minExclusive: true }],
+          },
+        ],
+      });
+      expect(loaded(file)).toEqual([
+        { type: 'range', column: 'price', min: 50, max: Infinity, minExclusive: true },
+      ]);
+    });
+
+    it('writes a bigint as its digits, which DuckDB reads as the type of the column', () => {
+      manager.save('Ids', [
+        { type: 'set', column: 'id', values: [9007199254740993n, 2] },
+      ] as unknown as Filter[]);
+      expect(loaded(manager.exportToJSON())).toEqual([
+        { type: 'set', column: 'id', values: ['9007199254740993', 2] },
+      ]);
+    });
+
+    it('refuses a date that does not exist, which no session could be saved with', () => {
+      const day = (date: string) => ({ __date__: date });
+      const file = JSON.stringify({
+        version: 1,
+        presets: [
+          {
+            name: 'Some',
+            filters: [
+              { type: 'range', column: 'a', min: day('2024-13-45'), max: day('2024-02-15') },
+              { type: 'range', column: 'b', min: day('2024-01-15'), max: day('soon') },
+              { type: 'point', column: 'c', value: day('') },
+              { type: 'set', column: 'd', values: [1, day('2024-13-45')] },
+              { type: 'range', column: 'e', min: day('2024-01-15T00:00:00.000Z'), max: null },
+            ],
+          },
+          { name: 'None', filters: [{ type: 'point', column: 'c', value: day('2024-13-45') }] },
+        ],
+      });
+      expect(manager.importFromJSON(file)).toEqual({
+        imported: 1,
+        errors: [
+          'Preset 0: skipped 4 invalid filter(s)',
+          'Preset 1: skipped 1 invalid filter(s)',
+          'Preset 1: no valid filters',
+        ],
+      });
+      expect(manager.getPresets()[0].filters.map((f) => f.column)).toEqual(['e']);
     });
   });
 });

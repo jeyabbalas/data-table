@@ -4,6 +4,7 @@
 
 import { DuckDBDataProtocol, type AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 import { containsKind, parseDuckDBType } from '../../core/duckdbType';
+import { generateTableName } from '../../core/tableNames';
 import { ROWID_COLUMN, type ColumnSchema } from '../../core/types';
 import { mapDuckDBType } from '../../data/SchemaDetector';
 import { getDatabase, getConnection } from '../duckdb';
@@ -27,8 +28,6 @@ import {
   readMemoryBudget,
 } from './memoryBudget';
 import type { LoadResult, ParquetLoadOptions } from './types';
-
-let tableCounter = 0;
 
 /** Whether values of `type` are JSON, or hold it in a list, an array, a struct, a map or a union. */
 function holdsJson(type: string): boolean {
@@ -63,13 +62,6 @@ async function resetPrefetch(conn: AsyncDuckDBConnection): Promise<void> {
       // A failed reset leaves a setting that only affects file reads.
     }
   }
-}
-
-/**
- * Generate a unique table name
- */
-function generateTableName(): string {
-  return `parquet_table_${++tableCounter}_${Date.now()}`;
 }
 
 /**
@@ -127,7 +119,7 @@ export async function loadParquet(
 ): Promise<LoadResult> {
   const db = context?.db ?? getDatabase();
   const conn = context?.conn ?? getConnection();
-  const tableName = options.tableName || generateTableName();
+  const tableName = options.tableName || generateTableName('parquet_table');
 
   // DuckDB's session time zone, UTC unless given; see SourceOptions.timezone.
   await setSessionTimeZone(conn, options.timezone);

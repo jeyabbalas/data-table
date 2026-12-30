@@ -2,6 +2,7 @@
  * JSON data loader using DuckDB's native JSON parsing
  */
 
+import { generateTableName } from '../../core/tableNames';
 import { ROWID_COLUMN, type ColumnSchema } from '../../core/types';
 import { mapDuckDBType } from '../../data/SchemaDetector';
 import { getDatabase, getConnection } from '../duckdb';
@@ -17,15 +18,6 @@ import {
   type LoaderContext,
 } from './common';
 import type { LoadResult, JSONLoadOptions } from './types';
-
-let tableCounter = 0;
-
-/**
- * Generate a unique table name
- */
-function generateTableName(): string {
-  return `json_table_${++tableCounter}_${Date.now()}`;
-}
 
 /**
  * Detect if data is NDJSON (newline-delimited JSON)
@@ -64,7 +56,7 @@ export async function loadJSON(
 ): Promise<LoadResult> {
   const db = context?.db ?? getDatabase();
   const conn = context?.conn ?? getConnection();
-  const tableName = options.tableName || generateTableName();
+  const tableName = options.tableName || generateTableName('json_table');
 
   // DuckDB's session time zone, UTC unless given; see SourceOptions.timezone.
   await setSessionTimeZone(conn, options.timezone);

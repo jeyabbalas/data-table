@@ -7,6 +7,7 @@
  */
 
 import type { AnnotationFile } from '../annotations/types';
+import { isGeneratedTableName } from '../core/tableNames';
 import type { AnnotatedFilter, Filter } from '../filters/FilterTypes';
 import {
   ANNOTATIONS_RECORD_FORMAT,
@@ -144,15 +145,18 @@ function copyAnnotatedFilter(filter: AnnotatedFilter): AnnotatedFilter {
 }
 
 /** Convert a serialized filter back to a live Filter with Date objects restored.
- *  Returns null for unknown filter types (e.g. from a newer library version or
- *  corrupted data) — callers must filter out nulls. */
+ *  A range bound that JSON made `null` is an open end again: `-Infinity` for
+ *  `min`, `Infinity` for `max`. Returns null for unknown filter types (e.g.
+ *  from a newer library version or corrupted data) — callers must filter out
+ *  nulls. */
 export function deserializeFilter(filter: SerializedFilter): Filter | null {
   switch (filter.type) {
     case 'range':
       return {
         ...filter,
-        min: deserializeValue(filter.min),
-        max: deserializeValue(filter.max),
+        // JSON has no infinity: an open end comes back from it as null.
+        min: filter.min === null ? -Infinity : deserializeValue(filter.min),
+        max: filter.max === null ? Infinity : deserializeValue(filter.max),
       } as Filter;
     case 'point':
       return {
@@ -383,6 +387,20 @@ function transactionDone(tx: IDBTransaction): Promise<void> {
   });
 }
 
+/**
+ * Commit `tx` now, once its puts are made. Chromium ends a transaction in
+ * the `put` of a value past the size it stores, and there is none left to
+ * commit: its `abort` event, which {@link transactionDone} rejects with,
+ * says why, and the `InvalidStateError` of the commit does not.
+ */
+function commitNow(tx: IDBTransaction): void {
+  try {
+    tx.commit();
+  } catch {
+    // Ended already.
+  }
+}
+
 /** The value stored under `key`, or `ok: false` when it cannot be read. */
 function readRecord(
   db: IDBDatabase,
@@ -448,11 +466,13 @@ function sessionRecordOf(
 
 /**
  * Put `record` as the session record, in a transaction of its own, enqueued
- * now: throws when it cannot be, otherwise settles with the transaction.
+ * now and committed at once, as {@link putSessionRecordFirst} says why:
+ * throws when it cannot be, otherwise settles with the transaction.
  */
 function putSessionRecord(db: IDBDatabase, record: StoredSessionRecord): Promise<void> {
   const tx = db.transaction(STORE_NAME, 'readwrite');
   tx.objectStore(STORE_NAME).put(record);
+  commitNow(tx);
   return transactionDone(tx);
 }
 
@@ -460,56 +480,116 @@ function putSessionRecord(db: IDBDatabase, record: StoredSessionRecord): Promise
  * Put `record`, which has no annotations, as the session record, with the
  * annotations the stored one holds, read in the same transaction: its
  * marker, or the annotations it holds itself. Enqueued now: throws when it
- * cannot be, otherwise settles with the transaction.
- *
- * With `named`, `record` naming it goes first, and stands unless the stored
- * record holds annotations other than `named`'s (another tab's, written
- * since): a page torn down before the read comes back saves it as it would
- * have been saved before the read.
+ * cannot be, otherwise settles with the transaction, which a page torn down
+ * before the read comes back takes with it.
  */
-function putSessionRecordKeeping(
-  db: IDBDatabase,
-  record: StoredSessionRecord,
-  named?: LandedRecord,
-): Promise<void> {
+function putSessionRecordKeeping(db: IDBDatabase, record: StoredSessionRecord): Promise<void> {
   const tx = db.transaction(STORE_NAME, 'readwrite');
   const sessions = tx.objectStore(STORE_NAME);
   const request = sessions.get(record.tableName as string);
-  if (named !== undefined) {
-    sessions.put({ ...record, __annotations: markerNaming(named, null) });
-  }
   request.onsuccess = () => {
-    const stored: unknown = request.result;
-    const kept: Record<string, unknown> = { ...record };
-    if (isPlainObject(stored)) {
-      for (const key of ANNOTATION_FIELDS) {
-        if (stored[key] !== undefined) kept[key] = stored[key];
-      }
-    }
-    if (named !== undefined) {
-      // What the record put above names, or nothing stored to keep.
-      if (!isPlainObject(stored)) return;
-      if (
-        kept['annotations'] === undefined &&
-        readAnnotationsMarker(kept['__annotations'])?.owner === named.owner
-      ) {
-        return;
-      }
-    }
-    sessions.put(kept);
+    sessions.put({ ...record, ...annotationFieldsOf(request.result) });
   };
   return transactionDone(tx);
 }
 
+/** The {@link ANNOTATION_FIELDS} that `stored`, a session record, has. */
+function annotationFieldsOf(stored: unknown): Record<string, unknown> {
+  const fields: Record<string, unknown> = {};
+  if (!isPlainObject(stored)) return fields;
+  for (const key of ANNOTATION_FIELDS) {
+    if (stored[key] !== undefined) fields[key] = stored[key];
+  }
+  return fields;
+}
+
 /**
- * Put `record` naming the annotations `marker` names, as the session record,
- * enqueued now, in a transaction that reads the stored record first: when
- * that one names another record than `known`, the one this store last saw
- * it name (another tab's, written since), `record` is put again with that
- * record as the fallback, which the annotations write `marker` names keeps.
- * A page torn down before the read comes back saves it with `known` as the
- * fallback. Throws when it cannot be enqueued, otherwise settles with the
- * transaction.
+ * Put `record` naming the annotations `marker` names as the session record,
+ * enqueued now and committed at once: a transaction that waits for an
+ * answer before it commits is aborted when the page goes first, and the
+ * larger the record, the longer the answer takes. Throws when it cannot be
+ * enqueued.
+ *
+ * `correction` is given the record stored until then, and says, when
+ * another tab has written it since this store last did, the annotation
+ * fields the session record should have instead. They are written in a
+ * second transaction, a committed one taking no more puts, to the record
+ * stored by then: it may be a newer one of this table, whose other fields
+ * stay, or one that no longer names `marker`'s annotations, which stays as
+ * it is. A page torn down before that leaves `record` as first put. Settles
+ * once both have.
+ */
+function putSessionRecordFirst(
+  db: IDBDatabase,
+  record: StoredSessionRecord,
+  marker: AnnotationsMarker,
+  correction: (stored: Record<string, unknown>) => Record<string, unknown> | null,
+): Promise<void> {
+  const tableName = record.tableName as string;
+  const tx = db.transaction(STORE_NAME, 'readwrite');
+  const sessions = tx.objectStore(STORE_NAME);
+  const request = sessions.get(tableName);
+  sessions.put({ ...record, __annotations: marker });
+  commitNow(tx);
+  let corrected: Promise<void> | null = null;
+  request.onsuccess = () => {
+    const fields = isPlainObject(request.result) ? correction(request.result) : null;
+    if (fields === null) return;
+    corrected = correctAnnotationFields(db, tableName, marker.owner, fields);
+    corrected.catch(() => undefined); // Reported below, once the first has ended.
+  };
+  return transactionDone(tx).then(() => corrected ?? undefined);
+}
+
+/**
+ * Give the stored session record the annotation fields `fields`, and no
+ * other, in a transaction that reads it first, if it still names `owner`'s
+ * annotations.
+ */
+async function correctAnnotationFields(
+  db: IDBDatabase,
+  tableName: string,
+  owner: string,
+  fields: Record<string, unknown>,
+): Promise<void> {
+  const tx = db.transaction(STORE_NAME, 'readwrite');
+  const sessions = tx.objectStore(STORE_NAME);
+  const request = sessions.get(tableName);
+  request.onsuccess = () => {
+    if (!isPlainObject(request.result)) return;
+    const stored = { ...request.result };
+    if (readAnnotationsMarker(stored['__annotations'])?.owner !== owner) return;
+    for (const key of ANNOTATION_FIELDS) delete stored[key];
+    sessions.put({ ...stored, ...fields });
+  };
+  await transactionDone(tx);
+}
+
+/**
+ * {@link putSessionRecordFirst}, for a session whose annotations are those
+ * `named` holds: when the stored record holds others (another tab's,
+ * written since), it gets those back.
+ */
+function putSessionRecordNamed(
+  db: IDBDatabase,
+  record: StoredSessionRecord,
+  named: LandedRecord,
+): Promise<void> {
+  return putSessionRecordFirst(db, record, markerNaming(named, null), (stored) => {
+    const fields = annotationFieldsOf(stored);
+    const same =
+      fields['annotations'] === undefined &&
+      readAnnotationsMarker(fields['__annotations'])?.owner === named.owner;
+    return same ? null : fields;
+  });
+}
+
+/**
+ * {@link putSessionRecordFirst}, for a session whose annotations are being
+ * written, `marker` naming them with `known` as their fallback: the record
+ * this store last saw the stored one name. When that one names another
+ * (another tab's, written since), it becomes the fallback, which the
+ * annotations write `marker` names keeps.
  */
 function putSessionRecordNaming(
   db: IDBDatabase,
@@ -517,18 +597,11 @@ function putSessionRecordNaming(
   marker: AnnotationsMarker,
   known: { owner: string } | null,
 ): Promise<void> {
-  const tx = db.transaction(STORE_NAME, 'readwrite');
-  const sessions = tx.objectStore(STORE_NAME);
-  const request = sessions.get(record.tableName as string);
-  sessions.put({ ...record, __annotations: marker });
-  request.onsuccess = () => {
-    const stored = isPlainObject(request.result)
-      ? readAnnotationsMarker(request.result['__annotations'])
-      : null;
-    if (stored === null || stored.owner === known?.owner || stored.owner === marker.owner) return;
-    sessions.put({ ...record, __annotations: markerNaming(marker, stored) });
-  };
-  return transactionDone(tx);
+  return putSessionRecordFirst(db, record, marker, (stored) => {
+    const named = readAnnotationsMarker(stored['__annotations']);
+    if (named === null || named.owner === known?.owner || named.owner === marker.owner) return null;
+    return { __annotations: markerNaming(marker, named) };
+  });
 }
 
 /**
@@ -608,11 +681,12 @@ function deleteChunksExcept(
  * put from the previous put's `onsuccess`, which keeps the transaction
  * active, so the structured clone of a million annotations runs in a hundred
  * short tasks rather than one long one. With `kept`, every chunk put and
- * the head put, keeping `kept`, are enqueued at once, as a page being hidden
- * needs, and nothing is deleted; once the head is read, it is put again
- * keeping the records it describes instead, should they be others (another
- * tab's, written since), as the stored session record may name one of them.
- * A put that cannot be enqueued then throws, the transaction aborted.
+ * the head put, keeping `kept`, are enqueued and committed at once, as a page
+ * being hidden needs, and nothing is deleted; should the head read before
+ * them describe other records (another tab's, written since), a second
+ * transaction has it keep those instead, as the stored session record may
+ * name one of them. A put that cannot be enqueued then throws, the
+ * transaction aborted.
  *
  * Resolves with the chunks written and the records kept, once committed.
  */
@@ -631,12 +705,18 @@ function putAnnotationsRecord(
   const annotations: readonly unknown[] = Array.isArray(file.annotations) ? file.annotations : [];
   const fields = fileFieldsOf(file);
   let kept: AnnotationsRecordEntry[] = [];
+  let corrected: Promise<void> | null = null;
   let start = 0;
   let index = 0;
   let failure: { error: unknown } | null = null;
   const done = new Promise<{ chunks: number; kept: AnnotationsRecordEntry[] }>(
     (resolve, reject) => {
-      tx.oncomplete = () => resolve({ chunks: index, kept });
+      tx.oncomplete = () => {
+        const written = (): void => resolve({ chunks: index, kept });
+        // Whole without its correction too: `kept` is for a record that is not.
+        if (corrected === null) written();
+        else corrected.then(written, written);
+      };
       tx.onabort = () => {
         reject(failure ? failure.error : (tx.error ?? new Error('IndexedDB transaction aborted')));
       };
@@ -658,23 +738,20 @@ function putAnnotationsRecord(
     start = end;
     return request;
   };
-  const putHead = (): void => {
-    const head: AnnotationsHead = {
-      format: ANNOTATIONS_RECORD_FORMAT,
-      owner,
-      count: annotations.length,
-      chunks: index,
-      file: fields,
-      ...(kept.length > 0 ? { previous: kept } : {}),
-    };
-    heads.put(head, tableName);
-  };
+  const headNow = (): AnnotationsHead => ({
+    format: ANNOTATIONS_RECORD_FORMAT,
+    owner,
+    count: annotations.length,
+    chunks: index,
+    file: fields,
+    ...(kept.length > 0 ? { previous: kept } : {}),
+  });
   const keeping = (entries: AnnotationsRecordEntry[]): AnnotationsRecordEntry[] =>
     entries.filter((entry) => entry.owner !== owner).map(entryOf);
   const step = (): void => {
     try {
       const request = putChunk();
-      if (request === null) putHead();
+      if (request === null) heads.put(headNow(), tableName);
       else request.onsuccess = step;
     } catch (error) {
       abort(error);
@@ -698,24 +775,22 @@ function putAnnotationsRecord(
       };
     } else {
       headRequest.onsuccess = () => {
-        try {
-          const head = readAnnotationsHead(headRequest.result);
-          const described = head === null ? [] : keeping(headEntries(head));
-          const owners = (entries: AnnotationsRecordEntry[]): string =>
-            entries
-              .map((entry) => entry.owner)
-              .sort()
-              .join(' ');
-          if (owners(described) === owners(kept)) return;
-          kept = described;
-          putHead();
-        } catch (error) {
-          abort(error);
-        }
+        const head = readAnnotationsHead(headRequest.result);
+        const described = head === null ? [] : keeping(headEntries(head));
+        const owners = (entries: AnnotationsRecordEntry[]): string =>
+          entries
+            .map((entry) => entry.owner)
+            .sort()
+            .join(' ');
+        if (owners(described) === owners(kept)) return;
+        kept = described;
+        corrected = replaceHead(db, tableName, headNow());
+        corrected.catch(() => undefined);
       };
       kept = keeping(records.kept);
       while (putChunk() !== null);
-      putHead();
+      heads.put(headNow(), tableName);
+      commitNow(tx);
     }
   } catch (error) {
     abort(error);
@@ -723,6 +798,21 @@ function putAnnotationsRecord(
     throw error;
   }
   return done;
+}
+
+/** Put `head` in place of the stored one, if that one is still its owner's. */
+async function replaceHead(
+  db: IDBDatabase,
+  tableName: string,
+  head: AnnotationsHead,
+): Promise<void> {
+  const tx = db.transaction(ANNOTATIONS_STORE_NAME, 'readwrite');
+  const heads = tx.objectStore(ANNOTATIONS_STORE_NAME);
+  const request = heads.get(tableName);
+  request.onsuccess = () => {
+    if (readAnnotationsHead(request.result)?.owner === head.owner) heads.put(head, tableName);
+  };
+  await transactionDone(tx);
 }
 
 /** The head stored under `tableName`, as this version reads it, or `ok: false` when it cannot be read. */
@@ -864,6 +954,54 @@ function deleteAnnotationsRecord(
   } catch (error) {
     return Promise.reject(error);
   }
+}
+
+/**
+ * Whether this page load has looked for the sessions that earlier versions
+ * stored under names the loader made up: see {@link deleteGeneratedSessions}.
+ */
+let generatedSessionsDeleted = false;
+
+/**
+ * Delete the sessions stored under names the loader made up for tables
+ * loaded without one, and their annotations. Earlier versions saved such a
+ * session at every visit, and no later visit has its name. One at a time, so
+ * that a table's own load or save waits for one delete at most; those a page
+ * that goes leaves are the next one's. Never rejects.
+ */
+async function deleteGeneratedSessions(
+  db: IDBDatabase,
+  annotationsDb: IDBDatabase | null,
+): Promise<void> {
+  for (const tableName of await generatedKeys(db, STORE_NAME)) {
+    if (!(await deleteRecord(db, STORE_NAME, tableName))) return;
+  }
+  if (annotationsDb === null) return;
+  try {
+    for (const tableName of await generatedKeys(annotationsDb, ANNOTATIONS_STORE_NAME)) {
+      await deleteAnnotationsRecord(annotationsDb, tableName);
+    }
+  } catch {
+    // The connection closed: the next page load goes on.
+  }
+}
+
+/** The keys of `storeName` that are table names the loader made up. */
+function generatedKeys(db: IDBDatabase, storeName: string): Promise<string[]> {
+  return new Promise((resolve) => {
+    try {
+      const request = db.transaction(storeName, 'readonly').objectStore(storeName).getAllKeys();
+      request.onsuccess = () =>
+        resolve(
+          request.result.filter(
+            (key): key is string => typeof key === 'string' && isGeneratedTableName(key),
+          ),
+        );
+      request.onerror = () => resolve([]);
+    } catch {
+      resolve([]);
+    }
+  });
 }
 
 // --- SessionStore class ---
@@ -1011,6 +1149,10 @@ export class SessionStore {
    * unavailable. When only `dt-annotations` cannot be opened, or lacks the
    * stores this version writes, sessions save their annotations in the
    * session record.
+   *
+   * The first open of a page load then deletes, on its own time, the sessions
+   * earlier versions stored under generated table names, which no visit can
+   * ask for again.
    */
   async open(): Promise<boolean> {
     if (this.isOpen()) return true;
@@ -1071,6 +1213,10 @@ export class SessionStore {
         annotationsDb?.close();
         this.annotationsUnavailable = true;
       }
+    }
+    if (!generatedSessionsDeleted) {
+      generatedSessionsDeleted = true;
+      void deleteGeneratedSessions(db, this.annotationsDb);
     }
     return true;
   }
@@ -1382,21 +1528,27 @@ export class SessionStore {
 
   /**
    * Synchronous save — enqueues the IDB puts (the session record's, and the
-   * annotations record's chunks and head when they changed) without yielding
-   * to the microtask queue. Use this in page lifecycle handlers
-   * (beforeunload, visibilitychange) where an async await could be skipped
-   * by the browser during page teardown.
+   * annotations record's chunks and head when they changed) and commits them
+   * without yielding to the microtask queue. Use this in page lifecycle
+   * handlers (beforeunload, visibilitychange) where an async await could be
+   * skipped by the browser during page teardown, and where it aborts the
+   * transactions not committed yet.
    *
    * Both go at once: the session record names the new annotations with the
    * record it named before as their fallback, and their write keeps every
    * record the head describes, so a page that goes before they land
-   * restores that one. When another tab has written the table's annotations
-   * since, the session record, which reads the stored one first, takes that
-   * tab's record as the fallback instead. When the asynchronous write of the
-   * same annotations is under way, the session record names it instead of
-   * writing them again; an asynchronous save this overtakes writes nothing
-   * more. When the stored session record names annotations this store does
-   * not know of, the annotations go in the session record itself.
+   * restores that one. When the session record stored before names a record
+   * another tab has written since, a second transaction makes that one the
+   * fallback instead. When the asynchronous write of the same annotations is
+   * under way, the session record names it instead of writing them again; an
+   * asynchronous save this overtakes writes nothing more. When the stored
+   * session record names annotations this store does not know of, the
+   * annotations go in the session record itself.
+   *
+   * One save cannot be committed at once: that of a session without
+   * annotations to write, while the stored record names some this store
+   * could not attach. It keeps them, so it has to read that record first,
+   * and a page that goes meanwhile takes it with it.
    *
    * No-op if the database hasn't been opened yet or `tableName` is null.
    * Re-throws synchronously if `transaction()` / `put()` throws — typically
@@ -1440,7 +1592,7 @@ export class SessionStore {
     } else if (annotations.kind === 'file') {
       const pending = table.pending;
       if (known && known.token === annotations.token) {
-        put = () => putSessionRecordKeeping(db, session, known);
+        put = () => putSessionRecordNamed(db, session, known);
       } else if (known !== undefined && pending !== null && pending.token === annotations.token) {
         // The write under way holds them: name it.
         const marker = markerNaming(pending, known);

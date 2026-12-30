@@ -1461,3 +1461,89 @@ describe('range filters on a TIME WITH TIME ZONE column saved without valueType'
     expect(redoStack[0]!.filters).toEqual(restoredFilters);
   });
 });
+
+describe('a session with a vector column does not grow from visit to visit', () => {
+  const values = [1.5, 2.5, null, 4.5];
+
+  /** The distinct arrays of values a record holds: IndexedDB stores each once. */
+  function storedVectors(record: SessionSnapshot): Set<unknown> {
+    const arrays = new Set<unknown>(
+      Object.values(record.vectorValuePool ?? {}).map((entry) => entry.values),
+    );
+    for (const d of record.derivedColumns) if (d.kind === 'vector') arrays.add(d.values);
+    return arrays;
+  }
+
+  function vectorsOf(state: TableState, undoManager: UndoManager): Set<unknown> {
+    const { undoStack, redoStack } = undoManager.getStacks();
+    const defs = [...undoStack, ...redoStack].flatMap((entry) => entry.derivedColumns);
+    return new Set(
+      [...state.derivedColumns.get(), ...defs].map((d) => (d.kind === 'vector' ? d.values : d)),
+    );
+  }
+
+  /** A table restored from `record`, or with a new vector column. */
+  function visit(record: SessionSnapshot | null) {
+    const state = setupState();
+    const undoManager = new UndoManager();
+    if (record) restoreStateFromSnapshot(state, record, undoManager);
+    else {
+      state.derivedColumns.set([{ kind: 'vector', name: 'score', vectorType: 'float', values }]);
+    }
+    return { state, undoManager };
+  }
+
+  it.each([
+    ['IndexedDB', (record: SessionSnapshot) => structuredClone(record)],
+    // What a store of the app's own may do.
+    ['JSON', (record: SessionSnapshot) => JSON.parse(JSON.stringify(record)) as SessionSnapshot],
+  ])('stored in %s', (_label, store) => {
+    let record: SessionSnapshot | null = null;
+    for (let i = 0; i < 5; i++) {
+      const { state, undoManager } = visit(record);
+      undoManager.push(captureSnapshot(state));
+      state.sortColumns.set([{ column: 'id', direction: i % 2 === 0 ? 'asc' : 'desc' }]);
+      const saved = snapshotFromState(state, undoManager);
+      expect(storedVectors(saved).size).toBe(1);
+      record = store(saved);
+    }
+    const { state, undoManager } = visit(record);
+    expect(undoManager.getStacks().undoStack).toHaveLength(5);
+    expect([...vectorsOf(state, undoManager)]).toEqual([values]);
+    // The table's own copy, not the record's.
+    expect(storedVectors(record!).has([...vectorsOf(state, undoManager)][0])).toBe(false);
+  });
+
+  it('one saved before with a copy for each visit comes back with one', () => {
+    const { state, undoManager } = visit(null);
+    for (const name of ['a', 'b', 'c']) {
+      undoManager.push(captureSnapshot(state));
+      state.columnWidths.set(new Map([[name, 100]]));
+    }
+    const record = snapshotFromState(state, undoManager);
+    record.vectorValuePool = Object.fromEntries(
+      [0, 1, 2].map((i) => [`vp_${i}`, { vectorType: 'float', values: [...values] }]),
+    );
+    record.undoStack!.forEach((entry, i) => {
+      entry.derivedColumns = [
+        { kind: 'vector', name: 'score', vectorType: 'float', _poolRef: `vp_${i}` },
+      ];
+    });
+    expect(storedVectors(record).size).toBe(4);
+
+    const next = visit(record);
+    expect([...vectorsOf(next.state, next.undoManager)]).toEqual([values]);
+    expect(storedVectors(snapshotFromState(next.state, next.undoManager)).size).toBe(1);
+  });
+
+  it('keeps two vectors of one length apart', () => {
+    const { state, undoManager } = visit(null);
+    undoManager.push(captureSnapshot(state));
+    const other = [...values.slice(0, -1), 5.5];
+    state.derivedColumns.set([
+      { kind: 'vector', name: 'score', vectorType: 'float', values: other },
+    ]);
+    const next = visit(structuredClone(snapshotFromState(state, undoManager)));
+    expect([...vectorsOf(next.state, next.undoManager)]).toEqual([other, values]);
+  });
+});

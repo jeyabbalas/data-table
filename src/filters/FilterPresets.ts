@@ -34,7 +34,7 @@ import { ConfigurationError } from '../core/errors';
 import { createSignal } from '../core/Signal';
 import type { Signal } from '../core/Signal';
 import type { SortColumn } from '../core/types';
-import { serializeFilter, deserializeFilter } from '../persistence/SessionStore';
+import { serializeFilter, deserializeFilter, isDateWrapper } from '../persistence/SessionStore';
 import type { SerializedFilter } from '../persistence/types';
 import { ANNOTATED_FILTER_COLUMN, isAnnotationSeverity } from './annotatedFilters';
 import type { FilterPreset, FilterPresetCollection } from './FilterPresetTypes';
@@ -67,6 +67,47 @@ const KNOWN_FILTER_TYPES = new Set([
   'raw-sql',
   'annotated',
 ]);
+
+/**
+ * Whether `value`, as a file holds it, has a date that does not exist, such
+ * as `{ "__date__": "2024-13-45" }`. Read, it is an `Invalid Date`, which
+ * matches no row and which no session can be saved with.
+ */
+function holdsInvalidDate(value: unknown): boolean {
+  if (isDateWrapper(value)) return Number.isNaN(Date.parse(value.__date__));
+  return typeof value === 'object' && value !== null && Object.values(value).some(holdsInvalidDate);
+}
+
+/**
+ * The ids each manager's `delete` took out, for as long as the page is open.
+ * Kept beside the class, whose public shape an app may implement itself.
+ */
+const deletedIds = new WeakMap<FilterPresetManager, Set<string>>();
+
+/**
+ * Merge `stored`, the presets a table saved with its session, into the list
+ * of `manager`, which other tables share and which may be newer. A stored
+ * preset takes the place of the one with its id, or with its name under
+ * another id, when it was updated later, and is added when the list has
+ * neither, unless it was deleted since the page opened.
+ *
+ * @internal
+ */
+export function mergePresets(manager: FilterPresetManager, stored: readonly FilterPreset[]): void {
+  let merged = manager.presets.get();
+  for (const preset of stored) {
+    const byId = merged.find((p) => p.id === preset.id);
+    const byName = merged.find((p) => p.id !== preset.id && p.name === preset.name);
+    if (byId === undefined && deletedIds.get(manager)?.has(preset.id)) continue;
+    if ([byId, byName].some((p) => p !== undefined && !(preset.updatedAt > p.updatedAt))) continue;
+    const place = byId ?? byName;
+    merged =
+      place === undefined
+        ? [...merged, preset]
+        : merged.flatMap((p) => (p === place ? [preset] : p === byName ? [] : [p]));
+  }
+  if (merged !== manager.presets.get()) manager.loadPresets(merged);
+}
 
 /**
  * In-memory store for named filter presets with JSON import / export. Pass
@@ -139,6 +180,8 @@ export class FilterPresetManager {
    * Delete a preset by id.
    */
   delete(id: string): void {
+    const deleted = deletedIds.get(this) ?? new Set();
+    deletedIds.set(this, deleted.add(id));
     this.presets.set(this.presets.get().filter((p) => p.id !== id));
   }
 
@@ -184,14 +227,19 @@ export class FilterPresetManager {
   }
 
   /**
-   * Export all presets as a JSON string.
+   * Export all presets as a JSON string. A `bigint` in a filter is written as
+   * its digits, as text, which DuckDB reads as the column's own type.
    */
   exportToJSON(): string {
     const collection: FilterPresetCollection = {
       version: 1,
       presets: this.presets.get(),
     };
-    return JSON.stringify(collection, null, 2);
+    return JSON.stringify(
+      collection,
+      (_key, value: unknown) => (typeof value === 'bigint' ? value.toString() : value),
+      2,
+    );
   }
 
   /**
@@ -307,6 +355,7 @@ export class FilterPresetManager {
         ) {
           typeInvalid = true;
         }
+        if (holdsInvalidDate(fObj)) typeInvalid = true;
         if (typeInvalid) {
           filterErrors++;
           continue;

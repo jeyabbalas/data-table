@@ -665,10 +665,14 @@ table = await createDataTable({ container, source: largeSource3 });
 
 ### Deep undo stacks with big vector columns
 
-Each undo snapshot copies the vector value pool references. With a
-1M-row vector column and dozens of undo entries, snapshot size balloons.
-Consider `table.actions.getUndoManager()?.clear()` periodically, or accept
-the trade.
+The undo entries share a vector column's values with the table, in memory
+and in the saved session, so sorts and filters add next to nothing. Each
+change of the values keeps the older ones, though, while an undo entry has
+them: replacing a 1M-row vector column ten times holds, and saves, up to
+eleven copies, 9 to 13 MB each in the session record. Chromium refuses a
+record over 133 MB, and the session then stops saving (see
+[Session persistence](./guides/session-persistence.md#gotchas)). Clear the
+history with `table.actions.getUndoManager()?.clear()` after such changes.
 
 ### Many small tables on a page
 

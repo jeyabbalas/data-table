@@ -89,7 +89,10 @@ bridge keep their tables and continue working.
 
 - **Distinct `tableName` per table.** DuckDB creates one table per call;
   reusing a name replaces the previous one's data. `tableName: 'trips'` and
-  `tableName: 'users'` stay separate inside one DuckDB database. Never give
+  `tableName: 'users'` stay separate inside one DuckDB database. DuckDB
+  ignores the case of ASCII letters in a table's name, so `Trips` and `trips`
+  are the same name on a shared bridge: the second table replaces the first
+  one's data, and destroying either drops it for both. Never give
   a table a name another table on the bridge has had, even after that one
   cleared its session or loaded other data: it drops the tables it left
   behind by name when it next loads or is destroyed.
@@ -220,6 +223,23 @@ If the target table's schema doesn't include those column names, the
 filters apply but may match zero rows. Use naming conventions (e.g.,
 prefix column names with the source table) or wrap `sharedPresets.load`
 in a compatibility check.
+
+### Several tables, one list
+
+Each table saves the shared list with its own session. When a table is
+restored, its saved presets are merged into the list the manager has:
+
+- A preset the list lacks is added.
+- Of two versions of one preset, the one updated last stays.
+- Of two presets with the same name, the one updated last stays. Presets your
+  app saves at each start, before the tables, are new each time, so they win
+  over the ones saved under their names before.
+- A preset deleted since the page opened stays deleted.
+
+A table saves the list only while it is on the page, and only with its next
+change. So a preset you delete while a table is away stays in that table's
+record, and comes back when the table is restored on a later visit. To be rid
+of it, delete it with every table on the page.
 
 ## Teardown order
 

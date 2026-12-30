@@ -18,7 +18,7 @@ import {
 import type { ColumnHeaderTooltipContent } from '../core/types';
 import type { UndoManager, StateSnapshot } from '../core/UndoManager';
 import type { VectorColumnDef } from '../derived/types';
-import type { FilterPresetManager } from '../filters/FilterPresets';
+import { mergePresets, type FilterPresetManager } from '../filters/FilterPresets';
 import type { Filter } from '../filters/FilterTypes';
 import { normalizeRestoredFilters } from '../filters/restoredFilters';
 import {
@@ -32,6 +32,40 @@ import type { AnnotationFileCache, AnnotationsDropReason } from './annotationPer
 import { serializeFilter, deserializeFilter } from './SessionStore';
 import type { SessionSnapshot, SerializedStateSnapshot, VectorValuePoolEntry } from './types';
 import { SNAPSHOT_VERSION, isPooledVectorRef } from './types';
+
+// ── Vector values ─────────────────────────────────────────────────────
+
+/**
+ * A function that copies the values of vector columns into plain arrays,
+ * once for each array it is handed: a column and its undo steps then share
+ * one copy, which a structured clone stores once.
+ *
+ * With `byContent`, arrays with equal values share one copy too. A record
+ * saved before the copies were shared holds the same values once for each
+ * visit, and one a store of the app's own kept as JSON holds the column's
+ * and its undo steps' apart; restored as they are, each would be saved again
+ * beside those of the next visit.
+ */
+function vectorCopies(byContent = false): (values: ArrayLike<unknown>) => unknown[] {
+  const copies = new Map<ArrayLike<unknown>, unknown[]>();
+  return (values) => {
+    let copy = copies.get(values);
+    if (copy === undefined) {
+      if (byContent) copy = [...copies.values()].find((made) => sameValues(made, values));
+      copy ??= Array.from(values);
+      copies.set(values, copy);
+    }
+    return copy;
+  };
+}
+
+function sameValues(a: ArrayLike<unknown>, b: ArrayLike<unknown>): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (!Object.is(a[i], b[i])) return false;
+  }
+  return true;
+}
 
 // ── StateSnapshot serialization (undo/redo stacks) ────────────────────
 
@@ -229,6 +263,9 @@ export function snapshotFromState(
   annotationStore?: AnnotationStore,
   options: SnapshotOptions = {},
 ): SessionSnapshot {
+  // Shared by the columns and the pool: IndexedDB stores an array that a
+  // record holds twice once.
+  const copyOf = vectorCopies();
   const snapshot: SessionSnapshot = {
     version: SNAPSHOT_VERSION,
     timestamp: Date.now(),
@@ -242,7 +279,7 @@ export function snapshotFromState(
     hiddenColumnInfo: Object.fromEntries(state.hiddenColumnInfo.get()),
     derivedColumns: state.derivedColumns.get().map((d) => {
       if (d.kind === 'expression') return { ...d };
-      return { ...d, values: Array.from(d.values as ArrayLike<unknown>) } as typeof d;
+      return { ...d, values: copyOf(d.values as ArrayLike<unknown>) } as typeof d;
     }),
   };
 
@@ -279,7 +316,7 @@ export function snapshotFromState(
           };
         }
         const key = `vp_${Object.keys(pool).length}`;
-        pool[key] = { vectorType: vec.vectorType, values: Array.from(valuesRef) };
+        pool[key] = { vectorType: vec.vectorType, values: copyOf(valuesRef) };
         seenArrays.set(valuesRef, key);
         return {
           kind: 'vector' as const,
@@ -360,6 +397,10 @@ export function snapshotFromState(
  *
  * Annotations `loadJSON` refuses are left out and reported to `onIssue`;
  * the rest of the session is restored either way.
+ *
+ * The snapshot's presets replace those of `presetManager`, or, with
+ * `sharedPresets`, are merged into them ({@link mergePresets}): other tables
+ * use that manager too, and its list may be newer.
  */
 export function restoreStateFromSnapshot(
   state: TableState,
@@ -368,6 +409,7 @@ export function restoreStateFromSnapshot(
   presetManager?: FilterPresetManager,
   annotationStore?: AnnotationStore,
   onIssue?: (issue: RestoreIssue) => void,
+  sharedPresets = false,
 ): void {
   const schemaColumns = state.schema.get();
   if (schemaColumns.length === 0) return;
@@ -484,25 +526,27 @@ export function restoreStateFromSnapshot(
   // Restore derivedColumns signal if present in snapshot.
   // NOTE: This only sets the signal. The caller (loadData) must recreate
   // the DuckDB VIEW and helper tables via DerivedColumnManager.restoreColumns().
+  // Vector values are copied for independence from the snapshot, one copy for
+  // the column and its undo and redo entries (safe because they are never
+  // mutated in place), so that the next save finds them to be the same.
+  const copyOf = vectorCopies(true);
   if (snapshot.derivedColumns && snapshot.derivedColumns.length > 0) {
     state.derivedColumns.set(
       snapshot.derivedColumns.map((d) => {
         if (d.kind === 'expression') return { ...d };
-        return { ...d, values: Array.from(d.values as ArrayLike<unknown>) } as typeof d;
+        return { ...d, values: copyOf(d.values as ArrayLike<unknown>) } as typeof d;
       }),
     );
   }
 
   // Restore undo/redo stacks if present
   if (undoManager && snapshot.undoStack) {
-    // Pre-hydrate vector value pool: .slice() each entry once for IndexedDB
-    // independence, then share the reference across all restored snapshots
-    // (safe because vector values arrays are never mutated in place).
+    // Pre-hydrate the vector value pool, shared by all restored entries.
     let hydratedPool: Map<string, unknown[]> | undefined;
     if (snapshot.vectorValuePool) {
       hydratedPool = new Map();
       for (const [key, entry] of Object.entries(snapshot.vectorValuePool)) {
-        hydratedPool.set(key, entry.values.slice());
+        hydratedPool.set(key, copyOf(entry.values));
       }
     }
     const restore = (s: SerializedStateSnapshot): StateSnapshot => {
@@ -521,7 +565,8 @@ export function restoreStateFromSnapshot(
 
   // Restore filter presets if present
   if (presetManager && snapshot.filterPresets && snapshot.filterPresets.length > 0) {
-    presetManager.loadPresets(snapshot.filterPresets);
+    if (sharedPresets) mergePresets(presetManager, snapshot.filterPresets);
+    else presetManager.loadPresets(snapshot.filterPresets);
   }
 
   // Annotations the session store could not attach to the snapshot, which

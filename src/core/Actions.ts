@@ -57,6 +57,7 @@ import {
   mergeMissingColumns,
   pinnedColumnsFirst,
 } from './State';
+import { sameTableName } from './tableNames';
 import type {
   AnnotatedFilter,
   Filter,
@@ -248,6 +249,13 @@ export interface LoadDataOptions extends DataLoaderOptions {
   sessionStore?: SessionStore | undefined;
   /** If provided, restores saved filter presets after loading */
   presetManager?: FilterPresetManager | undefined;
+  /**
+   * Merge the saved filter presets into those of `presetManager`, which
+   * other tables use too, rather than replace them.
+   *
+   * @internal
+   */
+  sharedPresets?: boolean | undefined;
   /** If provided, restores saved annotations after loading */
   annotationStore?: AnnotationStore | undefined;
 }
@@ -336,6 +344,8 @@ export class StateActions {
    * the load is about to replace, or restore from a saved session.
    */
   private openLoads = 0;
+  /** See {@link getReplacedTable}. */
+  private replacedTable: string | null = null;
   /** Conditions reads of the relation wait for besides changes; see {@link addReadGate}. */
   private readGates: ReadGate[] = [];
   /** A read gate was found closed since they were last all open; see {@link readGateOpened}. */
@@ -1229,6 +1239,18 @@ export class StateActions {
   }
 
   /**
+   * The base table the load running now replaces, until its data is in: a
+   * load the worker rejects for its source options puts it back, so it must
+   * not be dropped before, though nothing names it meanwhile. `null` when
+   * there is none.
+   *
+   * @internal
+   */
+  getReplacedTable(): string | null {
+    return this.replacedTable;
+  }
+
+  /**
    * Throw `DestroyedError` if the table was destroyed while a load ran,
    * dropping first the base table the load made: nothing names it, and on a
    * shared bridge it would outlive the table.
@@ -1259,7 +1281,8 @@ export class StateActions {
     // load makes a table of the same name, which replaces it in place, and
     // is left behind only if the load fails.
     const replaced = this.state.baseTableName.get() ?? this.state.tableName.get();
-    const replacedInPlace = replaced !== null && replaced === options.tableName;
+    const replacedInPlace = sameTableName(replaced, options.tableName);
+    this.replacedTable = replaced;
     if (replaced && !replacedInPlace) this.onBaseTableReplacedCallback?.(replaced);
     // What the reset below clears, for a load rejected for its source
     // options, which the worker turns away before it creates or replaces a
@@ -1294,10 +1317,12 @@ export class StateActions {
         if (this.layoutGestureActive) this.layoutGestureSnapshot = gesture;
         if (undoStacks) this.undoManager?.loadStacks(undoStacks.undoStack, undoStacks.redoStack);
       } else {
-        if (replacedInPlace) this.onBaseTableReplacedCallback?.(replaced);
+        if (replaced && replacedInPlace) this.onBaseTableReplacedCallback?.(replaced);
         if (!this.destroyed) this.onDataClearedCallback?.('load');
       }
       throw err;
+    } finally {
+      this.replacedTable = null;
     }
     await this.abandonIfDestroyed(result.tableName);
 
@@ -1352,6 +1377,7 @@ export class StateActions {
               options.presetManager,
               options.annotationStore,
               this.onRestoreIssueCallback,
+              options.sharedPresets,
             );
             return true;
           } catch (err) {

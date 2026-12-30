@@ -32,7 +32,11 @@ export interface DateWrapper {
 
 // --- Serialized filter variants (Date replaced with DateWrapper) ---
 
-/** JSON-safe form of {@link RangeFilter}: any `Date` operand becomes a {@link DateWrapper}. */
+/**
+ * JSON-safe form of {@link RangeFilter}: any `Date` operand becomes a
+ * {@link DateWrapper}. `JSON.stringify` writes the infinite bound of an open
+ * end as `null`, which `deserializeFilter` reads as that open end.
+ */
 export interface SerializedRangeFilter {
   type: 'range';
   column: string;
@@ -129,6 +133,10 @@ export interface PooledVectorColumnRef {
  *
  * Consumers building their own undo stacks via the `/advanced` entry get
  * dedup only when they share array references explicitly.
+ *
+ * A column of the snapshot's `derivedColumns` with the same array holds this
+ * very `values`, which a structured clone, and so IndexedDB, stores once. A
+ * restore gives equal arrays one copy, however the record held them.
  */
 export interface VectorValuePoolEntry {
   vectorType: string;

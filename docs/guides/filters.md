@@ -332,6 +332,10 @@ export). Dates round-trip as `{ __date__: ISO8601 }`:
 //   max: { __date__: '2025-01-01T00:00:00.000Z' } }
 ```
 
+A range open at one end has `Infinity` or `-Infinity` there. IndexedDB keeps
+it, JSON writes it as `null`, and `deserializeFilter` reads `null` as the open
+end again.
+
 If you roll your own storage, use the `serializeFilter` / `deserializeFilter`
 helpers from `@jeyabbalas/data-table`. Don't `JSON.stringify` a
 Date-containing filter directly — `Date` values survive but lose their type on

@@ -25,10 +25,15 @@
 import type { AnnotationStore } from '../annotations/AnnotationStore';
 import { PersistenceError } from '../core/errors';
 import type { TableState } from '../core/State';
+import { isGeneratedTableName } from '../core/tableNames';
 import type { UndoManager } from '../core/UndoManager';
 import type { FilterPresetManager } from '../filters/FilterPresets';
 import { AnnotationFileCache, settleSnapshotAnnotations } from './annotationPersistence';
-import { classifyPersistenceFailure, isAnnotationsWriteFailure } from './persistenceErrors';
+import {
+  classifyPersistenceFailure,
+  isAnnotationsWriteFailure,
+  isTooLargeToStore,
+} from './persistenceErrors';
 import { snapshotFromState } from './serialization';
 import { SessionStore } from './SessionStore';
 import type { SessionSnapshot } from './types';
@@ -49,12 +54,38 @@ export interface AutoSaveOptions {
    * transaction aborted). If omitted, save failures are swallowed —
    * the facade wires this to emit an `error` event with `source: 'persistence'`.
    *
-   * A quota error stops the saves until the next `enable()`. One on the
-   * table's annotations record alone (`details.record: 'annotations'`), or
-   * a second failed write of that record in a row, is reported once and
-   * stops only the annotations: the session keeps saving without them.
+   * A quota error stops the saves until the next `enable()`. A session record
+   * past the size the browser takes in one value (133,169,152 bytes in
+   * Chromium), as a vector column of some ten million values makes it, is
+   * reported once too, and tried again once the derived columns have changed
+   * or the undo steps were cleared.
+   *
+   * A quota error on the table's annotations record alone
+   * (`details.record: 'annotations'`), or a second failed write of that
+   * record in a row, is reported once and stops only the annotations: the
+   * session keeps saving without them.
    */
   onError?: ((error: PersistenceError) => void) | undefined;
+}
+
+/** Whether `store` saves as this version of `SessionStore` does: neither `save` nor `saveSync` is another's. */
+function savesAsWritten(store: SessionStore): boolean {
+  return (
+    store.save === SessionStore.prototype.save && store.saveSync === SessionStore.prototype.saveSync
+  );
+}
+
+/**
+ * Whether the session of the table in `state` is not saved, as its name is
+ * one the loader made up: `SessionStore` keeps a session under the name of
+ * its table, and no later visit has this one. A store that saves in another
+ * way may keep it under a key of its own, and is given it.
+ *
+ * @internal
+ */
+export function isUnsavedTable(store: SessionStore, state: TableState): boolean {
+  const tableName = state.baseTableName.get() ?? state.tableName.get();
+  return tableName !== null && isGeneratedTableName(tableName) && savesAsWritten(store);
 }
 
 /**
@@ -81,7 +112,15 @@ export class AutoSave {
   // Without this, a constrained tab would emit one PersistenceError per
   // debounce tick for as long as the user kept mutating state.
   private quotaExceeded = false;
-  // The same, for the annotations record alone: a `QuotaExceededError` on
+  // A session record past the size the browser takes in one value fails at
+  // every try, after a copy of all its values, until it holds fewer of them.
+  // What it holds many of are the values of vector columns, the table's and
+  // the undo steps': `sizeRevision` counts the changes that can let some go,
+  // and `tooLargeAt` is the count such a failed record was made at, whose
+  // like is not tried again.
+  private sizeRevision = 0;
+  private tooLargeAt: number | null = null;
+  // As for the quota, for the annotations record alone: a `QuotaExceededError` on
   // it, or a second failed write of it in a row, holds the annotations
   // back. It is reported once, and saves then go without annotations — the
   // session record keeps saving, and `SessionStore` keeps it naming the
@@ -130,6 +169,7 @@ export class AutoSave {
     // quota circuit-breakers. clearSession() runs disable→delete→enable, so
     // this naturally re-arms saves after the consumer freed up space.
     this.quotaExceeded = false;
+    this.tooLargeAt = null;
     this.annotationsHeldBack = false;
     this.annotationsFailures = 0;
 
@@ -141,13 +181,18 @@ export class AutoSave {
       this.state.columnWidths,
       this.state.pinnedColumns,
       this.state.hiddenColumnInfo,
-      this.state.derivedColumns,
       this.state.columnHeaderTooltips,
     ];
 
     for (const signal of signals) {
       this.unsubscribes.push(signal.subscribe(() => this.scheduleSave()));
     }
+    this.unsubscribes.push(
+      this.state.derivedColumns.subscribe(() => {
+        this.sizeRevision++;
+        this.scheduleSave();
+      }),
+    );
 
     // Subscribe to preset changes
     if (this.presetManager) {
@@ -171,9 +216,15 @@ export class AutoSave {
     // Subscribe to undo/redo stack changes so stacks are saved even when
     // an undo/redo happens to produce the same state (equality guards skip
     // signal notifications, but the stacks themselves have changed).
-    if (this.undoManager) {
-      this.unsubscribes.push(this.undoManager.canUndoSignal.subscribe(() => this.scheduleSave()));
-      this.unsubscribes.push(this.undoManager.canRedoSignal.subscribe(() => this.scheduleSave()));
+    const undoManager = this.undoManager;
+    if (undoManager) {
+      const onStacksChange = (): void => {
+        // Cleared. An undo of the only step leaves it to redo.
+        if (!undoManager.canUndo && !undoManager.canRedo) this.sizeRevision++;
+        this.scheduleSave();
+      };
+      this.unsubscribes.push(undoManager.canUndoSignal.subscribe(onStacksChange));
+      this.unsubscribes.push(undoManager.canRedoSignal.subscribe(onStacksChange));
     }
 
     // If the undo/redo stacks already have entries (e.g., restored from a
@@ -184,8 +235,8 @@ export class AutoSave {
     }
 
     // Flush pending saves on page hide / unload so refreshes don't lose state.
-    // The IDB transaction is enqueued synchronously inside saveSync(); browsers
-    // preserve in-flight IDB transactions across lifecycle events.
+    // A browser aborts the IDB transactions a page leaves uncommitted, so
+    // saveSync() enqueues its writes and commits them in the same call.
     this.boundOnVisibilityChange = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
         this.flushPendingSave();
@@ -299,11 +350,21 @@ export class AutoSave {
     }
   }
 
-  private save(): void {
-    if (this.destroyed) return;
-    if (this.quotaExceeded) return;
-    if (this.state.tableName.get() == null) return;
+  /** Whether a save can do something: there is a table to save, and nothing stopped its saves. */
+  private canSave(): boolean {
+    return (
+      !this.destroyed &&
+      !this.quotaExceeded &&
+      this.tooLargeAt !== this.sizeRevision &&
+      this.state.tableName.get() != null &&
+      !isUnsavedTable(this.store, this.state)
+    );
+  }
 
+  private save(): void {
+    if (!this.canSave()) return;
+
+    const sizeRevision = this.sizeRevision;
     const lazy = this.lazy();
     let snapshot: SessionSnapshot;
     try {
@@ -328,7 +389,7 @@ export class AutoSave {
           },
           (cause: unknown) => {
             settle();
-            this.reportError(cause);
+            this.reportError(cause, sizeRevision);
           },
         );
       } else {
@@ -336,7 +397,7 @@ export class AutoSave {
       }
     } catch (cause) {
       settle();
-      this.reportError(cause);
+      this.reportError(cause, sizeRevision);
     }
   }
 
@@ -345,9 +406,7 @@ export class AutoSave {
    * Uses SessionStore.saveSync() to avoid async yield during page teardown.
    */
   private saveSync(): void {
-    if (this.destroyed) return;
-    if (this.quotaExceeded) return;
-    if (this.state.tableName.get() == null) return;
+    if (!this.canSave()) return;
 
     try {
       this.store.saveSync(this.snapshot(this.lazy()));
@@ -363,10 +422,7 @@ export class AutoSave {
    * copy the snapshot after its annotations changed, which would lose them.
    */
   private lazy(): boolean {
-    return (
-      this.store.save === SessionStore.prototype.save &&
-      this.store.saveSync === SessionStore.prototype.saveSync
-    );
+    return savesAsWritten(this.store);
   }
 
   private snapshot(lazy: boolean): SessionSnapshot {
@@ -385,7 +441,8 @@ export class AutoSave {
     );
   }
 
-  private reportError(cause: unknown): void {
+  /** Report a failed save, of a record made at `sizeRevision`, and stop what would fail again. */
+  private reportError(cause: unknown, sizeRevision = this.sizeRevision): void {
     const code = cause instanceof PersistenceError ? cause.code : classifyPersistenceFailure(cause);
     // Trip the circuit-breaker BEFORE invoking onError so a synchronous
     // handler that re-enters AutoSave sees the latched flag.
@@ -401,6 +458,10 @@ export class AutoSave {
       }
     } else if (code === 'PERSISTENCE_QUOTA_EXCEEDED') {
       this.quotaExceeded = true;
+    } else if (isTooLargeToStore(cause)) {
+      // Reported already: a save that was in flight when the first failed.
+      if (this.tooLargeAt === sizeRevision) return;
+      this.tooLargeAt = sizeRevision;
     }
     if (!this.onError) return;
     const err =

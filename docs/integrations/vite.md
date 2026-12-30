@@ -5,7 +5,7 @@ demo app, and every runnable example. You'll get the smoothest experience
 with Vite. This guide covers the defaults, the options you might need to
 tweak, and how to configure Vite for strict-CSP / self-hosted WASM.
 
-## Zero-config setup
+## Setup
 
 ```ts
 // src/main.ts
@@ -18,18 +18,16 @@ const table = await createDataTable({
 });
 ```
 
-That's usually enough. Vite handles the Web Worker and WASM imports
-transparently. The library's `new Worker(new URL('../worker/worker.ts',
-import.meta.url), { type: 'module' })` pattern is Vite-native.
+With Vite 8 that is all: it emits the library's Web Worker by itself, in
+`vite dev` and in `vite build`. Vite 5, 6 and 7 need one setting for
+`vite dev`, in the next section.
 
 `#my-table` is your markup, not the library's, and it needs a bounded
 height: the table virtualizes against the container's measured height, and
 an unbounded one silently defeats virtualization. See
 [Sizing the container](../../README.md#sizing-the-container).
 
-## Dependency optimization
-
-For faster dev startup, tell Vite which dependencies to pre-bundle:
+## Vite 5, 6 and 7: leave the library out of pre-bundling
 
 ```ts
 // vite.config.ts
@@ -37,16 +35,20 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   optimizeDeps: {
-    // DuckDB-WASM has its own worker / WASM artifacts; let it handle
-    // those itself rather than pre-bundling.
-    exclude: ['@duckdb/duckdb-wasm'],
+    exclude: ['@jeyabbalas/data-table'],
   },
 });
 ```
 
-This avoids occasional "worker not found" errors in dev where Vite
-serves a pre-bundled version of DuckDB that doesn't include the worker
-asset.
+Without it, `vite dev` cannot start the table: `createDataTable()` rejects
+with a `WorkerInitError` coded `WORKER_CRASHED`, "The worker script failed to
+load". These versions pre-bundle each dependency into
+`node_modules/.vite/deps/`, and the library then looks for its worker file
+there, where it is not.
+
+`vite build` does not pre-bundle, so the setting is for `vite dev` only.
+Vite 8 does not need it, and it does no harm there. Excluding
+`@duckdb/duckdb-wasm` instead does not help: the library does not import it.
 
 ## Serving static assets
 

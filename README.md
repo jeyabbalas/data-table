@@ -91,6 +91,10 @@ table.on('filterChange', ({ filters, filteredRowCount }) => {
 await table.destroy();
 ```
 
+Vite 5, 6 and 7 need one setting, or `vite dev` cannot start the table:
+`optimizeDeps: { exclude: ['@jeyabbalas/data-table'] }`, as the
+[Vite guide](./docs/integrations/vite.md) shows. Vite 8 needs none.
+
 For file pickers, URL inputs, or "swap dataset" flows, mount once and load
 on user action — no `destroy()`/recreate dance needed:
 

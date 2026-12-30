@@ -371,6 +371,39 @@ describe('valueSql on real DuckDB', () => {
     });
   });
 
+  describe('gridValueSQL: a column named like a lambda parameter of the SQL', () => {
+    /** Every shape that puts a lambda in the SQL, with a value whose text is DuckDB's own. */
+    const VALUES: [type: string, value: string][] = [
+      ['VARCHAR[]', `['a', 'b']`],
+      ['INTEGER[][]', '[[1, 2], [3]]'],
+      ['MAP(VARCHAR, INTEGER)', `MAP {'a': 0}`],
+      ['MAP(VARCHAR, MAP(VARCHAR, INTEGER[]))', `MAP {'a': MAP {'b': [1]}}`],
+      ['MAP(VARCHAR, INTEGER)[]', `[MAP {'a': 0}]`],
+      ['STRUCT(m MAP(VARCHAR, INTEGER), l INTEGER[])', `{'m': MAP {'a': 0}, 'l': [1]}`],
+      ['STRUCT(s STRUCT(a INTEGER[], b INTEGER[]))', `{'s': {'a': [1], 'b': [2]}}`],
+      ['STRUCT(s STRUCT(a FLOAT[1], b INTEGER[]))', `{'s': {'a': [1]::FLOAT[1], 'b': [2]}}`],
+    ];
+    // What a dotted read of the parameter would find in the column: nothing,
+    // an error, or the wrong key and value.
+    const BESIDE = ['7', `'text'`, '[1]', `{'key': 'WRONG', 'value': 99}`, `MAP {'key': 'WRONG'}`];
+
+    it.each(VALUES)('%s reads its own value beside it', async (type, value) => {
+      const sql = gridValueSQL(col(type), '"v"')!;
+      const names = new Set([...sql.matchAll(/lambda (\w+):/g)].map(([, name]) => name!));
+      expect(names.size).toBeGreaterThan(0);
+      const [whole] = await bridge.query<{ t: string }>(
+        `SELECT CAST(CAST(${value} AS ${type}) AS VARCHAR) AS t`,
+      );
+      for (const beside of BESIDE) {
+        const columns = [...names].map((name) => `${beside} AS "${name.toUpperCase()}"`).join(', ');
+        const [row] = await bridge.query<{ t: string }>(
+          `SELECT ${sql} AS t FROM (SELECT CAST(${value} AS ${type}) AS "v", ${columns})`,
+        );
+        expect(row!.t, beside).toBe(whole!.t);
+      }
+    });
+  });
+
   describe('gridValueSQL: scalars Arrow carries as bytes, INTERVAL, unions and VARIANT', () => {
     it('a BLOB shows its first 256 bytes and how many bytes more', async () => {
       const texts = await gridTexts('BLOB', [

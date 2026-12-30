@@ -313,9 +313,10 @@ const MAX_FORMATTED_DEPTH = 16;
  * cut.
  *
  * `value` is the column, or an expression over the parameters of the
- * lambdas around it, each level's named for its depth (`x2`, `e3`): no
+ * lambdas around it, each level's named for its depth (`x2`, `e3`). No
  * column is named inside a lambda, where a parameter of the same name would
- * hide it.
+ * hide it, and a parameter is only ever named alone: DuckDB reads a dotted
+ * `e1.key` from a column or table named `e1` before the parameter.
  */
 function formattedValue(value: string, node: DuckDBTypeNode, depth: number): string | null {
   if (depth > MAX_FORMATTED_DEPTH) return null;
@@ -371,10 +372,12 @@ function mapEntries(
   depth: number,
 ): string {
   const e = `e${depth}`;
-  const value = formattedValue(`${e}.value`, node.value, depth + 1) ?? `${e}.value`;
+  // Not `e1.key`: see formattedValue.
+  const entryValue = `struct_extract(${e}, 'value')`;
+  const value = formattedValue(entryValue, node.value, depth + 1) ?? entryValue;
   return (
     `map_from_entries(list_transform(list_resize(map_entries(${map}), least(cardinality(${map}), ${count})),` +
-    ` lambda ${e}: {'key': ${e}.key, 'value': ${value}}))`
+    ` lambda ${e}: {'key': struct_extract(${e}, 'key'), 'value': ${value}}))`
   );
 }
 

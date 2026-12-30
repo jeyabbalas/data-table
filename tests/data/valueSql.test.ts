@@ -48,10 +48,13 @@ const needed = (list: string, size = 'len') =>
   ` lambda n: len(list_filter(range(1, len(n) + 1),` +
   ` lambda i: coalesce(list_sum(n[1:i - 1]), 0) < 1001)))[1]`;
 
+/** An entry's value, by function: a dotted `e1.value` would read a column named `e1`. */
+const ENTRY_VALUE = "struct_extract(e1, 'value')";
+
 /** The first `count` entries of the map `"c"`, copied out, each value read as `value`. */
-const entries = (count: string | number, value = 'e1.value') =>
+const entries = (count: string | number, value = ENTRY_VALUE) =>
   `map_from_entries(list_transform(list_resize(map_entries("c"), least(cardinality("c"), ${count})),` +
-  ` lambda e1: {'key': e1.key, 'value': ${value}}))`;
+  ` lambda e1: {'key': struct_extract(e1, 'key'), 'value': ${value}}))`;
 
 const LIST_TEXT = preview(items('"c"', 32, 'x1'), 'len("c")', ']');
 
@@ -142,7 +145,7 @@ describe('gridValueSQL', () => {
     expect(grid('MAP(DATE, INTEGER[])')).toBe(
       capped(
         preview(
-          entries(needed('map_values("c")'), items('e1.value', 1001, 'x2')),
+          entries(needed('map_values("c")'), items(ENTRY_VALUE, 1001, 'x2')),
           'cardinality("c")',
           '}',
         ),

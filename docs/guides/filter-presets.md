@@ -163,6 +163,48 @@ behaviors:
 - **Partial success OK.** A preset with some invalid filters is imported with those filters skipped and an error logged. A preset with _zero_ valid filters is rejected entirely.
 - **Unknown filter types are silently dropped.** If a future library version adds a new filter type and you import a preset with it from a newer export, the unknown filter is skipped rather than failing the whole import. That's deliberate for forward compatibility.
 
+## Presets from other people
+
+> **Warning.** A preset can hold SQL, and loading the preset runs it. A
+> `raw-sql` filter can read every column, run several statements, and send
+> the table to another server. Its chip shows only the label its author
+> chose, and `expressionFilter: false` does not stop it. Import presets, from
+> a file or a link, only from people you trust, or refuse the ones that hold
+> SQL.
+
+This manager refuses them. Pass it as `presets: { manager }`, and the preset
+panel's Import button refuses them too:
+
+```ts
+import { FilterPresetManager } from '@jeyabbalas/data-table';
+
+/** Whether a preset file holds a raw SQL filter, or cannot be read. */
+function mayHoldSQL(json: string): boolean {
+  try {
+    // Look in the parsed presets: a search of the text for "raw-sql" misses
+    // the same word written with an escape, "raw\u002dsql".
+    const { presets } = JSON.parse(json) as { presets: { filters: { type: string }[] }[] };
+    return presets.some((preset) => preset.filters.some((filter) => filter.type === 'raw-sql'));
+  } catch {
+    return true;
+  }
+}
+
+class SafePresetManager extends FilterPresetManager {
+  override importFromJSON(json: string): { imported: number; errors: string[] } {
+    if (!mayHoldSQL(json)) return super.importFromJSON(json);
+    return { imported: 0, errors: ['Not a preset file, or one that holds SQL'] };
+  }
+}
+
+const manager = new SafePresetManager();
+const table = await createDataTable({ container, source, presets: { manager } });
+```
+
+It refuses the whole file, since a preset without its SQL filter would show
+more rows than its author meant. `loadPresets()` checks nothing: give it only
+lists your own app wrote.
+
 ## Presets across multiple tables
 
 A single `FilterPresetManager` can back any number of tables. A preset
@@ -208,24 +250,33 @@ btn.addEventListener('click', () => {
 
 ### Share a preset link via URL
 
+> **Warning.** Anyone can write such a link, and a preset can hold SQL that
+> sends the table to another server. Read a link only with the
+> `SafePresetManager` of
+> [Presets from other people](#presets-from-other-people), which refuses SQL,
+> or, if your users share raw SQL filters, only from people you trust.
+
 ```ts
 // Sharing:
-const preset = manager.save('Shared', table.state.filters.get());
-const singleJson = JSON.stringify({ version: 1, presets: [preset] });
-const url = `${location.origin}?preset=${encodeURIComponent(btoa(singleJson))}`;
-navigator.clipboard.writeText(url);
+const outgoing = new FilterPresetManager();
+outgoing.save('Shared view', table.state.filters.get(), table.state.sortColumns.get());
+const url = new URL(location.href);
+url.searchParams.set('preset', outgoing.exportToJSON());
+await navigator.clipboard.writeText(url.href);
 
-// On the receiving page:
-const params = new URLSearchParams(location.search);
-const encoded = params.get('preset');
-if (encoded) {
-  const { imported } = manager.importFromJSON(atob(encoded));
-  if (imported > 0) {
-    const latest = manager.getPresets().at(-1)!;
-    manager.load(latest.id, table.actions);
-  }
+// On the receiving page, once `createDataTable()` has resolved:
+const json = new URLSearchParams(location.search).get('preset');
+if (json) {
+  const incoming = new SafePresetManager();
+  const { errors } = incoming.importFromJSON(json);
+  const [shared] = incoming.getPresets();
+  if (shared) incoming.load(shared.id, table.actions);
+  else console.warn('The link was refused:', errors);
 }
 ```
+
+Each side uses a manager of its own, so a link does not add to the user's
+presets, and sharing or opening one twice does not meet a name that is taken.
 
 ### Build your own preset list UI
 
@@ -247,7 +298,15 @@ manager.presets.subscribe((presets) => {
 
 - **`save()` throws on empty name.** A name trimmed to empty string is rejected with `ConfigurationError`.
 - **`rename()` on empty name is a no-op.** Unlike `save`, rename silently skips — the built-in panel uses this to avoid accidentally clearing names.
-- **Loading a preset clears all existing filters.** It's a replace, not a merge. If you want to merge, read the preset's filters and call `addFilter` per entry yourself.
+- **Loading a preset clears all existing filters.** It's a replace, not a merge. To merge, add the preset's filters yourself, each through `deserializeFilter` (from `@jeyabbalas/data-table`), which turns the stored form of a date back into a `Date`; it returns `null` for a filter type it does not know:
+
+  ```ts
+  for (const saved of preset.filters) {
+    const filter = deserializeFilter(saved);
+    if (filter) table.actions.addFilter(filter);
+  }
+  ```
+
 - **Presets don't track which table saved them.** If you save in one table and load in another, no compatibility check is done. Encode the source table in the preset name, or wrap `load` in your own guard. An `annotated` filter names the table it was saved on, but a load points it at the annotated rows of the table it is loaded on.
 - **Import assigns fresh UUIDs.** A preset exported with id `abc` becomes a preset with id `xyz` after import. Don't rely on ID stability across sessions.
 - **Session persistence-disabled mode.** Presets evaporate on reload unless you export them. The preset panel's "Export" button is your friend.

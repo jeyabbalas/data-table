@@ -11,6 +11,11 @@
  * right)` in scroll content coordinates, sets the viewport width and scroll
  * offset, and calls {@link FakeIntersectionWorld.flush} where a browser
  * would compute intersections (once per frame).
+ *
+ * A browser computes them in the frame and runs the callback in a task after
+ * it. On a busy page the next frame can come first, and one callback then
+ * gets the reports of both, oldest first, with two for a target that crossed
+ * twice. {@link FakeIntersectionWorld.scrollUndelivered} is such a frame.
  */
 
 interface Observation {
@@ -40,6 +45,12 @@ export class FakeIntersectionWorld {
   scrollTo(left: number): void {
     this.scrollLeft = left;
     this.flush();
+  }
+
+  /** Scroll to `left` in a frame whose reports wait for the next flush. */
+  scrollUndelivered(left: number): void {
+    this.scrollLeft = left;
+    for (const observer of this.observers) observer.measure();
   }
 
   /** Report every crossing since the last flush, per observer. */
@@ -106,6 +117,8 @@ export class FakeIntersectionObserver {
   readonly thresholds: readonly number[] = [0];
   readonly margin: number;
   private readonly observations: Observation[] = [];
+  /** Reports made and not delivered yet, oldest first. */
+  private records: IntersectionObserverEntry[] = [];
 
   constructor(
     private readonly world: FakeIntersectionWorld,
@@ -132,10 +145,13 @@ export class FakeIntersectionObserver {
 
   disconnect(): void {
     this.observations.length = 0;
+    this.records = [];
   }
 
   takeRecords(): IntersectionObserverEntry[] {
-    return [];
+    const records = this.records;
+    this.records = [];
+    return records;
   }
 
   /** Targets currently observed. */
@@ -143,14 +159,14 @@ export class FakeIntersectionObserver {
     return this.observations.length;
   }
 
-  deliver(): void {
-    const records: IntersectionObserverEntry[] = [];
+  /** Queue a report of every target that crossed the edge since the last one. */
+  measure(): void {
     for (const observation of this.observations) {
       const now = this.world.intersects(observation.target, this.margin);
       if (observation.reported === now) continue;
       observation.reported = now;
       const rect = this.world.rectOf(observation.target) ?? { left: 0, right: 0 };
-      records.push({
+      this.records.push({
         target: observation.target,
         isIntersecting: now,
         intersectionRatio: now ? 1 : 0,
@@ -160,6 +176,11 @@ export class FakeIntersectionObserver {
         intersectionRect: now ? box(rect.left, rect.right) : box(0, 0),
       });
     }
+  }
+
+  deliver(): void {
+    this.measure();
+    const records = this.takeRecords();
     if (records.length > 0) {
       this.callback(records, this as unknown as IntersectionObserver);
     }

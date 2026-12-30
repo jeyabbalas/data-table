@@ -11,6 +11,9 @@ import type { DataType } from '../core/types';
 /**
  * Base stats shared by all column types.
  * Answers: "How much data? Any quality issues?"
+ *
+ * While a filter is active, all stats but `totalRows` are of the rows that
+ * pass it, a type's minimum, median and maximum included.
  */
 export interface BaseColumnStats {
   /** Total row count (unfiltered when filteredTotalRows is set, otherwise current) */

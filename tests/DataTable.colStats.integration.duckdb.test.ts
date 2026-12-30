@@ -537,6 +537,34 @@ describe('column stats — uniform denominator end-to-end (real DuckDB)', () => 
     await h.table.destroy();
   }, 20_000);
 
+  it('line 2 gives the range of the rows that pass, when the filter drops the extremes', async () => {
+    const h = await mountTable();
+    await waitForSlot(h, 'id', /^20 rows/);
+    for (const [name, expression] of [
+      ['n', 'id * 10'],
+      ['d', "DATE '2020-01-01' + id"],
+      ['t', "TIME '00:00:00' + INTERVAL 1 HOUR * id"],
+      ['iv', 'INTERVAL 1 HOUR * id'],
+    ] as const) {
+      const res = await h.table.actions.addDerivedColumn({ kind: 'expression', name, expression });
+      expect(res.success).toBe(true);
+    }
+    await waitForSlot(h, 'n', 'min 10 · med 105 · max 200');
+    await waitForSlot(h, 'iv', 'max 20h');
+
+    h.table.actions.addFilter({ type: 'range', column: 'id', min: 6, max: 9, maxInclusive: true });
+    await waitForSlot(h, 'n', /^4 \/ 20 rowsmin 60 · med [\d.]+ · max 90$/);
+    await waitForSlot(h, 'v', /^4 \/ 20 rowsmin 1 · med [\d.]+ · max 3$/);
+    await waitForSlot(h, 'd', /^4 \/ 20 rows2020-01-07 – 2020-01-10$/);
+    await waitForSlot(h, 't', /^4 \/ 20 rows06:00:00 – 09:00:00$/);
+    await waitForSlot(h, 'iv', /^4 \/ 20 rowsmin 6h · med [^·]+ · max 9h$/);
+
+    // And the whole column's again once the filter goes.
+    h.table.actions.clearFilters();
+    await waitForSlot(h, 'n', /^20 rowsmin 10 · med 105 · max 200$/);
+    await h.table.destroy();
+  }, 20_000);
+
   it('hiding a filtered column keeps its filter active; showing restores the identical detail', async () => {
     const h = await mountTable();
     await waitForSlot(h, 'c', /^20 rows/);

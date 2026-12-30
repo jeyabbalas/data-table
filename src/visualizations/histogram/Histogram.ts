@@ -40,7 +40,7 @@ import {
   fetchHistogramBins,
   fetchDiscreteBins,
 } from './HistogramData';
-import type { HistogramData } from './HistogramData';
+import type { ColumnStats, HistogramData } from './HistogramData';
 import { SharedHistogramBase, FONTS, PADDING, LAYOUT } from './SharedHistogramBase';
 
 // =========================================
@@ -98,6 +98,9 @@ function numberOnAxis(value: unknown): number {
   if (typeof value === 'number') return value;
   return typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
 }
+
+/** The smallest and largest value of some rows, or nulls when there is none. */
+type ValueRange = Pick<ColumnStats, 'min' | 'max'>;
 
 // =========================================
 // Histogram Class
@@ -170,11 +173,14 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
   /**
    * Fetch foreground data aligned to the cached initialData bin structure.
    * Uses the same bin edges/discrete values as initial so bars line up.
+   *
+   * `rows` is the range of the rows that pass the filters, for the stats:
+   * `data` keeps the unfiltered range, which the axis is drawn from.
    */
   private async fetchAlignedForeground(
     filters: Filter[],
     seq: number,
-  ): Promise<HistogramData | null> {
+  ): Promise<{ data: HistogramData; rows?: ValueRange } | null> {
     const initial = this.initialData!;
     const { tableName, bridge } = this.options;
     const col = this.column.name;
@@ -183,7 +189,9 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
     // Handle edge cases: no bins in initial data
     if (initial.bins.length === 0) {
       const maxBins = this.options.maxBins ?? 15;
-      return fetchHistogramData(tableName, col, maxBins, filters, bridge, checkFinite);
+      return {
+        data: await fetchHistogramData(tableName, col, maxBins, filters, bridge, checkFinite),
+      };
     }
 
     if (initial.isDiscrete) {
@@ -195,16 +203,19 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
       if (seq !== this.fetchSequence || this.destroyed) return null;
 
       return {
-        bins: fgDiscreteBins,
-        nullCount: fgStats.nullCount,
-        min: initial.min,
-        max: initial.max,
-        total: fgStats.count + fgStats.nullCount,
-        isSingleValue: initial.isSingleValue,
-        isDiscrete: true,
-        median: fgStats.median,
-        distinctCount: fgStats.distinctCount,
-        nonFiniteCount: fgStats.nonFiniteCount,
+        data: {
+          bins: fgDiscreteBins,
+          nullCount: fgStats.nullCount,
+          min: initial.min,
+          max: initial.max,
+          total: fgStats.count + fgStats.nullCount,
+          isSingleValue: initial.isSingleValue,
+          isDiscrete: true,
+          median: fgStats.median,
+          distinctCount: fgStats.distinctCount,
+          nonFiniteCount: fgStats.nonFiniteCount,
+        },
+        rows: fgStats,
       };
     } else {
       const [fgBins, fgStats] = await Promise.all([
@@ -223,16 +234,19 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
       if (seq !== this.fetchSequence || this.destroyed) return null;
 
       return {
-        bins: fgBins,
-        nullCount: fgStats.nullCount,
-        min: initial.min,
-        max: initial.max,
-        total: fgStats.count + fgStats.nullCount,
-        isSingleValue: initial.isSingleValue,
-        isDiscrete: false,
-        median: fgStats.median,
-        distinctCount: fgStats.distinctCount,
-        nonFiniteCount: fgStats.nonFiniteCount,
+        data: {
+          bins: fgBins,
+          nullCount: fgStats.nullCount,
+          min: initial.min,
+          max: initial.max,
+          total: fgStats.count + fgStats.nullCount,
+          isSingleValue: initial.isSingleValue,
+          isDiscrete: false,
+          median: fgStats.median,
+          distinctCount: fgStats.distinctCount,
+          nonFiniteCount: fgStats.nonFiniteCount,
+        },
+        rows: fgStats,
       };
     }
   }
@@ -259,16 +273,18 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
     try {
       const allFilters = this.options.filters;
       const hasAnyFilter = allFilters.length > 0;
+      let rows: ValueRange | undefined;
 
       if (hasAnyFilter) {
         // Any filter active → show ghost (initialData) behind filtered foreground
         if (!(await this.ensureInitialData(seq))) return;
 
-        const fgData = await this.fetchAlignedForeground(allFilters, seq);
-        if (!fgData) return;
+        const foreground = await this.fetchAlignedForeground(allFilters, seq);
+        if (!foreground) return;
 
         this.backgroundData = this.initialData;
-        this.data = fgData;
+        this.data = foreground.data;
+        rows = foreground.rows;
       } else {
         // Branch A: no filters → simple fetch, cache initial
         const maxBins = this.options.maxBins ?? 15;
@@ -287,7 +303,7 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
       }
 
       // Emit column stats for default stats display
-      this.emitDefaultStats();
+      this.emitDefaultStats(rows);
 
       // Sync visual state from filter (e.g., panel-created range → brush overlay)
       if (this.isFilterUpdate || hasAnyFilter) {
@@ -318,20 +334,23 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
 
   /**
    * Emit computed column stats via onDefaultStatsChange callback.
-   * Uses backgroundData (unfiltered) for totalRows when available.
+   * Uses backgroundData (unfiltered) for totalRows when available, and the
+   * range of the rows that pass the filters, `rows`, which `data` lacks when
+   * its bars are aligned to the unfiltered ones.
    */
-  private emitDefaultStats(): void {
+  private emitDefaultStats(rows?: ValueRange): void {
     if (!this.data || !this.options.onDefaultStatsChange) return;
 
     const bgTotal = this.backgroundData?.total ?? null;
+    const { min, max } = rows ?? this.data;
     const stats: NumericColumnStats = {
       kind: 'numeric',
       totalRows: bgTotal ?? this.data.total,
       nonNullCount: this.data.total - this.data.nullCount,
       nullCount: this.data.nullCount,
       filteredTotalRows: bgTotal !== null ? this.data.total : null,
-      min: isNaN(this.data.min) ? null : this.data.min,
-      max: isNaN(this.data.max) ? null : this.data.max,
+      min: min === null || isNaN(min) ? null : min,
+      max: max === null || isNaN(max) ? null : max,
       median: this.data.median,
       distinctCount: this.data.distinctCount,
       nonFiniteCount: this.data.nonFiniteCount ?? 0,

@@ -24,6 +24,9 @@ import {
 import type { IntervalHistogramData } from './IntervalHistogramData';
 import { SharedHistogramBase, FONTS, PADDING, LAYOUT } from './SharedHistogramBase';
 
+/** The smallest and largest interval of some rows, or nulls when there is none. */
+type ValueRange = Pick<IntervalHistogramData, 'minSeconds' | 'maxSeconds'>;
+
 // =========================================
 // IntervalHistogram Class
 // =========================================
@@ -78,18 +81,23 @@ export class IntervalHistogram extends SharedHistogramBase<IntervalHistogramData
 
   /**
    * Fetch foreground data aligned to the cached initialData bin structure.
+   *
+   * `rows` is the range of the rows that pass the filters, for the stats:
+   * `data` keeps the unfiltered range, which the axis is drawn from.
    */
   private async fetchAlignedForeground(
     filters: Filter[],
     seq: number,
-  ): Promise<IntervalHistogramData | null> {
+  ): Promise<{ data: IntervalHistogramData; rows?: ValueRange } | null> {
     const initial = this.initialData!;
     const { tableName, bridge } = this.options;
     const col = this.column.name;
 
     if (initial.bins.length === 0 || initial.minSeconds === null || initial.maxSeconds === null) {
       const maxBins = this.options.maxBins ?? 15;
-      return fetchIntervalHistogramData(tableName, col, filters, bridge, maxBins);
+      return {
+        data: await fetchIntervalHistogramData(tableName, col, filters, bridge, maxBins),
+      };
     }
 
     const [fgBins, fgStats] = await Promise.all([
@@ -107,13 +115,16 @@ export class IntervalHistogram extends SharedHistogramBase<IntervalHistogramData
     if (seq !== this.fetchSequence || this.destroyed) return null;
 
     return {
-      bins: fgBins,
-      nullCount: fgStats.nullCount,
-      minSeconds: initial.minSeconds,
-      maxSeconds: initial.maxSeconds,
-      medianSeconds: fgStats.medianSeconds,
-      total: fgStats.count + fgStats.nullCount,
-      isSingleValue: initial.isSingleValue,
+      data: {
+        bins: fgBins,
+        nullCount: fgStats.nullCount,
+        minSeconds: initial.minSeconds,
+        maxSeconds: initial.maxSeconds,
+        medianSeconds: fgStats.medianSeconds,
+        total: fgStats.count + fgStats.nullCount,
+        isSingleValue: initial.isSingleValue,
+      },
+      rows: fgStats,
     };
   }
 
@@ -138,16 +149,18 @@ export class IntervalHistogram extends SharedHistogramBase<IntervalHistogramData
     try {
       const allFilters = this.options.filters;
       const hasAnyFilter = allFilters.length > 0;
+      let rows: ValueRange | undefined;
 
       if (hasAnyFilter) {
         // Any filter active → show ghost (initialData) behind filtered foreground
         if (!(await this.ensureInitialData(seq))) return;
 
-        const fgData = await this.fetchAlignedForeground(allFilters, seq);
-        if (!fgData) return;
+        const foreground = await this.fetchAlignedForeground(allFilters, seq);
+        if (!foreground) return;
 
         this.backgroundData = this.initialData;
-        this.data = fgData;
+        this.data = foreground.data;
+        rows = foreground.rows;
       } else {
         // Branch A: no filters → simple fetch, cache initial
         const maxBins = this.options.maxBins ?? 15;
@@ -165,7 +178,7 @@ export class IntervalHistogram extends SharedHistogramBase<IntervalHistogramData
       }
 
       // Emit column stats for default stats display
-      this.emitDefaultStats();
+      this.emitDefaultStats(rows);
 
       // Sync visual state from filter (e.g., panel-created range → brush overlay)
       if (this.isFilterUpdate || hasAnyFilter) {
@@ -195,22 +208,23 @@ export class IntervalHistogram extends SharedHistogramBase<IntervalHistogramData
   }
 
   /**
-   * Emit computed column stats via onDefaultStatsChange callback.
+   * Emit computed column stats via onDefaultStatsChange callback, with the
+   * range of the rows that pass the filters, `rows`, which `data` lacks when
+   * its bars are aligned to the unfiltered ones.
    */
-  private emitDefaultStats(): void {
+  private emitDefaultStats(rows?: ValueRange): void {
     if (!this.data || !this.options.onDefaultStatsChange) return;
 
     const bgTotal = this.backgroundData?.total ?? null;
+    const { minSeconds, maxSeconds } = rows ?? this.data;
     const stats: IntervalColumnStats = {
       kind: 'interval',
       totalRows: bgTotal ?? this.data.total,
       nonNullCount: this.data.total - this.data.nullCount,
       nullCount: this.data.nullCount,
       filteredTotalRows: bgTotal !== null ? this.data.total : null,
-      minDisplay:
-        this.data.minSeconds !== null ? secondsToIntervalString(this.data.minSeconds) : null,
-      maxDisplay:
-        this.data.maxSeconds !== null ? secondsToIntervalString(this.data.maxSeconds) : null,
+      minDisplay: minSeconds !== null ? secondsToIntervalString(minSeconds) : null,
+      maxDisplay: maxSeconds !== null ? secondsToIntervalString(maxSeconds) : null,
       medianDisplay:
         this.data.medianSeconds !== null ? secondsToIntervalString(this.data.medianSeconds) : null,
     };

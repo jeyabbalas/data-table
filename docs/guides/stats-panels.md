@@ -94,6 +94,11 @@ Subclasses can rely on every step happening exactly as described.
 | Viz hover      | `setHoverStats(html \| null)`             | Fires when the visualization emits a hover snippet (e.g. histogram bin info), and again with `null` when the user mouses off; also on mount, with the snippet the column's chart shows then (a committed selection's), if any. Default no-op. Columns without a visualization never trigger this.                                                                                                                                                                                                                                                    |
 | Teardown       | `destroy()`                               | Called exactly once: when the column moves away from the view or is hidden, when new data or a derived-column change replaces the panel, or on table destroy. Subclasses must clear DOM and call `super.destroy()`.                                                                                                                                                                                                                                                                                                                                  |
 
+While a filter is in force, everything in the `stats` a chart hands over
+describes the rows that pass it: the null count, the minimum, median and
+maximum, and the distinct count. `filteredTotalRows` is how many rows pass,
+and only `totalRows` is still of the whole table.
+
 Lifecycle quoted from `BaseStatsPanel`'s JSDoc
 ([`src/visualizations/BaseStatsPanel.ts:108-139`](../../src/visualizations/BaseStatsPanel.ts)).
 

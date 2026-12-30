@@ -565,6 +565,25 @@ describe('column stats — uniform denominator end-to-end (real DuckDB)', () => 
     await h.table.destroy();
   }, 20_000);
 
+  it('line 2 states nothing that a row contradicts', async () => {
+    const h = await mountTable();
+    await waitForSlot(h, 'id', /^20 rows/);
+    for (const [name, expression] of [
+      ['ts', "TIMESTAMP '2024-05-01 08:00:00' + INTERVAL 1 MINUTE * id"],
+      ['tm', "TIME '08:00:00' + INTERVAL 1 MILLISECOND * id"],
+      ['iv', 'INTERVAL 2 MINUTE + INTERVAL 1 MICROSECOND * id'],
+      ['big', '1790000000000000350 + id % 2'],
+    ] as const) {
+      const res = await h.table.actions.addDerivedColumn({ kind: 'expression', name, expression });
+      expect(res.success).toBe(true);
+    }
+    await waitForSlot(h, 'ts', /^20 rows2024-05-01 08:01:00 – 08:20:00$/);
+    await waitForSlot(h, 'tm', /^20 rows08:00:00\.001 – 08:00:00\.02$/);
+    await waitForSlot(h, 'iv', /^20 rowsmin 2m 0\.000001s · med [^·]+ · max 2m 0\.00002s$/);
+    await waitForSlot(h, 'big', /^20 rowsmin 1\.79e\+18 · med 1\.79e\+18 · max 1\.79e\+18$/);
+    await h.table.destroy();
+  }, 20_000);
+
   it('hiding a filtered column keeps its filter active; showing restores the identical detail', async () => {
     const h = await mountTable();
     await waitForSlot(h, 'c', /^20 rows/);

@@ -19,6 +19,7 @@ import {
   fetchIntervalNumericBins,
   intervalBrushFilter,
   intervalFilterBars,
+  intervalStatsText,
   secondsToIntervalString,
 } from './IntervalHistogramData';
 import type { IntervalHistogramData } from './IntervalHistogramData';
@@ -223,10 +224,7 @@ export class IntervalHistogram extends SharedHistogramBase<IntervalHistogramData
       nonNullCount: this.data.total - this.data.nullCount,
       nullCount: this.data.nullCount,
       filteredTotalRows: bgTotal !== null ? this.data.total : null,
-      minDisplay: minSeconds !== null ? secondsToIntervalString(minSeconds) : null,
-      maxDisplay: maxSeconds !== null ? secondsToIntervalString(maxSeconds) : null,
-      medianDisplay:
-        this.data.medianSeconds !== null ? secondsToIntervalString(this.data.medianSeconds) : null,
+      ...intervalStatsText({ minSeconds, medianSeconds: this.data.medianSeconds, maxSeconds }),
     };
     this.options.onDefaultStatsChange(stats);
   }

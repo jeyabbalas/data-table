@@ -60,6 +60,26 @@ describe('fetchIntervalStats', () => {
     expect(stats.maxDisplay).toBe('0.991s');
   });
 
+  it('writes two different ends so that they read differently', async () => {
+    // Above a second the line shows milliseconds. Here both ends would read
+    // "2m", and the line "all values: 2m".
+    const bridge = mockBridge([
+      { min_sec: 120, max_sec: 120.000002, median_sec: 120.000001, count: 3, null_count: 0 },
+    ]);
+    const stats = await fetchIntervalStats('test_table', 'duration', [], bridge);
+    expect([stats.minDisplay, stats.medianDisplay, stats.maxDisplay]).toEqual([
+      '2m',
+      '2m 0.000001s',
+      '2m 0.000002s',
+    ]);
+
+    const same = mockBridge([
+      { min_sec: 120.0004, max_sec: 120.0004, median_sec: 120.0004, count: 3, null_count: 0 },
+    ]);
+    const one = await fetchIntervalStats('test_table', 'duration', [], same);
+    expect([one.minDisplay, one.medianDisplay, one.maxDisplay]).toEqual(['2m', '2m', '2m']);
+  });
+
   it('returns correct stats with unfilteredTotal (filtered mode)', async () => {
     const bridge = mockBridge([
       {

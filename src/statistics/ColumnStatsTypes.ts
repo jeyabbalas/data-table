@@ -58,7 +58,9 @@ export interface NumericColumnStats extends BaseColumnStats {
  * Line 2 varies by DataType:
  * - string: "12 unique" or "all unique"
  * - boolean: "67% true"
- * - uuid: "1,234 unique (100%)" or "all unique"
+ * - uuid: "1,234 unique (82%)" or "all unique"
+ *
+ * A percentage is 0% or 100% only when it is exact.
  */
 export interface CategoricalColumnStats extends BaseColumnStats {
   kind: 'categorical';
@@ -69,7 +71,8 @@ export interface CategoricalColumnStats extends BaseColumnStats {
 
 /**
  * Stats for date and timestamp columns.
- * Line 2: "2020-01-01 – 2024-12-31", then "· 2 non-finite" when the column
+ * Line 2: "2020-01-01 – 2024-12-31", or the times of a range within one day,
+ * "2024-05-01 08:00:00 – 17:26:06", then "· 2 non-finite" when the column
  * holds `infinity`, `-infinity` or a date a JavaScript `Date` cannot hold.
  *
  * `min` and `max` are of the values the chart draws, as `toISOString`
@@ -95,7 +98,7 @@ export interface TemporalColumnStats extends BaseColumnStats {
 
 /**
  * Stats for time columns.
- * Line 2: "08:00 – 23:45"
+ * Line 2: "08:00:00 – 23:45:00"
  */
 export interface TimeColumnStats extends BaseColumnStats {
   kind: 'time';

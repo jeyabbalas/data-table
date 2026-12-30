@@ -125,6 +125,17 @@ function* characterEnds(text: string): Generator<number, void> {
   }
 }
 
+/**
+ * `count` of `total` as a whole percentage, never 0 for some of them nor 100
+ * for fewer than all.
+ */
+export function wholePercent(count: number, total: number): number {
+  let percent = Math.round((count / total) * 100);
+  if (count < total) percent = Math.min(percent, 99);
+  if (count > 0) percent = Math.max(percent, 1);
+  return percent;
+}
+
 /** How many characters `truncateText` looks at first: about what a label holds. */
 const FIRST_LOOK = 32;
 

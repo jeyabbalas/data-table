@@ -170,7 +170,12 @@ and selection.
 **Detail region — lines 2+.** Normally the type-specific summary
 (`min · med · max`, `12 unique`, a date range …), computed on the
 filtered rows; for a nested column, its type (`x double · y double · tier
-varchar`). When the column's **own** filter has a chart
+varchar`). It says `all values: …` only when the smallest and largest are
+equal, and `0%` or `100%` only when that is exact: one `false` among 1,000
+rows reads `99% true`. Timestamps of one day show their times,
+`2024-05-01 08:00:00 – 17:26:06`.
+
+When the column's **own** filter has a chart
 representation, the detail instead shows the committed selection:
 
 ```

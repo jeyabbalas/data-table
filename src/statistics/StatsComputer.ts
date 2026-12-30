@@ -10,7 +10,7 @@ import type { Filter } from '../core/types';
 import type { WorkerBridge } from '../data/WorkerBridge';
 import {
   fetchIntervalColumnStats,
-  secondsToIntervalString,
+  intervalStatsText,
 } from '../visualizations/histogram/IntervalHistogramData';
 import type { IntervalColumnStats } from './ColumnStatsTypes';
 
@@ -32,8 +32,6 @@ export async function fetchIntervalStats(
   try {
     const stats = await fetchIntervalColumnStats(tableName, column, filters, bridge);
     const total = stats.count + stats.nullCount;
-    const display = (seconds: number | null): string | null =>
-      seconds === null ? null : secondsToIntervalString(seconds);
 
     return {
       kind: 'interval',
@@ -41,9 +39,7 @@ export async function fetchIntervalStats(
       nonNullCount: stats.count,
       nullCount: stats.nullCount,
       filteredTotalRows: unfilteredTotal !== undefined ? total : null,
-      minDisplay: display(stats.minSeconds),
-      maxDisplay: display(stats.maxSeconds),
-      medianDisplay: display(stats.medianSeconds),
+      ...intervalStatsText(stats),
     };
   } catch (error) {
     console.error(

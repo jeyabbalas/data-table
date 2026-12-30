@@ -8,6 +8,7 @@
 import { type Strings, defaultStrings } from '../core/Strings';
 import type { DataType } from '../core/types';
 import { secondsToTimeString } from '../visualizations/histogram/TimeHistogramData';
+import { wholePercent } from '../visualizations/utils';
 import type { ColumnStatsData } from './ColumnStatsTypes';
 
 // =========================================
@@ -155,8 +156,9 @@ function formatNumericLine2(
   // Loose equality (==) catches both null and undefined as defense-in-depth
   if (stats.min == null || stats.max == null) return note ?? '';
 
-  // Single value case. Beside non-finite values, "all values" would be false.
-  if (stats.min === stats.max && !note) {
+  // Single value case. Beside non-finite values, "all values" would be false,
+  // as it would be of two long integers that are one JavaScript number.
+  if (stats.min === stats.max && !note && !(stats.distinctCount > 1)) {
     return s.allValues(formatStatValue(stats.min));
   }
 
@@ -184,8 +186,7 @@ function formatCategoricalLine2(
 
   if (dataType === 'boolean') {
     if (stats.trueCount !== undefined && stats.nonNullCount > 0) {
-      const pct = Math.round((stats.trueCount / stats.nonNullCount) * 100);
-      return s.percentTrue(pct);
+      return s.percentTrue(wholePercent(stats.trueCount, stats.nonNullCount));
     }
     return '';
   }
@@ -199,8 +200,7 @@ function formatCategoricalLine2(
 
   if (dataType === 'uuid') {
     if (nonNullCount > 0) {
-      const pct = Math.round((distinctCount / nonNullCount) * 100);
-      return s.uniquePercent(distinctCount, pct);
+      return s.uniquePercent(distinctCount, wholePercent(distinctCount, nonNullCount));
     }
     return '';
   }
@@ -211,7 +211,8 @@ function formatCategoricalLine2(
 
 /**
  * Format Line 2 for temporal types (date, timestamp).
- * "2020-01-01 – 2024-12-31", then "· 2 non-finite" for the `infinity`,
+ * "2020-01-01 – 2024-12-31", or the times when both are of one day,
+ * "2024-05-01 08:00:00 – 17:26:06"; then "· 2 non-finite" for the `infinity`,
  * `-infinity` and far-off dates that the range leaves out. A column with
  * none the chart can draw shows the note alone.
  */
@@ -224,41 +225,47 @@ function formatTemporalLine2(
   // Loose equality (==) catches both null and undefined as defense-in-depth
   if (stats.min == null || stats.max == null) return note ?? '';
 
-  const minDate = formatDateForStats(stats.min);
-  const maxDate = formatDateForStats(stats.max);
+  const min = splitTimestamp(stats.min);
+  const max = splitTimestamp(stats.max);
 
-  if (minDate === maxDate) {
+  let range: string;
+  if (min.date !== max.date) {
+    range = `${min.date} \u2013 ${max.date}`;
+  } else if (min.time !== max.time) {
+    range = `${min.date} ${timeRange(min.time, max.time)}`;
+  } else if (note) {
     // Beside values the chart leaves out, "all values" would be false: the
     // date and the note, "2020-01-01 \u00b7 1 non-finite".
-    return note ? [escapeHtml(minDate), note].join(s.separator) : s.allValues(escapeHtml(minDate));
+    range = min.date;
+  } else {
+    return s.allValues(escapeHtml(min.date));
   }
-
-  const parts = [`${escapeHtml(minDate)} \u2013 ${escapeHtml(maxDate)}`];
-  if (note) parts.push(note);
-  return parts.join(s.separator);
+  return note ? [escapeHtml(range), note].join(s.separator) : escapeHtml(range);
 }
 
 /**
- * Format a date/timestamp string for compact display.
- * Shows date only if the string contains a time component and dates differ,
- * otherwise shows the full relevant portion.
+ * The date and the time of day in a date's or timestamp's text, ISO as
+ * `toISOString` writes it, or with a space for the `T`. A year before 1 or
+ * past 9999 keeps its sign and six digits, "-000043-03-15" (44 BC) and
+ * "+012000-01-01", and the time drops the zeros its fraction ends with, as
+ * the grid's cells show them. A text with no date in front is all `date`.
  */
-function formatDateForStats(isoString: string): string {
-  // ISO text, "YYYY-MM-DD…" as `toISOString` writes it: extract just the
-  // date part for compact display. A year before 1 or past 9999 keeps its
-  // sign and six digits, "-000043-03-15" (44 BC) and "+012000-01-01", as
-  // the grid's cells show it.
-  const dateMatch = isoString.match(/^((?:[+-]\d{6}|\d{4})-\d{2}-\d{2})/);
-  if (dateMatch) {
-    return dateMatch[1]!;
-  }
-  // Fallback: escape and return as-is (shouldn't happen with valid DuckDB output)
-  return escapeHtml(isoString);
+function splitTimestamp(text: string): { date: string; time: string } {
+  const match = text.match(/^((?:[+-]\d{6}|\d{4})-\d{2}-\d{2})[T ]?(.*?)Z?$/);
+  if (!match) return { date: text, time: '' };
+  const time = match[2]!.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+  return { date: match[1]!, time: time || '00:00:00' };
+}
+
+/** "08:00:00 – 17:26:06": two times, with their fractions only when the seconds agree. */
+function timeRange(min: string, max: string): string {
+  const [minWhole, maxWhole] = [min, max].map((time) => time.replace(/\.\d+$/, ''));
+  return minWhole === maxWhole ? `${min} \u2013 ${max}` : `${minWhole} \u2013 ${maxWhole}`;
 }
 
 /**
  * Format Line 2 for time type.
- * "08:00:00 – 23:45:00"
+ * "08:00:00 – 23:45:00", or "08:00:00.1 – 08:00:00.95" within one second
  */
 function formatTimeLine2(
   stats: Extract<ColumnStatsData, { kind: 'time' }>,
@@ -266,14 +273,20 @@ function formatTimeLine2(
 ): string {
   if (stats.minSeconds === null || stats.maxSeconds === null) return '';
 
-  const minTime = secondsToTimeString(stats.minSeconds);
-  const maxTime = secondsToTimeString(stats.maxSeconds);
-
-  if (minTime === maxTime) {
-    return messages.statistics.allValues(minTime);
+  if (stats.minSeconds === stats.maxSeconds) {
+    return messages.statistics.allValues(secondsToTimeString(stats.minSeconds));
   }
 
-  return `${minTime} \u2013 ${maxTime}`;
+  return timeRange(exactTime(stats.minSeconds), exactTime(stats.maxSeconds));
+}
+
+/** Seconds from midnight as a time with every microsecond, "08:00:00.1". */
+function exactTime(seconds: number): string {
+  const micros = Math.round(seconds * 1e6);
+  const fraction = String(micros % 1e6)
+    .padStart(6, '0')
+    .replace(/0+$/, '');
+  return secondsToTimeString(Math.floor(micros / 1e6)) + (fraction && `.${fraction}`);
 }
 
 /**

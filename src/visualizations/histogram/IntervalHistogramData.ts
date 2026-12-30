@@ -354,6 +354,29 @@ export function secondsToIntervalString(seconds: number): string {
 }
 
 /**
+ * The minimum, median and maximum as the stats line shows them:
+ * {@link secondsToIntervalString}, or to the microsecond when a minimum and a
+ * maximum that differ would read the same, `2m` and `2m`.
+ */
+export function intervalStatsText(
+  stats: Pick<IntervalHistogramData, 'minSeconds' | 'medianSeconds' | 'maxSeconds'>,
+): { minDisplay: string | null; medianDisplay: string | null; maxDisplay: string | null } {
+  const { minSeconds: min, medianSeconds: median, maxSeconds: max } = stats;
+  const alike =
+    min !== null &&
+    max !== null &&
+    min !== max &&
+    secondsToIntervalString(min) === secondsToIntervalString(max);
+  const text = (seconds: number | null): string | null => {
+    if (seconds === null) return null;
+    if (!alike) return secondsToIntervalString(seconds);
+    const parts = splitSeconds(seconds, 1);
+    return `${parts.negative ? '-' : ''}${partsText(parts) || '0s'}`;
+  };
+  return { minDisplay: text(min), medianDisplay: text(median), maxDisplay: text(max) };
+}
+
+/**
  * Format an interval's fields compactly, as DuckDB stores them: months as
  * years and months, then days, then the time, each field with every unit it
  * holds (`45d`, `100h 0.5s`, `0.000001s`). One sign leads when every field is

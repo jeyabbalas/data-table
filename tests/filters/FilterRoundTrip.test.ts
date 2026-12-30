@@ -4,12 +4,14 @@
  * Locks the library's persistence contract for every filter type. The
  * SessionStore path round-trips via structured-clone (IndexedDB) which
  * preserves Date / Infinity / BigInt; the FilterPresetManager export-to-JSON
- * path additionally goes through JSON.stringify, where Infinity collapses
- * to null. Both behaviours are verified explicitly so any future change
- * surfaces here as a test diff rather than as a silent semantics shift.
+ * path additionally goes through JSON.stringify, which writes the Infinity of
+ * an open end as null, read as an open end again. Both behaviours are
+ * verified explicitly so any future change surfaces here as a test diff
+ * rather than as a silent semantics shift.
  */
 import { describe, it, expect } from 'vitest';
 import { serializeFilter, deserializeFilter } from '@/persistence/SessionStore';
+import { filterToSQL } from '@/filters/FilterSQL';
 import type { Filter } from '@/filters/FilterTypes';
 
 function roundTrip(filter: Filter): Filter | null {
@@ -201,10 +203,8 @@ describe('Filter round-trip via structured-clone-equivalent path', () => {
 });
 
 describe('Filter round-trip via FilterPresetManager JSON path', () => {
-  // These tests cover the JSON export/import contract. Crucially, JSON does
-  // not preserve Infinity, NaN, or BigInt — Infinity → null on stringify.
-  // This is a known limitation of the export-to-JSON path; the structured-clone
-  // path above keeps the sentinel intact.
+  // These tests cover the JSON export/import contract. JSON has no Infinity:
+  // the open end of a range is written as null, and read back as open.
 
   it('range with Date min/max round-trips via JSON', () => {
     const min = new Date('2024-01-01T00:00:00.000Z');
@@ -216,13 +216,19 @@ describe('Filter round-trip via FilterPresetManager JSON path', () => {
     expect((round.max as Date).getTime()).toBe(max.getTime());
   });
 
-  it('range with Infinity bound collapses to null on JSON export', () => {
-    // Documents the existing JSON limitation. The structured-clone path above
-    // preserves the sentinel; the JSON path drops it. Phase 7 may revisit this.
-    const filter: Filter = { type: 'range', column: 'x', min: -Infinity, max: 100 };
-    const round = jsonRoundTrip(filter) as Filter & { type: 'range' };
-    expect(round.min).toBeNull();
-    expect(round.max).toBe(100);
+  it.each<[string, Filter & { type: 'range' }]>([
+    ['x >= 20', { type: 'range', column: 'x', min: 20, max: Infinity }],
+    ['x > 20', { type: 'range', column: 'x', min: 20, max: Infinity, minExclusive: true }],
+    ['x < 100', { type: 'range', column: 'x', min: -Infinity, max: 100 }],
+    ['x <= 100', { type: 'range', column: 'x', min: -Infinity, max: 100, maxInclusive: true }],
+    ['after a date', { type: 'range', column: 'd', min: new Date('2024-01-15'), max: Infinity }],
+    ['no end', { type: 'range', column: 'x', min: -Infinity, max: Infinity }],
+  ])('range open at one end keeps it open: %s', (_label, filter) => {
+    // Written as null, as before, which an older version still reads.
+    expect(JSON.stringify(serializeFilter(filter))).toContain('null');
+    const round = jsonRoundTrip(filter)!;
+    expect(round).toEqual(filter);
+    expect(filterToSQL(round)).toBe(filterToSQL(filter));
   });
 
   it('every non-Infinity, non-bigint filter type round-trips through JSON unchanged', () => {

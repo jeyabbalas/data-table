@@ -1806,10 +1806,10 @@ For semantics of the in-memory store and the rendering layer, see the [annotatio
 
 ## Serialization helpers
 
-| Symbol                          | Signature                              | Purpose                                                                     |
-| ------------------------------- | -------------------------------------- | --------------------------------------------------------------------------- |
-| `serializeFilter(filter)`       | `(Filter) => SerializedFilter`         | Replaces `Date` with `{ __date__: ISO string }` so the filter is JSON-safe. |
-| `deserializeFilter(serialized)` | `(SerializedFilter) => Filter \| null` | Returns `null` for unknown types (e.g., after a schema version bump).       |
+| Symbol                          | Signature                              | Purpose                                                                                                                                               |
+| ------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `serializeFilter(filter)`       | `(Filter) => SerializedFilter`         | Replaces `Date` with `{ __date__: ISO string }` so the filter is JSON-safe.                                                                           |
+| `deserializeFilter(serialized)` | `(SerializedFilter) => Filter \| null` | Returns `null` for unknown types (e.g., after a schema version bump). A range bound of `null`, which JSON makes of an infinity, is an open end again. |
 
 ### `SessionStore`
 

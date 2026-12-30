@@ -68,8 +68,11 @@ interface FilterPreset {
 ```
 
 `filters` is stored in serialized form so the preset JSON-serializes
-losslessly (Dates round-trip via the `__date__` wrapper). When loaded,
-filters are deserialized back to live `Date` objects.
+losslessly: a `Date` round-trips via the `__date__` wrapper, and the open end
+of a "greater than" or "less than" filter, `Infinity` or `-Infinity` in the
+live filter, is `null` in the file. When loaded, filters are deserialized
+back to live `Date` objects and open ends. A `bigint` is written as its
+digits, as text, which DuckDB compares as the column's own type.
 
 ## CRUD
 
@@ -158,7 +161,7 @@ fileInput.addEventListener('change', async (e) => {
 behaviors:
 
 - **Validation.** Rejects invalid JSON, missing `version`, non-array `presets`, malformed entries. Each problem surfaces in `errors` as a descriptive string.
-- **Per-filter validation.** Each filter's `type` must be one of the known discriminants; required fields are checked per type (e.g., `range` needs `min` and `max`). An `annotated` filter needs the column `'__annotated__'`, severities this version knows (`'error'`, `'warning'`, `'info'`), and a `table` that is a string when it has one: a severity it does not know would keep rows by annotations the filter was not written for.
+- **Per-filter validation.** Each filter's `type` must be one of the known discriminants; required fields are checked per type (e.g., `range` needs `min` and `max`, where `null` is an open end). A filter with a date that does not exist, such as `{ "__date__": "2024-13-45" }`, is skipped as invalid. An `annotated` filter needs the column `'__annotated__'`, severities this version knows (`'error'`, `'warning'`, `'info'`), and a `table` that is a string when it has one: a severity it does not know would keep rows by annotations the filter was not written for.
 - **New IDs assigned on import.** Imported presets get new UUIDs to avoid collisions with existing ones.
 - **Partial success OK.** A preset with some invalid filters is imported with those filters skipped and an error logged. A preset with _zero_ valid filters is rejected entirely.
 - **Unknown filter types are silently dropped.** If a future library version adds a new filter type and you import a preset with it from a newer export, the unknown filter is skipped rather than failing the whole import. That's deliberate for forward compatibility.

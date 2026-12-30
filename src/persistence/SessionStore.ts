@@ -144,15 +144,17 @@ function copyAnnotatedFilter(filter: AnnotatedFilter): AnnotatedFilter {
 }
 
 /** Convert a serialized filter back to a live Filter with Date objects restored.
- *  Returns null for unknown filter types (e.g. from a newer library version or
+ *  A range bound that JSON made `null` is an open end again: `-Infinity` for
+ *  `min`, `Infinity` for `max`. Returns null for unknown filter types (e.g. from a newer library version or
  *  corrupted data) — callers must filter out nulls. */
 export function deserializeFilter(filter: SerializedFilter): Filter | null {
   switch (filter.type) {
     case 'range':
       return {
         ...filter,
-        min: deserializeValue(filter.min),
-        max: deserializeValue(filter.max),
+        // JSON has no infinity: an open end comes back from it as null.
+        min: filter.min === null ? -Infinity : deserializeValue(filter.min),
+        max: filter.max === null ? Infinity : deserializeValue(filter.max),
       } as Filter;
     case 'point':
       return {

@@ -32,7 +32,11 @@ export interface DateWrapper {
 
 // --- Serialized filter variants (Date replaced with DateWrapper) ---
 
-/** JSON-safe form of {@link RangeFilter}: any `Date` operand becomes a {@link DateWrapper}. */
+/**
+ * JSON-safe form of {@link RangeFilter}: any `Date` operand becomes a
+ * {@link DateWrapper}. `JSON.stringify` writes the infinite bound of an open
+ * end as `null`, which `deserializeFilter` reads as that open end.
+ */
 export interface SerializedRangeFilter {
   type: 'range';
   column: string;

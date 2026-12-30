@@ -34,7 +34,7 @@ import { ConfigurationError } from '../core/errors';
 import { createSignal } from '../core/Signal';
 import type { Signal } from '../core/Signal';
 import type { SortColumn } from '../core/types';
-import { serializeFilter, deserializeFilter } from '../persistence/SessionStore';
+import { serializeFilter, deserializeFilter, isDateWrapper } from '../persistence/SessionStore';
 import type { SerializedFilter } from '../persistence/types';
 import { ANNOTATED_FILTER_COLUMN, isAnnotationSeverity } from './annotatedFilters';
 import type { FilterPreset, FilterPresetCollection } from './FilterPresetTypes';
@@ -67,6 +67,16 @@ const KNOWN_FILTER_TYPES = new Set([
   'raw-sql',
   'annotated',
 ]);
+
+/**
+ * Whether `value`, as a file holds it, has a date that does not exist, such
+ * as `{ "__date__": "2024-13-45" }`. Read, it is an `Invalid Date`, which
+ * matches no row and which no session can be saved with.
+ */
+function holdsInvalidDate(value: unknown): boolean {
+  if (isDateWrapper(value)) return Number.isNaN(Date.parse(value.__date__));
+  return typeof value === 'object' && value !== null && Object.values(value).some(holdsInvalidDate);
+}
 
 /**
  * In-memory store for named filter presets with JSON import / export. Pass
@@ -184,14 +194,19 @@ export class FilterPresetManager {
   }
 
   /**
-   * Export all presets as a JSON string.
+   * Export all presets as a JSON string. A `bigint` in a filter is written as
+   * its digits, as text, which DuckDB reads as the column's own type.
    */
   exportToJSON(): string {
     const collection: FilterPresetCollection = {
       version: 1,
       presets: this.presets.get(),
     };
-    return JSON.stringify(collection, null, 2);
+    return JSON.stringify(
+      collection,
+      (_key, value: unknown) => (typeof value === 'bigint' ? value.toString() : value),
+      2,
+    );
   }
 
   /**
@@ -307,6 +322,7 @@ export class FilterPresetManager {
         ) {
           typeInvalid = true;
         }
+        if (holdsInvalidDate(fObj)) typeInvalid = true;
         if (typeInvalid) {
           filterErrors++;
           continue;

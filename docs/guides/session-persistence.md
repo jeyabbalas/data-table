@@ -437,7 +437,10 @@ All `Date` objects in filter values are wrapped as `{ __date__: ISO8601 }`
 before storage, and unwrapped on restore. If you're writing custom code that
 round-trips filters through JSON — a custom backend, a URL state encoder —
 use `serializeFilter` / `deserializeFilter` from `@jeyabbalas/data-table`
-so the wrapping stays consistent.
+so the wrapping stays consistent. `deserializeFilter` also reads the `null`
+that JSON makes of an open end (`Infinity`, in a "greater than" filter) as
+that open end. `JSON.stringify` throws on a `bigint`, which only a filter
+added in code can hold: write its digits as text.
 
 ## Recipes
 

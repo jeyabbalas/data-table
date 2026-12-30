@@ -836,8 +836,9 @@ As of 0.10.0, with the source of each:
   table puts its horizontal position back every frame (`FILTER_HOLD_MS`,
   `src/table/ColumnWindowController.ts`), against the clamps that filter
   changes used to cause. A wheel, key, pointer press or touch in the table
-  ends the hold, but a scroll your page makes in code during that second
-  is undone.
+  ends the hold, and so does the table bringing a column into view, as for
+  `revealRow` or `nextAnnotation`. A `scrollLeft` your page writes during
+  that second is undone.
 - **Parquet `ArrayBuffer` sources, and CSV and JSON files.** A Parquet
   `File`, `Blob` or URL is read from disk as the table is built. An
   `ArrayBuffer` is first copied into DuckDB's memory whole

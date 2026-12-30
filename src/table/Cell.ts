@@ -107,7 +107,7 @@ export interface CellOptions {
  *
  * // Just format a value
  * const formatted = renderer.formatValue(1234567, 'integer');
- * // Returns: "1,234,567"
+ * // Returns: "1.23e+6" (numbers of a million and more are abbreviated)
  * ```
  */
 export class CellRenderer {

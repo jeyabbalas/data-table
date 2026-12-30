@@ -596,8 +596,9 @@ a VARIANT: select a VARIANT as `CAST(c AS JSON)`, and a type holding one
   so a struct or map with keys `2`, `1`, `10` comes out as `1`, `2`, `10`.
   A `BIGINT`-family column of its own is exported, by both, as numbers:
   rounded past 2^53, and a `HUGEINT` or `UHUGEINT` with the wrong sign at its
-  extremes. Read it with `getColumnValues`, or export to Parquet, when its
-  digits matter.
+  extremes. When its digits matter, read it with `getColumnValues`. Parquet
+  keeps the digits of a `BIGINT` or `UBIGINT`, but not of a `HUGEINT` or
+  `UHUGEINT`, which it stores as a `DOUBLE`.
 - **Both** write `INTERVAL`, `BLOB`, `BIT`, `GEOMETRY`, `BIGNUM` and `ENUM`
   values as DuckDB's text, a `DECIMAL` as the double nearest its value
   (`0.35`, not `0.35000000000000003`), and a JSON column's value as its

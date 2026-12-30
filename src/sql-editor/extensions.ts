@@ -81,12 +81,12 @@ export interface SqlExtensionOptions {
  * `originalType` wins (matches the data-table's internal behavior). Unknown
  * types fall back to an empty string. `isDerived` defaults to `false`.
  *
- * **System columns:** if you obtain columns from
- * `actions.getCompletionContext()`, the synthetic `__rowid__` is already
- * filtered. If you pull columns from `actions.tableSchema` (or some other
- * raw source), filter rows where `name === '__rowid__'` before passing
- * them in — otherwise the synthetic id will appear in the autocomplete
- * dropdown.
+ * **System columns:** nothing filters the synthetic `__rowid__` out, neither
+ * this function nor `actions.getCompletionContext()`, so with the columns of
+ * a table it appears in the autocomplete dropdown. An expression can use
+ * it, as in `hash(__rowid__)`. To leave it out, drop the column named
+ * `'__rowid__'` from what you pass on, here or in the `context` you give
+ * `createSqlExtensions`.
  *
  * @param columns - Source columns. Extra fields are ignored.
  * @param options - Optional `functions` array forwarded to `CompletionContext.functions`.

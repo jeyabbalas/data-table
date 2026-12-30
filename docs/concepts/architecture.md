@@ -191,9 +191,13 @@ When a filter changes:
    of step 3 has settled, without waiting for the refetches of step 4,
    which run alongside it
 
-The coordinator batches rapid-fire filter changes (histogram brushes can
-fire continuously during a drag) so the expensive count query runs only
-on settle.
+The coordinator does not batch quick filter changes: each one starts a
+cycle, with a count query and chart refetches of its own, so ten changes
+20 ms apart send ten count queries. A count that comes back after a newer
+change is dropped, without a `filterChange`. A histogram brush adds its filter
+when the pointer is released, not during the drag; an input of your own that
+filters as the user types or drags should wait for a pause before it calls
+`addFilter`.
 
 Visualizations can _own_ a filter: `Histogram`'s brush selection is a
 `range` filter on its column. When the user drags the brush, the viz

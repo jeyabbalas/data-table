@@ -217,14 +217,22 @@ template), wrap the `createSqlExtensions(ctx)` call in a `Compartment`
 exactly like the live-schema path and dispatch a `reconfigure` when
 your schema source changes.
 
-### System columns in literal mode
+### System columns
 
-`actions.getCompletionContext()` already filters the synthetic `__rowid__`
-column. If you obtain columns from `actions.tableSchema` or some external
-source (a saved schema JSON, a config import), filter
-`name === '__rowid__'` before passing to `buildCompletionContext` —
-otherwise the synthetic id will appear in the autocomplete dropdown.
-([`src/sql-editor/extensions.ts:84-89`](../../src/sql-editor/extensions.ts).)
+Nothing filters the synthetic `__rowid__` column out: it is in
+`actions.getCompletionContext()` and in `table.state.schema.get()`, so it
+appears in the autocomplete dropdown. An expression can use it, as in
+`hash(__rowid__)`. To leave it out, filter the columns first:
+
+```ts
+import { ROWID_COLUMN } from '@jeyabbalas/data-table';
+
+const context = table.actions.getCompletionContext();
+const extensions = createSqlExtensions({
+  ...context,
+  columns: context.columns.filter((column) => column.name !== ROWID_COLUMN),
+});
+```
 
 ## Customizing the function list
 
@@ -435,12 +443,10 @@ createSqlExtensions(ctx, { upperCaseKeywords: false });
   uses `??`, which only treats `null` / `undefined` as missing
   ([`src/sql-editor/extensions.ts:140-142`](../../src/sql-editor/extensions.ts)).
 
-- **System columns are not filtered in literal mode.** If your column
-  array came from `actions.tableSchema` (or any raw source), filter
-  `name === '__rowid__'` before passing to `buildCompletionContext` — the
-  helper does not strip system columns automatically.
-  `actions.getCompletionContext()` already filters the synthetic id;
-  literal-schema sources don't.
+- **System columns are not filtered.** `__rowid__` is among the columns of
+  `actions.getCompletionContext()`, and `buildCompletionContext` keeps
+  whatever you pass it. See [System columns](#system-columns) for how to
+  leave it out.
 
 - **The autocomplete tooltip portals to `document.body`.** CodeMirror
   mounts the dropdown outside your editor element, so any CSS scoped to

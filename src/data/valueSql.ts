@@ -382,17 +382,74 @@ function mapEntries(
 }
 
 /**
+ * The most fields of a struct for which the SQL may repeat the expression
+ * that reads the struct out of another value (see {@link structFields}).
+ */
+const MAX_STRUCT_READS = 8;
+
+/** Whether {@link formattedValue} cuts a list, a map or an array in a value of `node`. */
+function holdsList(node: DuckDBTypeNode): boolean {
+  switch (node.kind) {
+    case 'list':
+    case 'map':
+      return true;
+    case 'array':
+      return node.size > FORMATTED_ITEMS || holdsList(node.element);
+    case 'struct':
+      return node.fields.some((f) => holdsList(f.type));
+    default:
+      return false;
+  }
+}
+
+/**
+ * Whether a value of `node` has a fixed-size array in it that DuckDB cannot
+ * return from a CASE (`Unimplemented type for case expression: FLOAT[3]`).
+ * One inside a list or a map is no obstacle.
+ */
+function holdsArray(node: DuckDBTypeNode): boolean {
+  switch (node.kind) {
+    case 'array':
+      return true;
+    case 'struct':
+      return node.fields.some((f) => holdsArray(f.type));
+    case 'union':
+      return node.members.some((m) => holdsArray(m.type));
+    default:
+      return false;
+  }
+}
+
+/**
  * `struct` rebuilt from its fields, each as {@link formattedValue} has it:
  * `struct_pack` with the same names, or `row` when its fields have none, so
  * that its text is the struct's own. `null` when no field has anything to
  * cut, or when a field is named with the empty string, which SQL cannot
- * write: such a struct is formatted whole. `struct` is named once for each
- * field: it is a column or a lambda parameter, or a field of one, and
- * naming it in a one-item list instead (as {@link capText} does) would copy
- * the whole value.
+ * write: such a struct is formatted whole.
+ *
+ * Every field names the struct. That is cheap for a column or a lambda
+ * parameter, but each time an expression that reads the struct out of another
+ * value is named, DuckDB makes room for all of its fields: 135 lists a level
+ * down ran out of memory, as did 1,000 texts and one list. So the fields of a
+ * wide struct, or of one with lists in two or more of them, read it as the
+ * parameter of a lambda over a one-item list, as {@link capText} does. That
+ * copies the value, which costs less: 20 lists of 10,000 items in each of 128
+ * rows took 343 ms instead of 234. A narrow struct with lists in one field
+ * only is named for each field, as DuckDB takes twice as long to bind a query
+ * for each lambda inside another: 270 ms for such structs 15 deep, not 12.
+ *
+ * A NULL struct stays NULL, where one rebuilt from its fields would be a
+ * struct of NULLs. The CASE returns the struct in a one-item list when it
+ * could not return it as it is ({@link holdsArray}).
  */
 function structFields(struct: string, node: DuckDBStructTypeNode, depth: number): string | null {
-  const field = (i: number): string => `struct_extract_at(${struct}, ${i + 1})`;
+  const isName = QUOTED_IDENTIFIER.test(struct) || /^\w+$/.test(struct);
+  const once =
+    !isName &&
+    (node.fields.length > MAX_STRUCT_READS ||
+      node.fields.filter((f) => holdsList(f.type)).length > 1);
+  const s = once ? `s${depth}` : struct;
+  const field = (i: number): string => `struct_extract_at(${s}, ${i + 1})`;
   const parts = node.fields.map((f, i) => formattedValue(field(i), f.type, depth + 1));
   if (parts.every((part) => part === null)) return null;
   const unnamed = node.fields.every((f) => f.name === null);
@@ -401,9 +458,10 @@ function structFields(struct: string, node: DuckDBStructTypeNode, depth: number)
   const built = unnamed
     ? `row(${values.join(', ')})`
     : `struct_pack(${values.map((v, i) => `${quoteIdentifier(node.fields[i]!.name!)} := ${v}`).join(', ')})`;
-  // A NULL struct stays NULL: `struct_pack` of its fields would be a struct
-  // of NULLs.
-  return `CASE WHEN ${struct} IS NULL THEN NULL ELSE ${built} END`;
+  const orNull = holdsArray(node)
+    ? `(CASE WHEN ${s} IS NULL THEN NULL ELSE [${built}] END)[1]`
+    : `CASE WHEN ${s} IS NULL THEN NULL ELSE ${built} END`;
+  return once ? `list_transform([${struct}], lambda ${s}: ${orNull})[1]` : orNull;
 }
 
 /**

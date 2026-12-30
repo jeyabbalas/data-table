@@ -404,6 +404,79 @@ describe('valueSql on real DuckDB', () => {
     });
   });
 
+  describe('gridValueSQL: a wide struct inside a value', () => {
+    // DuckDB makes room for all of a struct's fields each time the SQL reads
+    // the struct out of another value: naming it once for each field ran out
+    // of memory.
+    const struct = (fields: [name: string, type: string, value: string][]) => ({
+      type: `STRUCT(${fields.map(([name, type]) => `${name} ${type}`).join(', ')})`,
+      value: `{${fields.map(([name, , value]) => `'${name}': ${value}`).join(', ')}}`,
+    });
+    const repeat = (n: number, type: string, value: string) =>
+      Array.from({ length: n }, (_, i): [string, string, string] => [`f${i}`, type, value]);
+    const LISTS = struct(repeat(240, 'INTEGER[]', '[i::INTEGER]'));
+    const TEXTS = struct([...repeat(1000, 'VARCHAR', `'x' || i`), ['l', 'BIGINT[]', '[i]']]);
+
+    it.each([
+      ['240 lists in a struct', `STRUCT(s ${LISTS.type})`, `{'s': ${LISTS.value}}`],
+      [
+        '240 lists two structs down',
+        `STRUCT(r STRUCT(s ${LISTS.type}))`,
+        `{'r': {'s': ${LISTS.value}}}`,
+      ],
+      ['240 lists in a list', `STRUCT(s ${LISTS.type})[]`, `[{'s': ${LISTS.value}}]`],
+      ['240 lists in a map', `MAP(VARCHAR, ${LISTS.type})`, `MAP {'s': ${LISTS.value}}`],
+      ['1,000 texts and one list', `STRUCT(s ${TEXTS.type})`, `{'s': ${TEXTS.value}}`],
+    ])(
+      '%s',
+      async (_name, type, value) => {
+        const rows = await bridge.query<{ t: string; whole: string }>(
+          `SELECT ${gridValueSQL(col(type), '"v"')} AS t, CAST("v" AS VARCHAR) AS whole
+           FROM (SELECT i, CAST(${value} AS ${type}) AS "v" FROM range(128) r(i)) ORDER BY i`,
+        );
+        expect(rows).toHaveLength(128);
+        for (const { t, whole } of rows) expect(t).toBe(`${whole.slice(0, TEXT_CAP)}…`);
+      },
+      60_000,
+    );
+  });
+
+  describe('gridValueSQL: a struct holding a fixed-size array beside a list', () => {
+    // DuckDB cannot return a type with an array in it from a CASE, which
+    // keeps a NULL struct NULL when it is rebuilt around its cut lists.
+    const S = 'STRUCT(emb FLOAT[3], tags VARCHAR[])';
+    const VALUE = `{'emb': '[1, 2, 3]', 'tags': '[a]'}`;
+    const TEXT = `{'emb': [1.0, 2.0, 3.0], 'tags': [a]}`;
+
+    it.each([
+      [S, [VALUE, 'NULL', VALUE], [TEXT, null, TEXT]],
+      [`${S}[]`, [`[${VALUE}, NULL]`, 'NULL'], [`[${TEXT}, NULL]`, null]],
+      [
+        `STRUCT(s ${S})`,
+        [`{'s': ${VALUE}}`, `{'s': NULL}`, 'NULL'],
+        [`{'s': ${TEXT}}`, `{'s': NULL}`, null],
+      ],
+      [
+        `MAP(VARCHAR, ${S})`,
+        [`MAP {'a': ${VALUE}, 'b': NULL}`, 'NULL'],
+        [`{a=${TEXT}, b=NULL}`, null],
+      ],
+      [
+        'STRUCT(a STRUCT(emb FLOAT[3])[], tags VARCHAR[])',
+        [`{'a': [{'emb': '[1, 2, 3]'}, NULL], 'tags': NULL}`, 'NULL'],
+        [`{'a': [{'emb': [1.0, 2.0, 3.0]}, NULL], 'tags': NULL}`, null],
+      ],
+    ])('%s, NULLs among the rows', async (type, values, expected) => {
+      // Scanned from a table the rows are one vector, on which a CASE takes
+      // both its branches; a UNION ALL gives each row in one of its own.
+      await bridge.query(`CREATE OR REPLACE TABLE arrays AS ${rowsOf(type, values)}`);
+      const rows = await bridge.query<{ t: string | null }>(
+        `SELECT ${gridValueSQL(col(type), '"v"')} AS t FROM arrays ORDER BY i`,
+      );
+      expect(rows.map((r) => r.t)).toEqual(expected);
+    });
+  });
+
   describe('gridValueSQL: scalars Arrow carries as bytes, INTERVAL, unions and VARIANT', () => {
     it('a BLOB shows its first 256 bytes and how many bytes more', async () => {
       const texts = await gridTexts('BLOB', [

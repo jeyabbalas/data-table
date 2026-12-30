@@ -1069,34 +1069,9 @@ export class FilterPanelField {
       }
     }
 
-    // Reset selects to first option
-    const selects = this.controlsContainer.querySelectorAll(
-      'select',
-    ) as NodeListOf<HTMLSelectElement>;
-    for (const select of selects) {
-      select.selectedIndex = 0;
-    }
-
-    // Reset numeric layout (show second input for 'between')
-    if (
-      this.column.type === 'integer' ||
-      this.column.type === 'float' ||
-      this.column.type === 'decimal'
-    ) {
-      const numInputs = this.controlsContainer.querySelectorAll(
-        'input[type="number"]',
-      ) as NodeListOf<HTMLInputElement>;
-      if (numInputs[0]) numInputs[0].placeholder = this.messages.filters.placeholders.min;
-      if (numInputs[1]) numInputs[1].style.display = '';
-    }
-
-    // Reset date layout
-    if (this.column.type === 'date' || this.column.type === 'timestamp') {
-      const dateInputs = this.controlsContainer.querySelectorAll(
-        'input[type="date"], input[type="datetime-local"]',
-      ) as NodeListOf<HTMLInputElement>;
-      if (dateInputs[1]) dateInputs[1].style.display = '';
-    }
+    // The first operator, "between" for a number or a date, with its two boxes.
+    const select = this.controlsContainer.querySelector('select');
+    if (select) this.setMode(select.options[0]!.value);
 
     // Reset null toggle to "any"
     this.setNullToggle('any');

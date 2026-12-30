@@ -3000,6 +3000,9 @@ export class StateActions {
    * @throws `QueryError` with `code: 'NO_TABLE'` when no table is loaded
    *   while the schema still names the column, which a table built by
    *   `createDataTable` never leaves.
+   * @throws `QueryError` with `code: 'QUERY_RUNTIME'` when DuckDB returns an
+   *   error, or the JSON text it wrote for a nested value cannot be read to
+   *   its end: a part of a value is never returned as the whole.
    */
   async getColumnValues(
     name: string,
@@ -3201,6 +3204,9 @@ export class StateActions {
    *   `createDataTable` never leaves.
    * @throws `QueryError` with `code: 'QUERY_ABORTED'` when `options.signal`
    *   aborts the read.
+   * @throws `QueryError` with `code: 'QUERY_RUNTIME'` when DuckDB returns an
+   *   error, or the JSON text it wrote for a nested value cannot be read to
+   *   its end: a part of a value is never returned as the whole.
    * @throws `DestroyedError` if the table was destroyed before or during the
    *   call.
    */

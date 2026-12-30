@@ -249,6 +249,13 @@ export interface LoadDataOptions extends DataLoaderOptions {
   sessionStore?: SessionStore | undefined;
   /** If provided, restores saved filter presets after loading */
   presetManager?: FilterPresetManager | undefined;
+  /**
+   * Merge the saved filter presets into those of `presetManager`, which
+   * other tables use too, rather than replace them.
+   *
+   * @internal
+   */
+  sharedPresets?: boolean | undefined;
   /** If provided, restores saved annotations after loading */
   annotationStore?: AnnotationStore | undefined;
 }
@@ -1370,6 +1377,7 @@ export class StateActions {
               options.presetManager,
               options.annotationStore,
               this.onRestoreIssueCallback,
+              options.sharedPresets,
             );
             return true;
           } catch (err) {

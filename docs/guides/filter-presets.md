@@ -235,6 +235,10 @@ page reloads. The flow:
 2. AutoSave debounces and writes a `SessionSnapshot` (including `filterPresets`) to IDB
 3. On next mount, `createDataTable` reads the snapshot and calls `manager.loadPresets(snapshot.filterPresets)`
 
+With a manager you pass in (`presets: { manager }`), which other tables may
+use too, step 3 merges the saved presets into the manager's list instead: see
+[Several tables, one list](./multi-table.md#several-tables-one-list).
+
 If you've disabled session persistence (`persistence: false`), presets
 don't survive reloads unless you export them yourself.
 

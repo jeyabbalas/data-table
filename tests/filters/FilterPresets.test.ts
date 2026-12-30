@@ -4,7 +4,8 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ConfigurationError } from '@/core/errors';
-import { FilterPresetManager } from '@/filters/FilterPresets';
+import { FilterPresetManager, mergePresets } from '@/filters/FilterPresets';
+import type { FilterPreset } from '@/filters/FilterPresetTypes';
 import type { Filter, RawSQLFilter } from '@/filters/FilterTypes';
 import type { StateActions } from '@/core/Actions';
 
@@ -656,6 +657,73 @@ describe('FilterPresetManager', () => {
       // Mutation of original should not affect manager
       original.name = 'Mutated';
       expect(manager.getPresets()[0].name).toBe('P');
+    });
+  });
+
+  // ==========================================
+  // mergePresets()
+  // ==========================================
+
+  describe('mergePresets()', () => {
+    const preset = (id: string, name: string, updatedAt: number): FilterPreset => ({
+      id,
+      name,
+      filters: [],
+      createdAt: 0,
+      updatedAt,
+    });
+    const list = () => manager.getPresets().map((p) => `${p.id} ${p.name} ${p.updatedAt}`);
+
+    it('adds the presets the list lacks after its own', () => {
+      manager.loadPresets([preset('1', 'A', 5)]);
+      mergePresets(manager, [preset('2', 'B', 1), preset('3', 'C', 9)]);
+      expect(list()).toEqual(['1 A 5', '2 B 1', '3 C 9']);
+    });
+
+    it('replaces a preset, in its place, by a newer one of its id alone', () => {
+      manager.loadPresets([preset('1', 'A', 5), preset('2', 'B', 5), preset('3', 'C', 5)]);
+      mergePresets(manager, [preset('1', 'a', 4), preset('2', 'b', 6), preset('3', 'c', 5)]);
+      expect(list()).toEqual(['1 A 5', '2 b 6', '3 C 5']);
+    });
+
+    it('keeps the newer of two presets with one name', () => {
+      manager.loadPresets([preset('1', 'A', 5), preset('2', 'B', 5)]);
+      mergePresets(manager, [preset('3', 'A', 4), preset('4', 'B', 6)]);
+      expect(list()).toEqual(['1 A 5', '4 B 6']);
+    });
+
+    it('keeps names unique when a newer version took the name of another preset', () => {
+      manager.loadPresets([preset('1', 'A', 5), preset('2', 'B', 5)]);
+      mergePresets(manager, [preset('1', 'B', 6)]);
+      expect(list()).toEqual(['1 B 6']);
+      // An older one than its namesake: the list has a newer preset for the name.
+      manager.loadPresets([preset('1', 'A', 5), preset('2', 'B', 9)]);
+      mergePresets(manager, [preset('1', 'B', 6)]);
+      expect(list()).toEqual(['1 A 5', '2 B 9']);
+    });
+
+    it('leaves out the presets deleted since, unless they were loaded again', () => {
+      manager.loadPresets([preset('1', 'A', 5), preset('2', 'B', 5)]);
+      manager.delete('1');
+      manager.delete('2');
+      mergePresets(manager, [preset('1', 'A', 9)]);
+      expect(list()).toEqual([]);
+      manager.loadPresets([preset('2', 'B', 5)]);
+      mergePresets(manager, [preset('2', 'b', 6)]);
+      expect(list()).toEqual(['2 b 6']);
+    });
+
+    it('notifies nobody when nothing changes, and copies what it adds', () => {
+      manager.loadPresets([preset('1', 'A', 5)]);
+      const listener = vi.fn();
+      manager.presets.subscribe(listener);
+      mergePresets(manager, [preset('1', 'A', 5)]);
+      expect(listener).not.toHaveBeenCalled();
+      const added = preset('2', 'B', 1);
+      mergePresets(manager, [added]);
+      expect(listener).toHaveBeenCalledTimes(1);
+      added.name = 'Mutated';
+      expect(list()).toEqual(['1 A 5', '2 B 1']);
     });
   });
 

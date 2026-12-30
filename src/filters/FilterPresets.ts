@@ -79,6 +79,37 @@ function holdsInvalidDate(value: unknown): boolean {
 }
 
 /**
+ * The ids each manager's `delete` took out, for as long as the page is open.
+ * Kept beside the class, whose public shape an app may implement itself.
+ */
+const deletedIds = new WeakMap<FilterPresetManager, Set<string>>();
+
+/**
+ * Merge `stored`, the presets a table saved with its session, into the list
+ * of `manager`, which other tables share and which may be newer. A stored
+ * preset takes the place of the one with its id, or with its name under
+ * another id, when it was updated later, and is added when the list has
+ * neither, unless it was deleted since the page opened.
+ *
+ * @internal
+ */
+export function mergePresets(manager: FilterPresetManager, stored: readonly FilterPreset[]): void {
+  let merged = manager.presets.get();
+  for (const preset of stored) {
+    const byId = merged.find((p) => p.id === preset.id);
+    const byName = merged.find((p) => p.id !== preset.id && p.name === preset.name);
+    if (byId === undefined && deletedIds.get(manager)?.has(preset.id)) continue;
+    if ([byId, byName].some((p) => p !== undefined && !(preset.updatedAt > p.updatedAt))) continue;
+    const place = byId ?? byName;
+    merged =
+      place === undefined
+        ? [...merged, preset]
+        : merged.flatMap((p) => (p === place ? [preset] : p === byName ? [] : [p]));
+  }
+  if (merged !== manager.presets.get()) manager.loadPresets(merged);
+}
+
+/**
  * In-memory store for named filter presets with JSON import / export. Pass
  * one to {@link createDataTable} via `presets: { manager }` to share preset
  * state across multiple tables on a page.
@@ -149,6 +180,8 @@ export class FilterPresetManager {
    * Delete a preset by id.
    */
   delete(id: string): void {
+    const deleted = deletedIds.get(this) ?? new Set();
+    deletedIds.set(this, deleted.add(id));
     this.presets.set(this.presets.get().filter((p) => p.id !== id));
   }
 

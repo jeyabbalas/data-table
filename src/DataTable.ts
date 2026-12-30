@@ -1691,13 +1691,15 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
       // Bridge query cache is invalidated to avoid stale plans bound to the
       // previous dataset's columns.
       bridge.clearQueryCache();
+      const loadPresetManager = loadOpts?.presetManager ?? presetManager ?? undefined;
       const mergedOpts: LoadDataOptions = {
         ...(loadOpts ?? {}),
         format: loadOpts?.sourceFormat ?? loadOpts?.format,
         // Always pass store/presetManager if we have them, so session +
         // preset restore happens as part of loadData.
         sessionStore: loadOpts?.sessionStore ?? sessionStore ?? undefined,
-        presetManager: loadOpts?.presetManager ?? presetManager ?? undefined,
+        presetManager: loadPresetManager,
+        sharedPresets: !ownsPresetManager || loadPresetManager !== presetManager,
         annotationStore,
         // The worker's progress messages, between loadStart and loadComplete
         // or loadError.

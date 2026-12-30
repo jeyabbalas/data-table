@@ -224,6 +224,23 @@ filters apply but may match zero rows. Use naming conventions (e.g.,
 prefix column names with the source table) or wrap `sharedPresets.load`
 in a compatibility check.
 
+### Several tables, one list
+
+Each table saves the shared list with its own session. When a table is
+restored, its saved presets are merged into the list the manager has:
+
+- A preset the list lacks is added.
+- Of two versions of one preset, the one updated last stays.
+- Of two presets with the same name, the one updated last stays. Presets your
+  app saves at each start, before the tables, are new each time, so they win
+  over the ones saved under their names before.
+- A preset deleted since the page opened stays deleted.
+
+A table saves the list only while it is on the page, and only with its next
+change. So a preset you delete while a table is away stays in that table's
+record, and comes back when the table is restored on a later visit. To be rid
+of it, delete it with every table on the page.
+
 ## Teardown order
 
 Destroy tables first, then close shared resources:

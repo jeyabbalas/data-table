@@ -18,7 +18,7 @@ import {
 import type { ColumnHeaderTooltipContent } from '../core/types';
 import type { UndoManager, StateSnapshot } from '../core/UndoManager';
 import type { VectorColumnDef } from '../derived/types';
-import type { FilterPresetManager } from '../filters/FilterPresets';
+import { mergePresets, type FilterPresetManager } from '../filters/FilterPresets';
 import type { Filter } from '../filters/FilterTypes';
 import { normalizeRestoredFilters } from '../filters/restoredFilters';
 import {
@@ -397,6 +397,10 @@ export function snapshotFromState(
  *
  * Annotations `loadJSON` refuses are left out and reported to `onIssue`;
  * the rest of the session is restored either way.
+ *
+ * The snapshot's presets replace those of `presetManager`, or, with
+ * `sharedPresets`, are merged into them ({@link mergePresets}): other tables
+ * use that manager too, and its list may be newer.
  */
 export function restoreStateFromSnapshot(
   state: TableState,
@@ -405,6 +409,7 @@ export function restoreStateFromSnapshot(
   presetManager?: FilterPresetManager,
   annotationStore?: AnnotationStore,
   onIssue?: (issue: RestoreIssue) => void,
+  sharedPresets = false,
 ): void {
   const schemaColumns = state.schema.get();
   if (schemaColumns.length === 0) return;
@@ -560,7 +565,8 @@ export function restoreStateFromSnapshot(
 
   // Restore filter presets if present
   if (presetManager && snapshot.filterPresets && snapshot.filterPresets.length > 0) {
-    presetManager.loadPresets(snapshot.filterPresets);
+    if (sharedPresets) mergePresets(presetManager, snapshot.filterPresets);
+    else presetManager.loadPresets(snapshot.filterPresets);
   }
 
   // Annotations the session store could not attach to the snapshot, which

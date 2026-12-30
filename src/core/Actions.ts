@@ -3098,8 +3098,14 @@ export class StateActions {
       // Skip ORDER BY when scope='all' has no filter and no sort: the loaders
       // inject __rowid__ in scan order, so the natural scan order already
       // matches and an explicit ORDER BY would be a redundant N log N pass.
+      // Not with derived columns: the view that holds them gives its rows in
+      // the order of its last ordered window, or as its join with a vector's
+      // helper table left them, out of order from some 300,000 rows on.
       const needsExplicitOrder =
-        scope !== 'all' || where !== '' || this.state.sortColumns.get().length > 0;
+        scope !== 'all' ||
+        where !== '' ||
+        this.state.sortColumns.get().length > 0 ||
+        this.state.derivedColumns.get().length > 0;
       const value = valueReadSQL(read, entry, quotedCol);
       if (needsExplicitOrder && pagination) {
         // The page's rows are picked by rowid first, and the value read for

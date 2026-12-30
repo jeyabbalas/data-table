@@ -787,6 +787,7 @@ Notes:
 - `__rowid__` is queryable by name even though it's hidden in the grid by default.
 - Pagination is enforced by SQL (`LIMIT` / `OFFSET`) — not slicing afterwards.
 - A nested column's values are read as JSON text and skip the query cache; `BIGINT`-family columns are read as text and parsed, which is slower than reading numbers.
+- With a derived column in the table, any column is read with an `ORDER BY` on `__rowid__`: DuckDB gives the rows of the derived-column VIEW in another order after a window function such as `NTILE(100) OVER (ORDER BY price)`, or beside a vector column in a large table.
 - A `DATE` or `TIMESTAMP` is epoch milliseconds, a timestamp's digits past the millisecond as a fraction, and DuckDB's `infinity` and `-infinity` are `Infinity` and `-Infinity`. Past ±2^53 ms, after year 287396 or before 283458 BC, the number is the nearest one.
 - With an [annotated filter](#annotatedfilter) in force, a `'filtered'` read first brings the table of annotated rows up to date, so it keeps the rows the annotations in the store single out, even in the moment before the view catches up with a change to them; the export dialog's "filtered rows" does the same. A `'selected'` read, and an export of the selected rows, read the selected positions as the view shows them, which bringing it up to date could give to other rows.
 

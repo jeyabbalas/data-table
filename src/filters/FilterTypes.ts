@@ -201,7 +201,7 @@ export interface RawSQLFilter {
    * label don't have to conditionally spread.
    */
   label?: string | undefined;
-  id: string; // Unique identifier (crypto.randomUUID())
+  id: string; // Unique identifier (a random UUID)
 }
 
 /**

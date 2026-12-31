@@ -1259,7 +1259,7 @@ interface RawSQLFilter {
   column: string; // synthetic key: '__raw_sql_<id>__'
   sql: string; // WHERE clause fragment (no WHERE keyword)
   label?: string; // human-readable label for the filter chip
-  id: string; // unique identifier (crypto.randomUUID())
+  id: string; // unique identifier (a random UUID)
 }
 
 // Preferred: use the action, which mints the id for you.

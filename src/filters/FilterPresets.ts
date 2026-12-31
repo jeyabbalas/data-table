@@ -31,6 +31,7 @@
 
 import type { StateActions } from '../core/Actions';
 import { ConfigurationError } from '../core/errors';
+import { randomId } from '../core/randomId';
 import { createSignal } from '../core/Signal';
 import type { Signal } from '../core/Signal';
 import type { SortColumn } from '../core/types';
@@ -151,7 +152,7 @@ export class FilterPresetManager {
 
     const now = Date.now();
     const preset: FilterPreset = {
-      id: crypto.randomUUID(),
+      id: randomId(),
       name: trimmed,
       description: description?.trim() || undefined,
       filters: filters.map(serializeFilter),
@@ -372,7 +373,7 @@ export class FilterPresetManager {
 
       existingNames.add(trimmedName);
       valid.push({
-        id: crypto.randomUUID(),
+        id: randomId(),
         name: trimmedName,
         description:
           typeof p['description'] === 'string' ? p['description'].trim() || undefined : undefined,

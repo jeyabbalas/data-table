@@ -163,7 +163,9 @@ test('a load that lands while the table is hidden opens at the same place', asyn
 
 test('the last row is within reach on a screen of three pixels to the CSS pixel', async ({
   baseURL,
+  browserName,
 }) => {
+  test.skip(browserName !== 'chromium', 'it starts a Chromium of its own, for a flag of Chromium');
   // Playwright's `deviceScaleFactor` does not reach layout; the real one does.
   const browser = await chromium.launch({ args: ['--force-device-scale-factor=3'] });
   try {

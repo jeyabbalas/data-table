@@ -157,9 +157,13 @@ async function mirrored(route: Route, pathname: string): Promise<Buffer | null> 
   const file = path.join(EXTENSION_CACHE, match[1]!);
   if (existsSync(file)) return readFile(file);
   const url = `${EXTENSION_REPOSITORY}/${match[1]}`;
-  const upstream = await route.fetch({ url, timeout: 30_000 }).catch((error: Error) => {
-    throw new Error(`could not fetch ${url} for the extension mirror: ${error.message}`);
-  });
+  // Without the page's headers: Firefox's name its host, app.test, and the
+  // repository refuses a connection for it.
+  const upstream = await route
+    .fetch({ url, headers: {}, timeout: 30_000 })
+    .catch((error: Error) => {
+      throw new Error(`could not fetch ${url} for the extension mirror: ${error.message}`);
+    });
   if (upstream.status() !== 200) {
     throw new Error(`${url} answered ${upstream.status()}, so the extension mirror lacks it`);
   }

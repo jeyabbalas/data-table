@@ -358,7 +358,10 @@ for (const scaling of ['transform: scale(0.8); transform-origin: 0 0;', 'zoom: 1
       width: scaling.includes('1.25') ? 900 : 1200,
     });
     await wheelIntoView(page, 'c150');
+    // Come from the right, c150 is at the left edge, with no column before it.
+    await wheelIntoView(page, 'c146');
     const inView = await probe(page, 'inView');
+    expect(inView, 'both columns in view').toContain('c150');
     const target = inView[inView.indexOf('c150') - 4]!;
     const before = await probe(page, 'order');
 

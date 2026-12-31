@@ -13,7 +13,7 @@
 
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { loadCsv, openDemo } from './helpers/demo';
+import { loadCsv, openDemo, restingScrollLeft } from './helpers/demo';
 
 const COLUMNS = 300;
 
@@ -57,7 +57,8 @@ async function scrollLeftOf(page: Page): Promise<{ left: number; max: number }> 
 }
 
 /**
- * Wheel sideways over the body by `steps` notches, a frame or so apart.
+ * Wheel sideways over the body by `steps` notches, a frame or so apart, and
+ * wait for the scroll to end.
  * Fails if the wheel did not move the table, which would otherwise make
  * every check after it pass without testing anything.
  */
@@ -73,6 +74,7 @@ async function wheel(page: Page, steps: number, stepPx: number): Promise<void> {
     await page.waitForTimeout(20);
   }
   await expect.poll(async () => (await scrollLeftOf(page)).left).not.toBe(before);
+  await restingScrollLeft(page, '.dt-body-scroll');
 }
 
 test('charts appear on every header scrolled into view with the wheel', async ({ page }) => {
@@ -109,11 +111,11 @@ test('charts appear after a wheel sweep back to the start', async ({ page }) => 
   await loadCsv(page, COLUMNS);
   await expect.poll(() => headersWithoutCharts(page)).toEqual([]);
 
-  // Sweep right without pausing, then come back the same way. The charts
+  // Sweep right without pausing, then come back past the start. The charts
   // passed on the way out are destroyed; the ones at the start must be
   // created again.
   await wheel(page, 40, WHEEL_STEP_PX);
-  await wheel(page, 40, -WHEEL_STEP_PX);
+  await wheel(page, 60, -WHEEL_STEP_PX);
   expect((await scrollLeftOf(page)).left).toBe(0);
 
   await expect.poll(() => headersWithoutCharts(page), { timeout: 10_000 }).toEqual([]);

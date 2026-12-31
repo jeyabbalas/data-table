@@ -362,6 +362,36 @@ export async function settle(page: Page, quietFrames = 3): Promise<void> {
   });
 }
 
+/**
+ * Wait until `selector` has stopped scrolling sideways, and return where. A
+ * wheel's scroll is animated in Firefox and WebKit, and goes on for a while
+ * after the last event: at rest is five frames, and 100 ms, in one place.
+ */
+export function restingScrollLeft(page: Page, selector: string): Promise<number> {
+  return page.evaluate(
+    (selector) =>
+      new Promise<number>((resolve) => {
+        const el = document.querySelector(selector)!;
+        let left = el.scrollLeft;
+        let since = performance.now();
+        let frames = 0;
+        const tick = (): void => {
+          if (el.scrollLeft !== left) {
+            left = el.scrollLeft;
+            since = performance.now();
+            frames = 0;
+          } else if (++frames >= 5 && performance.now() - since >= 100) {
+            resolve(left);
+            return;
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+    selector,
+  );
+}
+
 /** Switch the demo's colour scheme and wait for the attribute to land. */
 export async function setTheme(page: Page, theme: 'light' | 'dark' | 'auto'): Promise<void> {
   await page.locator(`input[name="theme"][value="${theme}"]`).check();

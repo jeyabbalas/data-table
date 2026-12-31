@@ -209,6 +209,26 @@ describe('AnnotationNavigator: which tier answers', () => {
     expect(host.queries[0]).toContain('AND "__dt_p__" > 10 ORDER BY "__dt_p__" ASC LIMIT 1');
   });
 
+  it('(3) numbering the view writes a sort direction as ASC or DESC, whatever is in its place', async () => {
+    const schema: ColumnSchema[] = [
+      ...NAV_SCHEMA,
+      { name: 'odd', type: 'string', nullable: true, originalType: 'MYSTERY(' },
+    ];
+    const store = new ModelStore([{ scope: 'row', rowId: 7, severity: 'error' }]);
+    const host = makeHost({ store, schema, answer: () => [{ r: 7, p: 33 }] });
+    host.state.sortColumns.set([
+      { column: 'odd', direction: 'asc, (SELECT 1)' as 'asc' },
+      { column: 'a', direction: 'desc' },
+    ]);
+    host.actions.setFocusedCell({ row: 10, column: 'a' });
+    host.body.hold(10, 11, () => 500);
+
+    await new AnnotationNavigator(host).next();
+    expect(host.queries[0]).toContain(
+      'row_number() OVER (ORDER BY "odd" ASC, "a" DESC, "__rowid__" ASC) - 1 AS "__dt_p__"',
+    );
+  });
+
   it("a cursor row the grid no longer holds is found by the grid's own query", async () => {
     const store = new ModelStore([{ scope: 'row', rowId: 9, severity: 'error' }]);
     const host = makeHost({

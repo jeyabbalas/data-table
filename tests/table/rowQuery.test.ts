@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import type { ColumnSchema } from '@/core/types';
+import type { ColumnSchema, SortColumn } from '@/core/types';
 import { gridValueSQL } from '@/data/valueSql';
 import { buildRowColumnsQuery, buildRowQuery, type RowQuery } from '@/table/rowQuery';
 
@@ -59,6 +59,17 @@ describe('buildRowQuery', () => {
         ' WHERE "__rowid__" >= 256 AND "__rowid__" < 384' +
         ' ORDER BY "__rowid__" ASC LIMIT 128',
     );
+  });
+
+  it('writes a sort direction as ASC or DESC, whatever else is in its place', () => {
+    const sorted = (direction: string) =>
+      buildRowQuery(
+        query({ sortColumns: [{ column: 'tag', direction }] as unknown as SortColumn[] }),
+      );
+    expect(sorted('asc, (SELECT 1)')).toBe(sorted('asc'));
+    expect(sorted('desc; SELECT 1')).toBe(sorted('asc'));
+    // As callers without types have it.
+    expect(sorted('DESC')).toBe(sorted('desc'));
   });
 
   it('sorted: pages row ids in a subquery, then reads those rows in the same order', () => {

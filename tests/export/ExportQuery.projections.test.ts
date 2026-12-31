@@ -15,6 +15,7 @@ import type { ColumnSchema, SortColumn } from '@/core/types';
 import { mapDuckDBType } from '@/data/SchemaDetector';
 import {
   buildBaseQuery,
+  buildOrderByClause,
   buildSelectQuery,
   buildSelectedRowsQuery,
   exportColumnRead,
@@ -219,6 +220,15 @@ describe('projections in the export query builders', () => {
         'CAST("tz" AS VARCHAR) AS "tz", CAST("tns" AS VARCHAR) AS "tns" ' +
         'FROM "t" ORDER BY "t"."__rowid__" ASC',
     );
+  });
+
+  it('writes a sort direction as ASC or DESC, whatever else is in its place', () => {
+    const orderBy = (direction: string) =>
+      buildOrderByClause([{ column: 'id', direction }] as unknown as SortColumn[], 't');
+    expect(orderBy('asc, (SELECT 1)')).toBe(orderBy('asc'));
+    expect(orderBy('desc; SELECT 1')).toBe(orderBy('asc'));
+    // As callers without types have it.
+    expect(orderBy('DESC')).toBe(orderBy('desc'));
   });
 
   it('quotes odd column and table names in projections and ORDER BY alike', () => {

@@ -402,6 +402,10 @@ may store one there. Do not take one from a link, an upload or another user;
 to share a view, share a [filter preset](./filter-presets.md), whose import
 refuses raw SQL.
 
+A restore checks what is data: a filter's values are quoted, and a sort whose
+direction is neither `'asc'` nor `'desc'` is left out. The expressions and raw
+filters are SQL by design, and run as they are.
+
 ## Clearing a session
 
 To wipe the persisted snapshot and reset the in-memory state in one call:

@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { createTableState, initializeColumnsFromSchema } from '@/core/State';
 import type { TableState } from '@/core/State';
-import type { ColumnSchema } from '@/core/types';
+import type { ColumnSchema, SortColumn } from '@/core/types';
+import { FilterPresetManager } from '@/filters/FilterPresets';
+import type { FilterPreset } from '@/filters/FilterPresetTypes';
 import type { Filter, RangeFilter, SetFilter } from '@/filters/FilterTypes';
 import {
   snapshotFromState,
@@ -308,6 +310,54 @@ describe('restoreStateFromSnapshot — schema validation', () => {
 
     restoreStateFromSnapshot(state, snapshot);
     expect(state.sortColumns.get()).toEqual([{ column: 'id', direction: 'asc' }]);
+  });
+
+  it('drops a sort whose direction is neither asc nor desc, from the undo steps and presets too', () => {
+    const stored = [
+      { column: 'age', direction: 'asc, (SELECT 1)' },
+      { column: 'id', direction: 'desc' },
+      { column: 'name' },
+      null,
+    ] as unknown as SortColumn[];
+    const kept = [{ column: 'id', direction: 'desc' }];
+    const undoManager = new UndoManager();
+    const step = serializeStateSnapshot(captureSnapshot(setupState()));
+    const preset = (id: string, sortColumns?: SortColumn[]): FilterPreset => ({
+      id,
+      name: id,
+      filters: [],
+      createdAt: 1,
+      updatedAt: 1,
+      ...(sortColumns ? { sortColumns } : {}),
+    });
+    const snapshot = createTestSnapshot({
+      sortColumns: stored,
+      undoStack: [{ ...step, sortColumns: stored }],
+      redoStack: [{ ...step, sortColumns: stored }],
+      filterPresets: [preset('sorted', stored), preset('unsorted')],
+    });
+
+    for (const shared of [false, true]) {
+      const state = setupState();
+      const presets = new FilterPresetManager();
+      restoreStateFromSnapshot(
+        state,
+        structuredClone(snapshot),
+        undoManager,
+        presets,
+        undefined,
+        undefined,
+        shared,
+      );
+      expect(state.sortColumns.get()).toEqual(kept);
+      const { undoStack, redoStack } = undoManager.getStacks();
+      expect(undoStack[0]!.sortColumns).toEqual(kept);
+      expect(redoStack[0]!.sortColumns).toEqual(kept);
+      expect(presets.getPresets()).toEqual([
+        preset('sorted', kept as SortColumn[]),
+        preset('unsorted'),
+      ]);
+    }
   });
 
   it('filters visibleColumns to only schema columns', () => {

@@ -38,6 +38,7 @@ import type { StateActions } from '../core/Actions';
 import { holdsVariant, parseDuckDBType } from '../core/duckdbType';
 import { ConfigurationError, QueryError } from '../core/errors';
 import { nextTask } from '../core/nextTask';
+import { sortDirectionSQL } from '../core/sortDirection';
 import { effectiveRowCount, type TableState } from '../core/State';
 import type { Strings } from '../core/Strings';
 import { ROWID_COLUMN, type ColumnSchema, type SortColumn } from '../core/types';
@@ -316,7 +317,7 @@ function windowOrderSQL(
 ): string {
   const parts = sortColumns.map((sort) => {
     const column = quoteIdentifier(sort.column);
-    const direction = sort.direction.toUpperCase();
+    const direction = sortDirectionSQL(sort.direction);
     const type = schema.find((c) => c.name === sort.column)?.originalType ?? '';
     return holdsVariant(parseDuckDBType(type))
       ? `create_sort_key(${column}, '${direction} NULLS LAST')`

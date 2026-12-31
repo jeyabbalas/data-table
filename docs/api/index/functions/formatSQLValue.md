@@ -8,13 +8,15 @@
 
 > **formatSQLValue**(`value`): `string`
 
-Defined in: [filters/FilterSQL.ts:78](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterSQL.ts#L78)
+Defined in: [filters/FilterSQL.ts:105](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterSQL.ts#L105)
 
 Format a JS value as a SQL literal for splicing into a query string.
 
 Type handling:
  - `null` / `undefined` → `NULL`
- - `number` (finite)   → bare numeric literal (`42`, `-3.14`)
+ - `number` (finite)   → bare numeric literal (`42`, `-3.14`), with an
+                         exponent when DuckDB would misread the fraction
+                         (`0.9998616592038773e0`)
  - `number` (NaN/±∞)   → `NULL` (DuckDB has no NaN literal)
  - `bigint`            → bare numeric literal (`9223372036854775807`).
                          NOT quoted: BIGINT in DuckDB is numeric, and

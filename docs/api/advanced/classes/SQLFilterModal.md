@@ -6,7 +6,7 @@
 
 # Class: SQLFilterModal
 
-Defined in: [filters/SQLFilterModal.ts:50](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/SQLFilterModal.ts#L50)
+Defined in: [filters/SQLFilterModal.ts:53](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/SQLFilterModal.ts#L53)
 
 Modal dialog that hosts the raw-SQL `WHERE`-clause filter editor backed
 by a CodeMirror editor (DuckDB grammar + autocompletion). On Apply, emits
@@ -19,7 +19,7 @@ a [RawSQLFilter](../../index/interfaces/RawSQLFilter.md). Treat user-authored SQ
 
 > **new SQLFilterModal**(`state`, `actions`, `options?`): `SQLFilterModal`
 
-Defined in: [filters/SQLFilterModal.ts:84](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/SQLFilterModal.ts#L84)
+Defined in: [filters/SQLFilterModal.ts:87](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/SQLFilterModal.ts#L87)
 
 #### Parameters
 
@@ -45,7 +45,7 @@ Defined in: [filters/SQLFilterModal.ts:84](https://github.com/jeyabbalas/data-ta
 
 > **close**(): `void`
 
-Defined in: [filters/SQLFilterModal.ts:551](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/SQLFilterModal.ts#L551)
+Defined in: [filters/SQLFilterModal.ts:554](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/SQLFilterModal.ts#L554)
 
 #### Returns
 
@@ -57,7 +57,7 @@ Defined in: [filters/SQLFilterModal.ts:551](https://github.com/jeyabbalas/data-t
 
 > **destroy**(): `void`
 
-Defined in: [filters/SQLFilterModal.ts:594](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/SQLFilterModal.ts#L594)
+Defined in: [filters/SQLFilterModal.ts:597](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/SQLFilterModal.ts#L597)
 
 #### Returns
 
@@ -69,7 +69,7 @@ Defined in: [filters/SQLFilterModal.ts:594](https://github.com/jeyabbalas/data-t
 
 > **getElement**(): `HTMLElement`
 
-Defined in: [filters/SQLFilterModal.ts:586](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/SQLFilterModal.ts#L586)
+Defined in: [filters/SQLFilterModal.ts:589](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/SQLFilterModal.ts#L589)
 
 #### Returns
 
@@ -81,7 +81,7 @@ Defined in: [filters/SQLFilterModal.ts:586](https://github.com/jeyabbalas/data-t
 
 > **getIsOpen**(): `boolean`
 
-Defined in: [filters/SQLFilterModal.ts:590](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/SQLFilterModal.ts#L590)
+Defined in: [filters/SQLFilterModal.ts:593](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/SQLFilterModal.ts#L593)
 
 #### Returns
 
@@ -93,7 +93,7 @@ Defined in: [filters/SQLFilterModal.ts:590](https://github.com/jeyabbalas/data-t
 
 > **open**(): `void`
 
-Defined in: [filters/SQLFilterModal.ts:464](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/SQLFilterModal.ts#L464)
+Defined in: [filters/SQLFilterModal.ts:467](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/SQLFilterModal.ts#L467)
 
 Open the modal in create mode (empty fields)
 
@@ -107,7 +107,7 @@ Open the modal in create mode (empty fields)
 
 > **openForEdit**(`filterId`, `returnFocus?`): `void`
 
-Defined in: [filters/SQLFilterModal.ts:484](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/SQLFilterModal.ts#L484)
+Defined in: [filters/SQLFilterModal.ts:487](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/SQLFilterModal.ts#L487)
 
 Open the modal in edit mode (pre-populated from existing SQL filter)
 

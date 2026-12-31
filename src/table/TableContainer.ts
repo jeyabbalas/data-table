@@ -37,6 +37,7 @@ import type { NestedFieldColumnOptions, StateActions } from '../core/Actions';
 import { ConfigurationError, DataTableError, QueryError } from '../core/errors';
 import { resolveInstanceId } from '../core/instanceId';
 import { isAnyModalOpen } from '../core/ModalHost';
+import { mountOver, portalTargetFor } from '../core/portal';
 import { effectiveRowCount, type TableState } from '../core/State';
 import { type Strings, defaultStrings } from '../core/Strings';
 import { sameTableName } from '../core/tableNames';
@@ -113,7 +114,8 @@ export interface TableContainerOptions {
   presetManager?: FilterPresetManager | undefined;
   /**
    * Where to mount fixed-position modals (derived column editor, SQL filter
-   * modal). Defaults to `document.body`. Pass your app's modal root container
+   * modal). Defaults to the page's modal `<dialog>` around the table if there
+   * is one, or else `document.body`. Pass your app's modal root container
    * to keep the library's modals inside your stacking/portal hierarchy instead
    * of at the top of the document.
    */
@@ -2642,12 +2644,12 @@ export class TableContainer {
         colorSchemeSource: this.element,
         messages: this.messages,
       });
-      // Mount in the configured portal target (defaults to <body>). Fixed-
-      // position modals need a root that isn't inside a transformed/filtered
-      // ancestor so they can cover the viewport without stacking-context surprises.
-      this.getPortalTarget().appendChild(this.derivedModal.getElement());
     }
 
+    // Mount in the configured portal target (defaults to <body>). Fixed-
+    // position modals need a root that isn't inside a transformed/filtered
+    // ancestor so they can cover the viewport without stacking-context surprises.
+    this.mountOverPage(this.derivedModal.getElement());
     this.derivedModal.open();
   }
 
@@ -2659,7 +2661,10 @@ export class TableContainer {
    */
   private async ensureSqlFilterModal(request: PanelRequest): Promise<SQLFilterModal | null> {
     if (!this.actions) return null;
-    if (this.sqlFilterModal) return this.sqlFilterModal;
+    if (this.sqlFilterModal) {
+      this.mountOverPage(this.sqlFilterModal.getElement());
+      return this.sqlFilterModal;
+    }
     const loaded = await this.loadPanel(request, () => import('../filters/SQLFilterModal'));
     if (!loaded) return null;
     this.sqlFilterModal = new loaded.SQLFilterModal(this.state, this.actions, {
@@ -2669,7 +2674,7 @@ export class TableContainer {
       colorSchemeSource: this.element,
       messages: this.messages,
     });
-    this.getPortalTarget().appendChild(this.sqlFilterModal.getElement());
+    this.mountOverPage(this.sqlFilterModal.getElement());
     return this.sqlFilterModal;
   }
 
@@ -3233,13 +3238,23 @@ export class TableContainer {
 
   /**
    * Where fixed-position modals owned by this table mount. Returns the
-   * `portalTarget` option if supplied, otherwise `document.body`. Exposed
-   * as the single source of truth so higher-level wiring (e.g.
-   * `createDataTable()`'s export dialog) can honour the same choice
-   * without re-implementing the fallback.
+   * `portalTarget` option if supplied, otherwise the page's modal `<dialog>`
+   * around the table if there is one now, otherwise `document.body`. Exposed
+   * as the single source of truth so higher-level wiring can honour the same
+   * choice without re-implementing the fallback.
    */
   public getPortalTarget(): HTMLElement {
-    return this.resolvedOptions.portalTarget ?? document.body;
+    return this.resolvedOptions.portalTarget ?? portalTargetFor(this.element);
+  }
+
+  /**
+   * Mount a modal's element in {@link TableContainer.getPortalTarget}, before
+   * each opening. `createDataTable()` mounts its export dialog with it too.
+   *
+   * @internal
+   */
+  mountOverPage(modal: HTMLElement): void {
+    mountOver(this.element, modal, this.resolvedOptions.portalTarget);
   }
 
   /**
@@ -3275,6 +3290,16 @@ export class TableContainer {
    */
   getElement(): HTMLElement {
     return this.element;
+  }
+
+  /**
+   * The outermost element the table put in its container: the one around
+   * `getElement()` and the "+" button, where that button is shown.
+   *
+   * @internal
+   */
+  getOuterElement(): HTMLElement {
+    return this.wrapperElement ?? this.element;
   }
 
   /**
@@ -3563,7 +3588,7 @@ export class TableContainer {
     this.unsubscribes = [];
 
     // Remove element from DOM (wrapper or root)
-    const topEl = this.wrapperElement ?? this.element;
+    const topEl = this.getOuterElement();
     if (topEl.parentNode) {
       topEl.parentNode.removeChild(topEl);
     }

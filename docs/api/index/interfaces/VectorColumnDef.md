@@ -6,7 +6,7 @@
 
 # Interface: VectorColumnDef
 
-Defined in: [derived/types.ts:34](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/derived/types.ts#L34)
+Defined in: [derived/types.ts:34](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/derived/types.ts#L34)
 
 Pre-computed vector column — values provided by JavaScript
 
@@ -16,7 +16,7 @@ Pre-computed vector column — values provided by JavaScript
 
 > **kind**: `"vector"`
 
-Defined in: [derived/types.ts:35](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/derived/types.ts#L35)
+Defined in: [derived/types.ts:35](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/derived/types.ts#L35)
 
 ***
 
@@ -24,7 +24,7 @@ Defined in: [derived/types.ts:35](https://github.com/jeyabbalas/data-table/blob/
 
 > **name**: `string`
 
-Defined in: [derived/types.ts:36](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/derived/types.ts#L36)
+Defined in: [derived/types.ts:36](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/derived/types.ts#L36)
 
 ***
 
@@ -32,7 +32,12 @@ Defined in: [derived/types.ts:36](https://github.com/jeyabbalas/data-table/blob/
 
 > **values**: `ArrayLike`\<`number`\> \| `ArrayLike`\<`string`\> \| `ArrayLike`\<`boolean`\>
 
-Defined in: [derived/types.ts:38](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/derived/types.ts#L38)
+Defined in: [derived/types.ts:44](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/derived/types.ts#L44)
+
+One value for each row of the table, in row order. `NaN` is stored as
+NULL, a missing value; `±Infinity` stays in a `'float'` column. DuckDB
+rounds a fraction in an `'integer'` column, whose integers past 2^53 are
+given as text. A `'timestamp'` text with a UTC offset is stored in UTC.
 
 ***
 
@@ -40,4 +45,4 @@ Defined in: [derived/types.ts:38](https://github.com/jeyabbalas/data-table/blob/
 
 > **vectorType**: [`VectorDataType`](../type-aliases/VectorDataType.md)
 
-Defined in: [derived/types.ts:37](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/derived/types.ts#L37)
+Defined in: [derived/types.ts:37](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/derived/types.ts#L37)

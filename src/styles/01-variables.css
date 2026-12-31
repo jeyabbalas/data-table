@@ -107,24 +107,15 @@
   --dt-error: #dc2626;
   --dt-error-dark: #dc2626;
 
-  /* Alpha stops of --dt-primary. Overriding --dt-primary cascades via color-mix. */
-  --dt-primary-alpha-10: color-mix(in srgb, var(--dt-primary) 10%, transparent);
-  --dt-primary-alpha-20: color-mix(in srgb, var(--dt-primary) 20%, transparent);
-  --dt-primary-alpha-30: color-mix(in srgb, var(--dt-primary) 30%, transparent);
-  --dt-primary-alpha-50: color-mix(in srgb, var(--dt-primary) 50%, transparent);
-
   /* Secondary accent (null bars, warning-ish chrome) */
   --dt-accent: #f59e0b;
   --dt-accent-hover: #d97706;
-  --dt-accent-soft: color-mix(in srgb, var(--dt-accent) 30%, transparent);
 
   /* Neutral family (ValueCounts "Other" category — slates) */
   --dt-neutral: #94a3b8;
   --dt-neutral-hover: #64748b;
-  --dt-neutral-soft: color-mix(in srgb, var(--dt-neutral) 40%, transparent);
 
   /* Error chrome tokens */
-  --dt-error-soft: color-mix(in srgb, var(--dt-error) 20%, transparent);
   --dt-error-darker: #b91c1c;
   --dt-error-bg: #fef2f2;
   --dt-error-border-soft: #fecaca;
@@ -186,12 +177,30 @@
   --dt-annotation-info-fg: #003e66;
   --dt-annotation-info-bg: #d6ecfa;
   --dt-annotation-info-bdr: #2687c7;
+}
+
+/* Tokens mixed from the ones above. A `var()` in a custom property is
+   replaced where the property is declared, and what is inherited is the
+   result: declared on `:root` alone, these kept the page's colors in a table
+   that forces the other scheme, whose hovered annotations then had dark text
+   on a dark tint. So they are declared on every element that redeclares the
+   base colors too. `:where()` gives that half no weight: a value an app sets
+   on such an element wins, wherever its stylesheet loads. */
+:root,
+:where([data-dt-color-scheme]) {
+  /* Alpha stops of --dt-primary. */
+  --dt-primary-alpha-10: color-mix(in srgb, var(--dt-primary) 10%, transparent);
+  --dt-primary-alpha-20: color-mix(in srgb, var(--dt-primary) 20%, transparent);
+  --dt-primary-alpha-30: color-mix(in srgb, var(--dt-primary) 30%, transparent);
+  --dt-primary-alpha-50: color-mix(in srgb, var(--dt-primary) 50%, transparent);
+
+  --dt-accent-soft: color-mix(in srgb, var(--dt-accent) 30%, transparent);
+  --dt-neutral-soft: color-mix(in srgb, var(--dt-neutral) 40%, transparent);
+  --dt-error-soft: color-mix(in srgb, var(--dt-error) 20%, transparent);
 
   /* Hover background for annotated cells — a subtle darkening of the
      base tint, pulled toward the saturated border color so it reads as
-     on-theme in both light and dark modes (dark-mode `-bg` / `-bdr`
-     overrides cascade through the nested `var(...)` references below
-     without needing duplicate definitions). */
+     on-theme in both light and dark modes. */
   --dt-annotation-error-bg-hover: color-mix(
     in srgb,
     var(--dt-annotation-error-bg) 82%,
@@ -295,9 +304,9 @@
     --dt-annotation-info-bg: #0f2a44;
     --dt-annotation-info-bdr: #2687c7;
 
-    /* Note: --dt-primary-alpha-*, --dt-accent-soft, --dt-neutral-soft, --dt-error-soft
-       are derived via color-mix() from their base tokens; they do not need redeclaration
-       because the base tokens are redeclared above. */
+    /* The tokens mixed from these (--dt-primary-alpha-*, --dt-*-soft and the
+       annotations' -bg-hover) have a rule of their own above, for this block
+       and the two below. */
   }
 
   /* Restore light tokens for subtrees that explicitly opt out of OS dark. */

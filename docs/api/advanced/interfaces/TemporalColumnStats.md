@@ -6,10 +6,11 @@
 
 # Interface: TemporalColumnStats
 
-Defined in: [statistics/ColumnStatsTypes.ts:77](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L77)
+Defined in: [statistics/ColumnStatsTypes.ts:83](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L83)
 
 Stats for date and timestamp columns.
-Line 2: "2020-01-01 – 2024-12-31", then "· 2 non-finite" when the column
+Line 2: "2020-01-01 – 2024-12-31", or the times of a range within one day,
+"2024-05-01 08:00:00 – 17:26:06", then "· 2 non-finite" when the column
 holds `infinity`, `-infinity` or a date a JavaScript `Date` cannot hold.
 
 `min` and `max` are of the values the chart draws, as `toISOString`
@@ -27,7 +28,7 @@ writes them: a year before 1 or past 9999 with its sign and six digits,
 
 > **filteredTotalRows**: `number` \| `null`
 
-Defined in: [statistics/ColumnStatsTypes.ts:23](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L23)
+Defined in: [statistics/ColumnStatsTypes.ts:26](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L26)
 
 Total rows in filtered view, or null if no filter is active
 
@@ -41,7 +42,7 @@ Total rows in filtered view, or null if no filter is active
 
 > **kind**: `"temporal"`
 
-Defined in: [statistics/ColumnStatsTypes.ts:78](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L78)
+Defined in: [statistics/ColumnStatsTypes.ts:84](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L84)
 
 ***
 
@@ -49,7 +50,7 @@ Defined in: [statistics/ColumnStatsTypes.ts:78](https://github.com/jeyabbalas/da
 
 > **max**: `string` \| `null`
 
-Defined in: [statistics/ColumnStatsTypes.ts:82](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L82)
+Defined in: [statistics/ColumnStatsTypes.ts:88](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L88)
 
 Maximum date/timestamp the chart draws, as ISO string, or null if there is none
 
@@ -59,7 +60,7 @@ Maximum date/timestamp the chart draws, as ISO string, or null if there is none
 
 > **min**: `string` \| `null`
 
-Defined in: [statistics/ColumnStatsTypes.ts:80](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L80)
+Defined in: [statistics/ColumnStatsTypes.ts:86](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L86)
 
 Minimum date/timestamp the chart draws, as ISO string, or null if there is none
 
@@ -69,7 +70,7 @@ Minimum date/timestamp the chart draws, as ISO string, or null if there is none
 
 > `optional` **nonFiniteCount?**: `number`
 
-Defined in: [statistics/ColumnStatsTypes.ts:90](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L90)
+Defined in: [statistics/ColumnStatsTypes.ts:96](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L96)
 
 Count of `infinity`, `-infinity` and dates more than about 270,000 years
 from 1970, which a JavaScript `Date` cannot hold, in the (possibly
@@ -83,7 +84,7 @@ built by a custom chart still type-check.
 
 > **nonNullCount**: `number`
 
-Defined in: [statistics/ColumnStatsTypes.ts:19](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L19)
+Defined in: [statistics/ColumnStatsTypes.ts:22](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L22)
 
 Count of non-null values in the (possibly filtered) column
 
@@ -97,7 +98,7 @@ Count of non-null values in the (possibly filtered) column
 
 > **nullCount**: `number`
 
-Defined in: [statistics/ColumnStatsTypes.ts:21](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L21)
+Defined in: [statistics/ColumnStatsTypes.ts:24](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L24)
 
 Count of null values in the (possibly filtered) column
 
@@ -111,7 +112,7 @@ Count of null values in the (possibly filtered) column
 
 > **totalRows**: `number`
 
-Defined in: [statistics/ColumnStatsTypes.ts:17](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L17)
+Defined in: [statistics/ColumnStatsTypes.ts:20](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L20)
 
 Total row count (unfiltered when filteredTotalRows is set, otherwise current)
 

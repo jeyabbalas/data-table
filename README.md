@@ -463,7 +463,8 @@ nothing bounds its height then, it renders every row, with no warning. The
 Shadow DOM is intentionally not used — modals portal into light DOM so they
 can inherit `--dt-*` variables from `:root`. Wrap the library in a shadow
 root yourself if you need that, and forward the theme variables +
-`portalTarget` accordingly.
+`portalTarget` accordingly. Attach it with `mode: 'open'`: in a closed root
+the panels cannot tell a click inside them from one outside, and close on it.
 
 ## Error handling
 

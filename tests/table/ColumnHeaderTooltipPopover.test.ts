@@ -4,6 +4,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { ColumnHeaderTooltipPopover } from '@/table/ColumnHeaderTooltipPopover';
 import { ModalHost, __resetModalHostForTests } from '@/core/ModalHost';
+import { intoShadowRoot } from '../helpers/shadow';
 
 describe('ColumnHeaderTooltipPopover — structure & lifecycle', () => {
   let popover: ColumnHeaderTooltipPopover;
@@ -155,6 +156,39 @@ describe('ColumnHeaderTooltipPopover — structure & lifecycle', () => {
     popover.show(anchor, { description: 'D' });
     anchor.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     expect(popover.isOpen()).toBe(true);
+  });
+
+  it('tells a press on it, or on its anchor, from one beside them in a shadow root', () => {
+    const box = document.createElement('div');
+    const beside = document.createElement('div');
+    box.append(anchor, portal, beside);
+    intoShadowRoot(box);
+    const press = (target: EventTarget): void => {
+      target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+    };
+    popover.show(anchor, { description: 'D' });
+    press(popover.getElement()!);
+    expect(popover.isOpen()).toBe(true);
+    press(anchor);
+    expect(popover.isOpen()).toBe(true);
+    press(beside);
+    expect(popover.isOpen()).toBe(false);
+  });
+
+  it('mounts beside each anchor: in the modal dialog around it, or on the body', () => {
+    const dialog = document.createElement('dialog');
+    // jsdom has no `showModal()`.
+    dialog.matches = (selector) => selector === ':modal';
+    document.body.appendChild(dialog);
+    const inside = document.createElement('div');
+    dialog.appendChild(inside);
+    const free = new ColumnHeaderTooltipPopover();
+    free.show(inside, { description: 'D' });
+    expect(free.getElement()!.parentNode).toBe(dialog);
+    free.show(anchor, { description: 'D' });
+    expect(free.getElement()!.parentNode).toBe(document.body);
+    free.destroy();
+    dialog.remove();
   });
 
   it('window scroll hides the popover', () => {

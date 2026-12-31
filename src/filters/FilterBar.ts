@@ -6,6 +6,7 @@
  */
 
 import type { StateActions } from '../core/Actions';
+import { activeElementOf } from '../core/activeElement';
 import { ChipStrip, nearestSurvivingKey } from '../core/ChipStrip';
 import { RovingTabindex } from '../core/RovingTabindex';
 import type { TableState } from '../core/State';
@@ -108,6 +109,7 @@ export class FilterBar {
     // chip, clear of the sticky buttons at the row's end.
     this.roving = new RovingTabindex(this.element, {
       orientation: 'horizontal',
+      controlSelector: 'button',
       reveal: (control) => this.strip.reveal(control),
     });
 
@@ -132,6 +134,9 @@ export class FilterBar {
     // that the toolbar's one tab stop is always inside it (see ChipStrip).
     const scroll = document.createElement('div');
     scroll.className = `${this.prefix}-filter-scroll`;
+    // A scroller that overflows is a tab stop of its own in Firefox, which
+    // `tabindex="-1"` prevents. The roving stop is told to pass over it.
+    scroll.tabIndex = -1;
 
     const chips = document.createElement('div');
     chips.className = `${this.prefix}-filter-chips`;
@@ -201,14 +206,13 @@ export class FilterBar {
     // Whether focus sat on a control that the render below is about to
     // destroy can only be answered from here — by the time the roving
     // controller is told about the rebuild, the focused chip is detached and
-    // `document.activeElement` has already fallen back to `<body>`.
-    const hadFocus =
-      document.activeElement instanceof Node && this.element.contains(document.activeElement);
+    // focus has already fallen back to `<body>`.
+    const hadFocus = this.element.contains(activeElementOf(this.element));
     // Likewise which chip holds the stop: every chip is rebuilt below.
     const stopColumn = this.columnOf(this.roving.getActiveControl());
     const before = this.columns;
 
-    this.render(filters);
+    this.strip.keepScroll(() => this.render(filters));
 
     const after = this.columns ?? [];
     const heir =

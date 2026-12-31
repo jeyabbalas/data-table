@@ -6,7 +6,7 @@
 
 # Class: FilterChip
 
-Defined in: [filters/FilterChip.ts:204](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterChip.ts#L204)
+Defined in: [filters/FilterChip.ts:217](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterChip.ts#L217)
 
 FilterChip renders a single filter as a removable pill-shaped chip.
 
@@ -16,7 +16,7 @@ FilterChip renders a single filter as a removable pill-shaped chip.
 
 > **new FilterChip**(`filter`, `onRemove`, `options?`): `FilterChip`
 
-Defined in: [filters/FilterChip.ts:211](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterChip.ts#L211)
+Defined in: [filters/FilterChip.ts:224](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterChip.ts#L224)
 
 #### Parameters
 
@@ -42,7 +42,7 @@ Defined in: [filters/FilterChip.ts:211](https://github.com/jeyabbalas/data-table
 
 > **destroy**(): `void`
 
-Defined in: [filters/FilterChip.ts:312](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterChip.ts#L312)
+Defined in: [filters/FilterChip.ts:325](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterChip.ts#L325)
 
 Destroy and clean up
 
@@ -56,7 +56,7 @@ Destroy and clean up
 
 > **getElement**(): `HTMLElement`
 
-Defined in: [filters/FilterChip.ts:298](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterChip.ts#L298)
+Defined in: [filters/FilterChip.ts:311](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterChip.ts#L311)
 
 Get the chip's DOM element
 
@@ -70,7 +70,7 @@ Get the chip's DOM element
 
 > **getFilter**(): [`Filter`](../../index/type-aliases/Filter.md)
 
-Defined in: [filters/FilterChip.ts:305](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterChip.ts#L305)
+Defined in: [filters/FilterChip.ts:318](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterChip.ts#L318)
 
 Get the filter this chip represents
 

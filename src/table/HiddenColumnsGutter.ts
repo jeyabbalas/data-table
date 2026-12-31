@@ -6,6 +6,7 @@
  */
 
 import type { StateActions } from '../core/Actions';
+import { activeElementOf } from '../core/activeElement';
 import { ChipStrip, nearestSurvivingKey } from '../core/ChipStrip';
 import { RovingTabindex } from '../core/RovingTabindex';
 import type { TableState } from '../core/State';
@@ -74,6 +75,7 @@ export class HiddenColumnsGutter {
     // whole chip, name and all, clear of the sticky "Show all".
     this.roving = new RovingTabindex(this.element, {
       orientation: 'horizontal',
+      controlSelector: 'button',
       reveal: (control) => this.strip.reveal(control),
     });
 
@@ -106,6 +108,9 @@ export class HiddenColumnsGutter {
     // toolbar's one tab stop is always inside it (see ChipStrip).
     const scroll = document.createElement('div');
     scroll.className = `${this.prefix}-hidden-scroll`;
+    // A scroller that overflows is a tab stop of its own in Firefox, which
+    // `tabindex="-1"` prevents. The roving stop is told to pass over it.
+    scroll.tabIndex = -1;
 
     const chips = document.createElement('div');
     chips.className = `${this.prefix}-hidden-chips`;
@@ -135,16 +140,15 @@ export class HiddenColumnsGutter {
 
   private update(): void {
     // Read the focus state before the chips are torn down: a restore button
-    // that removes its own chip leaves `document.activeElement` on `<body>`,
-    // and only this side of the rebuild can tell that apart from focus having
-    // been elsewhere all along.
-    const hadFocus =
-      document.activeElement instanceof Node && this.element.contains(document.activeElement);
+    // that removes its own chip leaves focus on `<body>`, and only this side
+    // of the rebuild can tell that apart from focus having been elsewhere all
+    // along.
+    const hadFocus = this.element.contains(activeElementOf(this.element));
     // Likewise which chip holds the stop: every chip is rebuilt below.
     const stopColumn = this.columnOf(this.roving.getActiveControl());
     const before = this.hidden;
 
-    this.render();
+    this.strip.keepScroll(() => this.render());
 
     const after = this.hidden ?? [];
     const afterSet = new Set(after);

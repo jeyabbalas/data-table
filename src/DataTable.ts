@@ -274,7 +274,11 @@ export interface CreateDataTableOptions {
 
   // ---- Lifecycle ----
 
-  /** Where fixed-position modals mount. Default: `document.body`. */
+  /**
+   * Where fixed-position modals and popovers mount. Default: the page's modal
+   * `<dialog>` around the table, one opened with `showModal()`, if there is
+   * one when they open; `document.body` otherwise.
+   */
   portalTarget?: HTMLElement;
   /** Share a WorkerBridge across tables. If omitted, one is created and owned by this table. */
   bridge?: WorkerBridge;
@@ -749,7 +753,9 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
       : () => undefined;
 
   // -------- Visualizations (auto-attach) --------
-  const interactionManager = opts.visualizations === false ? null : new InteractionManager();
+  // Made with `visualizations: false` too, for its root: an Escape with focus
+  // in this table is not for a chart in another.
+  const interactionManager = new InteractionManager(tableContainer.getOuterElement());
   // The crossfilter coordinator is the single source of `filterChange`
   // emissions for the public TableEvents API: it owns the async
   // `state.filteredRows` recompute and fires `onFilterCycleComplete` only
@@ -847,7 +853,7 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
 
   /** Drop a column's interactions from the Escape stack (on filter removal). */
   const clearVisualizationState = (column: string): void => {
-    interactionManager?.clearColumn(column);
+    interactionManager.clearColumn(column);
   };
 
   // Table-wide line 1 for stats slots with no per-column stats: columns
@@ -1044,15 +1050,15 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
         if (!panelComing()) renderStatsSlot();
       },
       onBrushCommit: (colName: string) => {
-        if (viz) interactionManager?.pushBrush(colName, viz);
+        if (viz) interactionManager.pushBrush(colName, viz);
       },
       onBrushClear: (colName: string) => {
-        interactionManager?.removeColumn(colName);
+        interactionManager.removeColumn(colName);
       },
       onSelectionChange: (colName: string, hasSelection: boolean) => {
         if (!viz) return;
-        if (hasSelection) interactionManager?.pushSelection(colName, viz);
-        else interactionManager?.removeColumn(colName);
+        if (hasSelection) interactionManager.pushSelection(colName, viz);
+        else interactionManager.removeColumn(colName);
       },
       onError: (
         err: DataTableError,
@@ -1145,12 +1151,12 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
         onVizCreated: (columnName, viz) => coordinator.register(columnName, viz),
         onVizDestroyed: (columnName, viz) => {
           statsSlotResets.get(viz)?.();
-          interactionManager?.replaceVisualization(columnName, detachedInteraction(columnName));
+          interactionManager.replaceVisualization(columnName, detachedInteraction(columnName));
           coordinator.unregister(columnName);
         },
         // A hidden or removed column leaves the Escape stack, as its chart
         // would when the header row is rebuilt without it.
-        onColumnRemoved: (columnName) => interactionManager?.removeColumn(columnName),
+        onColumnRemoved: (columnName) => interactionManager.removeColumn(columnName),
         onError: (err, columnName) => {
           const typed =
             err instanceof DataTableError
@@ -1402,8 +1408,8 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
         // in the store say.
         beforeExport: (signal) => actions.ensureFiltersFresh(signal),
       });
-      tableContainer.getPortalTarget().appendChild(exportDialog.getElement());
     }
+    tableContainer.mountOverPage(exportDialog.getElement());
     exportDialog.open();
   };
 
@@ -1876,7 +1882,7 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
 
     vizController?.destroy();
     vizController = null;
-    interactionManager?.destroy();
+    interactionManager.destroy();
     coordinator.destroy();
 
     if (statsPanelTimer !== null) clearTimeout(statsPanelTimer);

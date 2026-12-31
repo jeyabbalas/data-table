@@ -6,7 +6,7 @@
 
 # Interface: NotSetFilter
 
-Defined in: [filters/FilterTypes.ts:122](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterTypes.ts#L122)
+Defined in: [filters/FilterTypes.ts:132](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L132)
 
 Set-exclusion filter (`column NOT IN (values)`). Mirror of [SetFilter](SetFilter.md).
 
@@ -16,7 +16,7 @@ Set-exclusion filter (`column NOT IN (values)`). Mirror of [SetFilter](SetFilter
 
 > **column**: `string`
 
-Defined in: [filters/FilterTypes.ts:124](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterTypes.ts#L124)
+Defined in: [filters/FilterTypes.ts:134](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L134)
 
 ***
 
@@ -24,7 +24,7 @@ Defined in: [filters/FilterTypes.ts:124](https://github.com/jeyabbalas/data-tabl
 
 > `optional` **includeNull?**: `boolean`
 
-Defined in: [filters/FilterTypes.ts:127](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterTypes.ts#L127)
+Defined in: [filters/FilterTypes.ts:137](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L137)
 
 When true, NULL rows are included (generates `col NOT IN (...) OR col IS NULL`).
 
@@ -34,7 +34,7 @@ When true, NULL rows are included (generates `col NOT IN (...) OR col IS NULL`).
 
 > **type**: `"not-set"`
 
-Defined in: [filters/FilterTypes.ts:123](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterTypes.ts#L123)
+Defined in: [filters/FilterTypes.ts:133](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L133)
 
 ***
 
@@ -42,7 +42,7 @@ Defined in: [filters/FilterTypes.ts:123](https://github.com/jeyabbalas/data-tabl
 
 > **values**: `unknown`[]
 
-Defined in: [filters/FilterTypes.ts:125](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterTypes.ts#L125)
+Defined in: [filters/FilterTypes.ts:135](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L135)
 
 ***
 
@@ -50,7 +50,7 @@ Defined in: [filters/FilterTypes.ts:125](https://github.com/jeyabbalas/data-tabl
 
 > `optional` **valueType?**: `"text"`
 
-Defined in: [filters/FilterTypes.ts:144](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterTypes.ts#L144)
+Defined in: [filters/FilterTypes.ts:154](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L154)
 
 `'text'` compares the column's DuckDB text with the values, taken as
 text: `CAST("col" AS VARCHAR) NOT IN (…)`. The `IS NULL` that

@@ -6,7 +6,7 @@
 
 # Interface: IntervalColumnStats
 
-Defined in: [statistics/ColumnStatsTypes.ts:109](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L109)
+Defined in: [statistics/ColumnStatsTypes.ts:115](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L115)
 
 Stats for interval columns.
 Line 2: "min 2h · med 8h · max 48h"
@@ -21,7 +21,7 @@ Line 2: "min 2h · med 8h · max 48h"
 
 > **filteredTotalRows**: `number` \| `null`
 
-Defined in: [statistics/ColumnStatsTypes.ts:23](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L23)
+Defined in: [statistics/ColumnStatsTypes.ts:26](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L26)
 
 Total rows in filtered view, or null if no filter is active
 
@@ -35,7 +35,7 @@ Total rows in filtered view, or null if no filter is active
 
 > **kind**: `"interval"`
 
-Defined in: [statistics/ColumnStatsTypes.ts:110](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L110)
+Defined in: [statistics/ColumnStatsTypes.ts:116](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L116)
 
 ***
 
@@ -43,7 +43,7 @@ Defined in: [statistics/ColumnStatsTypes.ts:110](https://github.com/jeyabbalas/d
 
 > **maxDisplay**: `string` \| `null`
 
-Defined in: [statistics/ColumnStatsTypes.ts:114](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L114)
+Defined in: [statistics/ColumnStatsTypes.ts:120](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L120)
 
 Pre-formatted maximum interval from DuckDB
 
@@ -53,7 +53,7 @@ Pre-formatted maximum interval from DuckDB
 
 > **medianDisplay**: `string` \| `null`
 
-Defined in: [statistics/ColumnStatsTypes.ts:116](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L116)
+Defined in: [statistics/ColumnStatsTypes.ts:122](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L122)
 
 Pre-formatted median interval from DuckDB
 
@@ -63,7 +63,7 @@ Pre-formatted median interval from DuckDB
 
 > **minDisplay**: `string` \| `null`
 
-Defined in: [statistics/ColumnStatsTypes.ts:112](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L112)
+Defined in: [statistics/ColumnStatsTypes.ts:118](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L118)
 
 Pre-formatted minimum interval from DuckDB
 
@@ -73,7 +73,7 @@ Pre-formatted minimum interval from DuckDB
 
 > **nonNullCount**: `number`
 
-Defined in: [statistics/ColumnStatsTypes.ts:19](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L19)
+Defined in: [statistics/ColumnStatsTypes.ts:22](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L22)
 
 Count of non-null values in the (possibly filtered) column
 
@@ -87,7 +87,7 @@ Count of non-null values in the (possibly filtered) column
 
 > **nullCount**: `number`
 
-Defined in: [statistics/ColumnStatsTypes.ts:21](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L21)
+Defined in: [statistics/ColumnStatsTypes.ts:24](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L24)
 
 Count of null values in the (possibly filtered) column
 
@@ -101,7 +101,7 @@ Count of null values in the (possibly filtered) column
 
 > **totalRows**: `number`
 
-Defined in: [statistics/ColumnStatsTypes.ts:17](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L17)
+Defined in: [statistics/ColumnStatsTypes.ts:20](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L20)
 
 Total row count (unfiltered when filteredTotalRows is set, otherwise current)
 

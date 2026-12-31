@@ -90,6 +90,7 @@ async function contents(page: Page): Promise<{ columns: string[]; rows: unknown[
 
 test('asks which sheet of a workbook with several to load, and loads that one', async ({
   page,
+  browserName,
 }) => {
   await openDemo(page);
   await pickFile(page, 'regions.xlsx', quarters());
@@ -125,6 +126,10 @@ test('asks which sheet of a workbook with several to load, and loads that one', 
   });
 
   // A refresh restores the sheet from the demo's cache, without asking.
+  test.skip(
+    browserName === 'webkit',
+    "WebKit stores no Blob in the temporary profile Playwright gives it, so the demo's cache is empty",
+  );
   await page.reload();
   await expectRows(page, '3 rows');
   await expect(dialog).toBeHidden();

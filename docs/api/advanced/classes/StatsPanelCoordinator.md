@@ -6,7 +6,7 @@
 
 # Class: StatsPanelCoordinator
 
-Defined in: [visualizations/StatsPanelCoordinator.ts:53](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/visualizations/StatsPanelCoordinator.ts#L53)
+Defined in: [visualizations/StatsPanelCoordinator.ts:53](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/StatsPanelCoordinator.ts#L53)
 
 Mirrors [CrossfilterCoordinator](CrossfilterCoordinator.md) for `BaseStatsPanel` subclasses:
 stamps a monotonic `filterSequence` on every broadcast so panels can drop
@@ -20,7 +20,7 @@ orchestrating panels manually.
 
 > **new StatsPanelCoordinator**(`state`, `concurrency?`, `actions?`): `StatsPanelCoordinator`
 
-Defined in: [visualizations/StatsPanelCoordinator.ts:79](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/visualizations/StatsPanelCoordinator.ts#L79)
+Defined in: [visualizations/StatsPanelCoordinator.ts:79](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/StatsPanelCoordinator.ts#L79)
 
 #### Parameters
 
@@ -57,7 +57,7 @@ The table's actions. When given, a broadcast waits out a
 
 > **destroy**(): `void`
 
-Defined in: [visualizations/StatsPanelCoordinator.ts:200](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/visualizations/StatsPanelCoordinator.ts#L200)
+Defined in: [visualizations/StatsPanelCoordinator.ts:204](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/StatsPanelCoordinator.ts#L204)
 
 Clean up the signal subscription and clear registrations.
 
@@ -71,7 +71,7 @@ Clean up the signal subscription and clear registrations.
 
 > **get**(`columnName`): [`BaseStatsPanel`](BaseStatsPanel.md) \| `undefined`
 
-Defined in: [visualizations/StatsPanelCoordinator.ts:100](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/visualizations/StatsPanelCoordinator.ts#L100)
+Defined in: [visualizations/StatsPanelCoordinator.ts:100](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/StatsPanelCoordinator.ts#L100)
 
 Get the panel registered for a column, or undefined.
 
@@ -91,7 +91,7 @@ Get the panel registered for a column, or undefined.
 
 > **has**(`columnName`): `boolean`
 
-Defined in: [visualizations/StatsPanelCoordinator.ts:105](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/visualizations/StatsPanelCoordinator.ts#L105)
+Defined in: [visualizations/StatsPanelCoordinator.ts:105](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/StatsPanelCoordinator.ts#L105)
 
 True if a panel is registered for the column.
 
@@ -111,7 +111,7 @@ True if a panel is registered for the column.
 
 > **register**(`columnName`, `panel`): `void`
 
-Defined in: [visualizations/StatsPanelCoordinator.ts:89](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/visualizations/StatsPanelCoordinator.ts#L89)
+Defined in: [visualizations/StatsPanelCoordinator.ts:89](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/StatsPanelCoordinator.ts#L89)
 
 Register a panel for filter-broadcast updates. Same-column re-register replaces.
 
@@ -135,7 +135,7 @@ Register a panel for filter-broadcast updates. Same-column re-register replaces.
 
 > **syncExistingFilters**(`filters`): `Promise`\<`void`\>
 
-Defined in: [visualizations/StatsPanelCoordinator.ts:120](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/visualizations/StatsPanelCoordinator.ts#L120)
+Defined in: [visualizations/StatsPanelCoordinator.ts:120](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/StatsPanelCoordinator.ts#L120)
 
 Re-broadcast the current filter array to every registered panel.
 Returns a promise that resolves once every panel's `updateFilters` call
@@ -163,7 +163,7 @@ coordinator was created or the panel was registered.
 
 > **unregister**(`columnName`): `void`
 
-Defined in: [visualizations/StatsPanelCoordinator.ts:95](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/visualizations/StatsPanelCoordinator.ts#L95)
+Defined in: [visualizations/StatsPanelCoordinator.ts:95](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/StatsPanelCoordinator.ts#L95)
 
 Unregister a panel. Idempotent.
 

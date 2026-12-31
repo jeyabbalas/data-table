@@ -6,12 +6,15 @@
 
 # Interface: RangeFilter
 
-Defined in: [filters/FilterTypes.ts:16](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterTypes.ts#L16)
+Defined in: [filters/FilterTypes.ts:19](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L19)
 
 Range (`min` ≤ x ≤ `max` by default) filter on a numeric, date, time or
 interval column. Bounds may be widened to strict comparisons via `maxInclusive` /
 `minExclusive`. Constructed by histogram brushing or explicit
 `actions.addFilter({ type: 'range', … })` calls.
+
+On an integer or DECIMAL column, give a bound with more digits than a
+JavaScript number holds as text: see [PointFilter.value](PointFilter.md#value).
 
 ## Properties
 
@@ -19,7 +22,7 @@ interval column. Bounds may be widened to strict comparisons via `maxInclusive` 
 
 > **column**: `string`
 
-Defined in: [filters/FilterTypes.ts:18](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterTypes.ts#L18)
+Defined in: [filters/FilterTypes.ts:21](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L21)
 
 ***
 
@@ -27,7 +30,7 @@ Defined in: [filters/FilterTypes.ts:18](https://github.com/jeyabbalas/data-table
 
 > **max**: `string` \| `number` \| `Date`
 
-Defined in: [filters/FilterTypes.ts:20](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterTypes.ts#L20)
+Defined in: [filters/FilterTypes.ts:23](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L23)
 
 ***
 
@@ -35,7 +38,7 @@ Defined in: [filters/FilterTypes.ts:20](https://github.com/jeyabbalas/data-table
 
 > `optional` **maxInclusive?**: `boolean`
 
-Defined in: [filters/FilterTypes.ts:22](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterTypes.ts#L22)
+Defined in: [filters/FilterTypes.ts:25](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L25)
 
 When true, upper bound uses <= instead of <. Used for last histogram bin.
 
@@ -45,7 +48,7 @@ When true, upper bound uses <= instead of <. Used for last histogram bin.
 
 > **min**: `string` \| `number` \| `Date`
 
-Defined in: [filters/FilterTypes.ts:19](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterTypes.ts#L19)
+Defined in: [filters/FilterTypes.ts:22](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L22)
 
 ***
 
@@ -53,7 +56,7 @@ Defined in: [filters/FilterTypes.ts:19](https://github.com/jeyabbalas/data-table
 
 > `optional` **minExclusive?**: `boolean`
 
-Defined in: [filters/FilterTypes.ts:24](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterTypes.ts#L24)
+Defined in: [filters/FilterTypes.ts:27](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L27)
 
 When true, lower bound uses > instead of >=. Used for strict greater-than filters.
 
@@ -63,7 +66,7 @@ When true, lower bound uses > instead of >=. Used for strict greater-than filter
 
 > **type**: `"range"`
 
-Defined in: [filters/FilterTypes.ts:17](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterTypes.ts#L17)
+Defined in: [filters/FilterTypes.ts:20](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L20)
 
 ***
 
@@ -71,7 +74,7 @@ Defined in: [filters/FilterTypes.ts:17](https://github.com/jeyabbalas/data-table
 
 > `optional` **valueType?**: `"time"` \| `"interval"`
 
-Defined in: [filters/FilterTypes.ts:51](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterTypes.ts#L51)
+Defined in: [filters/FilterTypes.ts:54](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L54)
 
 How the bounds are compared. Left out, they are compared with the
 column's value: `"col" >= '…'`.

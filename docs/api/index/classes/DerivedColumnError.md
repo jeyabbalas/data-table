@@ -6,7 +6,7 @@
 
 # Class: DerivedColumnError
 
-Defined in: [core/errors.ts:189](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L189)
+Defined in: [core/errors.ts:189](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/errors.ts#L189)
 
 Derived-column expression / vector / lifecycle error.
 
@@ -35,7 +35,7 @@ if (!result.success && result.error.code === 'DEPENDENTS_INCOMPATIBLE') {
 
 > **new DerivedColumnError**(`message`, `options?`): `DerivedColumnError`
 
-Defined in: [core/errors.ts:190](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L190)
+Defined in: [core/errors.ts:190](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/errors.ts#L190)
 
 #### Parameters
 
@@ -61,7 +61,7 @@ Defined in: [core/errors.ts:190](https://github.com/jeyabbalas/data-table/blob/d
 
 > `readonly` **code**: `string`
 
-Defined in: [core/errors.ts:56](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L56)
+Defined in: [core/errors.ts:56](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/errors.ts#L56)
 
 #### Inherited from
 
@@ -73,7 +73,7 @@ Defined in: [core/errors.ts:56](https://github.com/jeyabbalas/data-table/blob/d8
 
 > `readonly` `optional` **details?**: `Record`\<`string`, `unknown`\>
 
-Defined in: [core/errors.ts:57](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L57)
+Defined in: [core/errors.ts:57](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/errors.ts#L57)
 
 #### Inherited from
 
@@ -85,7 +85,7 @@ Defined in: [core/errors.ts:57](https://github.com/jeyabbalas/data-table/blob/d8
 
 > **toJSON**(): `object`
 
-Defined in: [core/errors.ts:66](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/errors.ts#L66)
+Defined in: [core/errors.ts:66](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/errors.ts#L66)
 
 #### Returns
 

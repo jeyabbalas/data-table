@@ -11,7 +11,7 @@
 
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { settle } from './helpers/demo';
+import { restingScrollLeft, settle } from './helpers/demo';
 import {
   HOST_ID,
   type TestWindow,
@@ -83,10 +83,11 @@ test('a scroll back and forth across a column or two leaves the mounted columns 
   for (const dx of [150, -150, 300, -300, 150, -150]) {
     await page.mouse.wheel(dx, 0);
     await page.waitForTimeout(50);
+    await restingScrollLeft(page, `#${HOST_ID} .dt-body-scroll`);
   }
   const report = await probe(page, 'windowReport');
   expect(report.breaches).toEqual([]);
-  expect(report.changes).toBe(0);
+  expect(report.changes).toEqual([]);
 });
 
 test("the cursor's column stays mounted wherever the view goes, and so does a focused cell's", async ({

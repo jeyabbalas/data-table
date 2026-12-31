@@ -25,6 +25,24 @@
   container-name: dt-root;
 }
 
+/* What a page sets for its own text is inherited: many starter templates
+   center it, which centered the headers and every text cell. The table and
+   what it mounts outside itself start from the browser's defaults. */
+.dt-root,
+.dt-table-wrapper,
+.dt-derived-modal-dialog,
+.dt-sql-filter-modal-dialog,
+.dt-export-dialog,
+.dt-annotation-popover,
+.dt-col-tooltip {
+  text-align: start;
+  text-transform: none;
+  letter-spacing: normal;
+  word-spacing: normal;
+  white-space: normal;
+  font-style: normal;
+}
+
 /* ===========================================
    Grid (ARIA role="grid" — the keyboard cursor's tab stop)
    =========================================== */

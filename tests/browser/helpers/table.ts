@@ -17,7 +17,7 @@
  */
 
 import { expect, type Page } from '@playwright/test';
-import { settle } from './demo';
+import { restingScrollLeft, settle } from './demo';
 
 /** Id of the element the table mounts into. */
 export const HOST_ID = 'dt-test-host';
@@ -137,8 +137,12 @@ export interface TableProbes {
    * mounted columns change.
    */
   watchWindow(): void;
-  /** Stop {@link TableProbes.watchWindow}: the frames that failed, and the changes seen. */
-  windowReport(): { breaches: string[]; changes: number; frames: number };
+  /**
+   * Stop {@link TableProbes.watchWindow}: the frames that failed, and the
+   * changes seen, each as where the body was and the first and last column
+   * then mounted.
+   */
+  windowReport(): { breaches: string[]; changes: string[]; frames: number };
   /** Body rows with data, and the cells in them. */
   bodyCells(): { rows: number; cells: number };
   /**
@@ -316,7 +320,7 @@ export async function mountTable(page: Page, options: MountOptions = {}): Promis
     let windowWatch: {
       active: boolean;
       breaches: string[];
-      changes: number;
+      changes: string[];
       frames: number;
       stop: () => void;
     } | null = null;
@@ -470,9 +474,12 @@ export async function mountTable(page: Page, options: MountOptions = {}): Promis
         const state = {
           active: true,
           breaches: [] as string[],
-          changes: 0,
+          changes: [] as string[],
           frames: 0,
-          stop: published.subscribe(() => state.changes++),
+          stop: published.subscribe((list) => {
+            const left = q('.dt-body-scroll')!.scrollLeft;
+            state.changes.push(`at ${left}px: ${list[0]} to ${list.at(-1)}`);
+          }),
         };
         windowWatch = state;
         const frame = () => {
@@ -522,7 +529,7 @@ export async function mountTable(page: Page, options: MountOptions = {}): Promis
       windowReport() {
         const state = windowWatch;
         windowWatch = null;
-        if (!state) return { breaches: [], changes: 0, frames: 0 };
+        if (!state) return { breaches: [], changes: [], frames: 0 };
         state.active = false;
         state.stop();
         return { breaches: state.breaches, changes: state.changes, frames: state.frames };
@@ -649,14 +656,24 @@ export async function wheelBy(
     await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 60));
   }
 
-  const start = (await probe(page, 'scroll')).left;
+  const body = `#${HOST_ID} .dt-body-scroll`;
+  const start = await restingScrollLeft(page, body);
   let last = start;
+  const left = () => Math.abs(dx) - Math.abs(last - start);
   let lastMoved = Date.now();
-  while (Math.abs(last - start) < Math.abs(dx) - 0.5) {
-    const remaining = Math.abs(dx) - Math.abs(last - start);
-    await page.mouse.wheel(Math.sign(dx) * Math.max(1, Math.min(maxStep, remaining)), 0);
-    await page.waitForTimeout(16);
-    const now = (await probe(page, 'scroll')).left;
+  // Ask for what is left and no more, then see where it came to rest: on a
+  // slow machine an animated scroll lags behind, and more wheeling meanwhile
+  // takes it too far.
+  while (left() > 0.5) {
+    for (let asked = 0; asked < left();) {
+      const step = Math.max(1, Math.min(maxStep, left() - asked));
+      await page.mouse.wheel(Math.sign(dx) * step, 0);
+      asked += step;
+      await page.waitForTimeout(16);
+      const now = (await probe(page, 'scroll')).left;
+      if (Math.abs(now - start) >= Math.abs(dx) - 0.5) break;
+    }
+    const now = await restingScrollLeft(page, body);
     if (now !== last) {
       last = now;
       lastMoved = Date.now();
@@ -666,17 +683,6 @@ export async function wheelBy(
     }
   }
   expect(last, 'the wheel did not move the table').not.toBe(start);
-  // A wheel scroll can animate; measure only once it has stopped.
-  await expect
-    .poll(
-      async () => {
-        const before = (await probe(page, 'scroll')).left;
-        await page.waitForTimeout(50);
-        return (await probe(page, 'scroll')).left === before;
-      },
-      { timeout: 5_000 },
-    )
-    .toBe(true);
   await settle(page);
 }
 

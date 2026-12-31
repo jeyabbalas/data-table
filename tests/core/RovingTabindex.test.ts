@@ -3,6 +3,7 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { RovingTabindex } from '@/core/RovingTabindex';
+import { intoShadowRoot } from '../helpers/shadow';
 
 /**
  * jsdom cannot observe sequential focus navigation, so nothing here can prove
@@ -356,6 +357,21 @@ describe('RovingTabindex', () => {
       roving.refresh({ restoreFocus: true });
 
       expect(document.activeElement).toBe(buttons[0]);
+
+      roving.destroy();
+    });
+
+    it('sees focus that is still inside the toolbar in a shadow root too', () => {
+      const { toolbar, buttons } = makeToolbar(3);
+      toolbar.tabIndex = -1;
+      const shadow = intoShadowRoot(toolbar);
+      const roving = new RovingTabindex(toolbar);
+
+      // On the toolbar itself, none of its controls.
+      toolbar.focus();
+      buttons[2]!.remove();
+      roving.refresh({ restoreFocus: true });
+      expect(shadow.activeElement).toBe(toolbar);
 
       roving.destroy();
     });

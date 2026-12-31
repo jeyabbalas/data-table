@@ -525,9 +525,10 @@ the table's DOM. Why:
    restore it on close.
 
 [`ModalHost`](../../src/core/ModalHost.ts) manages the portal: it appends
-the modal root to `portalTarget` (defaults to `document.body`), copies
-the owning table's `data-dt-color-scheme` attribute so portalled modals
-stay in light/dark sync, and sets `role="dialog"` with a focus trap.
+the modal root to `portalTarget` (defaults to `document.body`, or the
+page's modal `<dialog>` around the table), copies the owning table's
+`data-dt-color-scheme` attribute so portalled modals stay in light/dark sync,
+and sets `role="dialog"` with a focus trap.
 
 ## Derived columns: DuckDB VIEW reconciliation
 

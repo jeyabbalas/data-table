@@ -6,7 +6,7 @@
 
 # Class: StateActions
 
-Defined in: [core/Actions.ts:261](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L261)
+Defined in: [core/Actions.ts:295](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L295)
 
 StateActions class provides methods to manipulate TableState.
 
@@ -46,7 +46,7 @@ await table.actions.addDerivedColumn({
 
 > **new StateActions**(`state`, `bridge`, `undoManager?`): `StateActions`
 
-Defined in: [core/Actions.ts:320](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L320)
+Defined in: [core/Actions.ts:364](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L364)
 
 #### Parameters
 
@@ -72,7 +72,7 @@ Defined in: [core/Actions.ts:320](https://github.com/jeyabbalas/data-table/blob/
 
 > **addDerivedColumn**(`def`): `Promise`\<\{ `error?`: `string`; `success`: `boolean`; \}\>
 
-Defined in: [core/Actions.ts:2267](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L2267)
+Defined in: [core/Actions.ts:2469](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L2469)
 
 Add a derived column (expression or vector), last in the column order.
 Validates name uniqueness, creates VIEW, updates state.
@@ -110,7 +110,7 @@ data is loaded before the add has landed.
 
 > **addFilter**(`filter`): `void`
 
-Defined in: [core/Actions.ts:1312](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L1312)
+Defined in: [core/Actions.ts:1500](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L1500)
 
 Add or update a filter
 
@@ -135,7 +135,7 @@ filter in force: see [StateActions.showAnnotatedRows](#showannotatedrows).
 
 > **addNestedFieldColumn**(`column`, `path`, `options?`): `Promise`\<\{ `error?`: `string`; `name?`: `string`; `success`: `boolean`; \}\>
 
-Defined in: [core/Actions.ts:2439](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L2439)
+Defined in: [core/Actions.ts:2641](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L2641)
 
 Add a column that reads one part of a nested or JSON column: a struct's
 field, a list's or array's element, a map's value, a union's member, a
@@ -221,7 +221,7 @@ if (!result.success) console.warn(result.error);
 
 > **addRawSQLFilter**(`sql`, `label?`): `string`
 
-Defined in: [core/Actions.ts:1568](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L1568)
+Defined in: [core/Actions.ts:1755](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L1755)
 
 Add a raw SQL filter. Does NOT re-validate — caller is responsible
 for validation (see [validateSQLFilter](#validatesqlfilter)). Creates a RawSQLFilter
@@ -259,7 +259,7 @@ The filter's unique id
 
 > **addToSort**(`column`): `void`
 
-Defined in: [core/Actions.ts:1722](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L1722)
+Defined in: [core/Actions.ts:1909](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L1909)
 
 Add column to multi-sort (Cmd/Ctrl+click on a sort button, Shift+Enter on a header)
 
@@ -281,7 +281,7 @@ If column is already in sort, toggles its direction or removes it.
 
 > **beginColumnLayoutChange**(): `void`
 
-Defined in: [core/Actions.ts:841](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L841)
+Defined in: [core/Actions.ts:980](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L980)
 
 Open a column-layout gesture: the whole of it becomes one undo entry.
 
@@ -320,7 +320,7 @@ actions.endColumnLayoutChange(); // one Ctrl+Z undoes both
 
 > **beginColumnWidthChange**(): `void`
 
-Defined in: [core/Actions.ts:896](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L896)
+Defined in: [core/Actions.ts:1036](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L1036)
 
 Begin a column width drag sequence.
 Captures state once at drag start for undo.
@@ -342,7 +342,7 @@ the mouse path picks up the "push only if something changed" guard too.
 
 > **cancelColumnLayoutChange**(): `void`
 
-Defined in: [core/Actions.ts:878](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L878)
+Defined in: [core/Actions.ts:1018](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L1018)
 
 Abandon an open column-layout gesture, restoring the state it opened on.
 
@@ -364,7 +364,7 @@ a cancelled gesture never happened. No-op when no gesture is open.
 
 > **clearFilters**(): `void`
 
-Defined in: [core/Actions.ts:1361](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L1361)
+Defined in: [core/Actions.ts:1549](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L1549)
 
 Clear all filters
 
@@ -383,7 +383,7 @@ when it actually changes, so this is idempotent in the same way
 
 > **clearFocusedCell**(): `void`
 
-Defined in: [core/Actions.ts:3419](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L3419)
+Defined in: [core/Actions.ts:3667](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L3667)
 
 Clear focused cell.
 
@@ -397,7 +397,7 @@ Clear focused cell.
 
 > **clearSelection**(): `void`
 
-Defined in: [core/Actions.ts:3348](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L3348)
+Defined in: [core/Actions.ts:3596](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L3596)
 
 Clear all row selection, and forget the row a `'range'` selection runs
 from.
@@ -412,7 +412,7 @@ from.
 
 > **clearSort**(): `void`
 
-Defined in: [core/Actions.ts:1749](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L1749)
+Defined in: [core/Actions.ts:1936](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L1936)
 
 Clear all sorting
 
@@ -426,7 +426,7 @@ Clear all sorting
 
 > **endColumnLayoutChange**(): `void`
 
-Defined in: [core/Actions.ts:859](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L859)
+Defined in: [core/Actions.ts:999](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L999)
 
 Commit an open column-layout gesture, pushing one undo entry.
 
@@ -450,7 +450,7 @@ no gesture is open.
 
 > **endColumnWidthChange**(): `void`
 
-Defined in: [core/Actions.ts:907](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L907)
+Defined in: [core/Actions.ts:1047](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L1047)
 
 End a column width drag sequence.
 Pushes the pre-drag snapshot to the undo stack, unless the drag was a
@@ -470,7 +470,7 @@ no-op.
 
 > **getCellValue**(`rowId`, `column`, `options?`): `Promise`\<`unknown`\>
 
-Defined in: [core/Actions.ts:3201](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L3201)
+Defined in: [core/Actions.ts:3449](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L3449)
 
 Read one cell's value, exactly: the value in column `column` of the row
 whose `__rowid__` is `rowId`, from the current effective table (the
@@ -576,6 +576,12 @@ await table.actions.getCellValue(3, 'big_ints');
 
 #### Throws
 
+`QueryError` with `code: 'QUERY_RUNTIME'` when DuckDB returns an
+  error, or the JSON text it wrote for a nested value cannot be read to
+  its end: a part of a value is never returned as the whole.
+
+#### Throws
+
 `DestroyedError` if the table was destroyed before or during the
   call.
 
@@ -585,7 +591,7 @@ await table.actions.getCellValue(3, 'big_ints');
 
 > **getColumnHeaderTooltip**(`column`): [`ColumnHeaderTooltipContent`](../../index/interfaces/ColumnHeaderTooltipContent.md) \| `null`
 
-Defined in: [core/Actions.ts:2113](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L2113)
+Defined in: [core/Actions.ts:2300](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L2300)
 
 Get the app-controlled tooltip content for a column header, or `null`
 if unset. Always returns the normalized object form, even when the
@@ -607,7 +613,7 @@ setter was called with the string shorthand.
 
 > **getColumnValues**(`name`, `opts?`): `Promise`\<`unknown`[] \| `Int32Array`\<`ArrayBufferLike`\> \| `Float64Array`\<`ArrayBufferLike`\> \| `BigInt64Array`\<`ArrayBufferLike`\>\>
 
-Defined in: [core/Actions.ts:3002](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L3002)
+Defined in: [core/Actions.ts:3243](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L3243)
 
 Return the values of a single column as an in-memory array, honoring the
 current effective table (base or derived-column VIEW), the requested
@@ -617,6 +623,8 @@ Values are returned in stable `__rowid__` order for `scope: 'all'` and
 `scope: 'filtered'`. For `scope: 'selected'` the values are returned in
 positional order within the current filter/sort view (same semantics as
 the export "selected rows" scope) — not strict selection insertion order.
+Every call reads from DuckDB: no result is kept in the query cache.
+
 With an annotated filter in force ([StateActions.showAnnotatedRows](#showannotatedrows)),
 a `'filtered'` read keeps the rows the annotations in the store single
 out, even in the moment before the view catches up with a change to
@@ -723,13 +731,19 @@ const prices = await table.actions.getColumnValues('prices', { limit: 3 });
   while the schema still names the column, which a table built by
   `createDataTable` never leaves.
 
+#### Throws
+
+`QueryError` with `code: 'QUERY_RUNTIME'` when DuckDB returns an
+  error, or the JSON text it wrote for a nested value cannot be read to
+  its end: a part of a value is never returned as the whole.
+
 ***
 
 ### getCompletionContext()
 
 > **getCompletionContext**(): [`CompletionContext`](../../index/interfaces/CompletionContext.md)
 
-Defined in: [core/Actions.ts:3265](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L3265)
+Defined in: [core/Actions.ts:3513](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L3513)
 
 Get completion context for expression editor autocompletion.
 
@@ -743,7 +757,7 @@ Get completion context for expression editor autocompletion.
 
 > **getFiltersSQL**(): `string`
 
-Defined in: [core/Actions.ts:1677](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L1677)
+Defined in: [core/Actions.ts:1864](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L1864)
 
 Get the complete WHERE clause SQL for all active filters.
 Convenience method for downstream apps that need the raw SQL string.
@@ -765,7 +779,7 @@ then, the clause fails or keeps the rows of annotations since changed.
 
 > **getRawSQLFilters**(): [`RawSQLFilter`](../../index/interfaces/RawSQLFilter.md)[]
 
-Defined in: [core/Actions.ts:1630](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L1630)
+Defined in: [core/Actions.ts:1817](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L1817)
 
 Get all active raw SQL filters. Convenience getter.
 
@@ -779,7 +793,7 @@ Get all active raw SQL filters. Convenience getter.
 
 > **getUndoManager**(): [`UndoManager`](UndoManager.md) \| `undefined`
 
-Defined in: [core/Actions.ts:912](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L912)
+Defined in: [core/Actions.ts:1052](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L1052)
 
 Get the UndoManager instance, if one was provided
 
@@ -793,7 +807,7 @@ Get the UndoManager instance, if one was provided
 
 > **hideAnnotatedRows**(): `void`
 
-Defined in: [core/Actions.ts:1498](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L1498)
+Defined in: [core/Actions.ts:1685](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L1685)
 
 Stop showing only the annotated rows: remove the annotated filter that
 [StateActions.showAnnotatedRows](#showannotatedrows) added, as one undo entry. With
@@ -821,7 +835,7 @@ table.actions.hideAnnotatedRows();
 
 > **hideColumn**(`column`): `void`
 
-Defined in: [core/Actions.ts:1762](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L1762)
+Defined in: [core/Actions.ts:1949](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L1949)
 
 Hide a column, recording its neighbors for intelligent restore
 
@@ -841,7 +855,7 @@ Hide a column, recording its neighbors for intelligent restore
 
 > **loadData**(`source`, `options?`): `Promise`\<`void`\>
 
-Defined in: [core/Actions.ts:1015](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L1015)
+Defined in: [core/Actions.ts:1162](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L1162)
 
 Load data from a file or URL
 
@@ -877,11 +891,11 @@ Loading options (tableName, format)
 
 > **loadFilterPreset**(`filters`, `sortColumns?`): `void`
 
-Defined in: [core/Actions.ts:1393](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L1393)
+Defined in: [core/Actions.ts:1583](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L1583)
 
 Load a filter preset: replace all filters (and optionally sort) in one
-undo step. Uses suppressUndoCapture + batch() so Ctrl+Z restores the
-entire pre-load state atomically.
+undo step, in one batch, so Ctrl+Z restores the entire pre-load state
+atomically.
 
 The filters get the `valueType` they need on this table, as a session
 restore gives them (`normalizeRestoredFilters`). A point, set or not-set
@@ -892,8 +906,10 @@ filter on a TIME WITH TIME ZONE column whose bounds have no offset is
 given `valueType: 'time'`, so that it compares the time of day its
 column's chart shows rather than the instant; and a range filter's
 `valueType: 'time'` on a column that is not TIME or TIME WITH TIME ZONE,
-where the cast would fail every query, goes. An annotated filter keeps
-the annotated rows of this table, whichever table it was saved on.
+where the cast would fail every query, goes. A number given as text
+that is out of its column's range is a `number`, for the same reason. An
+annotated filter keeps the annotated rows of this table, whichever table
+it was saved on.
 
 Columns the preset does not carry forward have lost their filter, so they
 are notified — outside the suppression window, since the callback may
@@ -919,7 +935,7 @@ legitimately want to record an undo entry of its own.
 
 > **nextAnnotation**(`options?`): `Promise`\<[`AnnotationNavigationResult`](../../index/interfaces/AnnotationNavigationResult.md) \| `null`\>
 
-Defined in: [core/Actions.ts:3484](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L3484)
+Defined in: [core/Actions.ts:3732](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L3732)
 
 Move the cursor to the next annotation in the view, as filtered and
 sorted, and scroll it into view: the next annotated cell of the
@@ -991,7 +1007,7 @@ await table.actions.nextAnnotation({ severities: ['error'], wrap: false });
 
 > **previousAnnotation**(`options?`): `Promise`\<[`AnnotationNavigationResult`](../../index/interfaces/AnnotationNavigationResult.md) \| `null`\>
 
-Defined in: [core/Actions.ts:3502](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L3502)
+Defined in: [core/Actions.ts:3750](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L3750)
 
 Move the cursor to the previous annotation in the view: the previous
 annotated cell of the cursor's row, then the previous row with row or
@@ -1025,7 +1041,7 @@ As [nextAnnotation](#nextannotation).
 
 > **redo**(): `Promise`\<`boolean`\>
 
-Defined in: [core/Actions.ts:750](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L750)
+Defined in: [core/Actions.ts:885](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L885)
 
 Redo the last undone action. Returns true if state was restored.
 Async because derived column changes require DuckDB VIEW reconciliation.
@@ -1046,7 +1062,7 @@ Runs in its turn, as [undo](#undo) does.
 
 > **removeDerivedColumn**(`name`): `Promise`\<`void`\>
 
-Defined in: [core/Actions.ts:2841](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L2841)
+Defined in: [core/Actions.ts:3077](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L3077)
 
 Remove a derived column.
 Cleans up filters, sorts, pins, then delegates to manager.
@@ -1070,7 +1086,7 @@ Runs in its turn, as [addDerivedColumn](#addderivedcolumn) does. Rejects with
 
 > **removeFilter**(`column`, `type?`): `void`
 
-Defined in: [core/Actions.ts:1341](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L1341)
+Defined in: [core/Actions.ts:1529](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L1529)
 
 Remove filter(s) for a column
 
@@ -1104,7 +1120,7 @@ Optional filter type to remove (if not specified, removes all filters for column
 
 > **removeRawSQLFilter**(`id`): `void`
 
-Defined in: [core/Actions.ts:1621](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L1621)
+Defined in: [core/Actions.ts:1808](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L1808)
 
 Remove a raw SQL filter by id.
 Captures undo snapshot before mutation.
@@ -1125,7 +1141,7 @@ Captures undo snapshot before mutation.
 
 > **replaceDerivedColumn**(`name`, `newDef`): `Promise`\<\{ `info`: [`DerivedColumnInfo`](../interfaces/DerivedColumnInfo.md); `success`: `true`; \} \| \{ `error`: [`DerivedColumnError`](../../index/classes/DerivedColumnError.md); `success`: `false`; \}\>
 
-Defined in: [core/Actions.ts:2722](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L2722)
+Defined in: [core/Actions.ts:2932](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L2932)
 
 Replace a derived column at the same name with a new definition.
 
@@ -1139,8 +1155,9 @@ replacement is atomic: if any pre-flight check or the final VIEW recreate
 fails, the column reverts to its prior definition.
 
 The new expression is checked as [addDerivedColumn](#addderivedcolumn) checks one,
-and the filters on the column are dropped as [updateDerivedColumn](#updatederivedcolumn)
-drops them, when its DuckDB type changes.
+and the filters on the column, and on the columns that read it, are
+dropped as [updateDerivedColumn](#updatederivedcolumn) drops them, when their DuckDB
+types change.
 
 #### Parameters
 
@@ -1176,7 +1193,7 @@ if (!result.success && result.error.code === 'DEPENDENTS_INCOMPATIBLE') {
 
 > **resetColumnWidth**(`column`): `void`
 
-Defined in: [core/Actions.ts:2045](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L2045)
+Defined in: [core/Actions.ts:2232](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L2232)
 
 Reset column width to default
 
@@ -1196,7 +1213,7 @@ Reset column width to default
 
 > **resetToInitial**(): `Promise`\<`boolean`\>
 
-Defined in: [core/Actions.ts:931](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L931)
+Defined in: [core/Actions.ts:1072](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L1072)
 
 Reset to the state the table had once its data loaded. Without a saved
 session that is no filters, no sort, and the columns as loaded; after a
@@ -1207,7 +1224,8 @@ clears the undo/redo stacks. Returns true if state was restored.
 
 Runs in its turn, after the derived-column changes asked for before it
 (see [undo](#undo)). Resolves `false`, restoring nothing, while a load is
-under way, and when new data is loaded before it has run.
+under way, and when new data is loaded before it has run. An edit made
+while DuckDB drops the derived columns is kept, as during an undo.
 
 #### Returns
 
@@ -1224,7 +1242,7 @@ under way, and when new data is loaded before it has run.
 
 > **revealRow**(`rowId`, `column?`, `options?`): `Promise`\<[`RevealRowResult`](../../index/interfaces/RevealRowResult.md) \| `null`\>
 
-Defined in: [core/Actions.ts:3544](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L3544)
+Defined in: [core/Actions.ts:3792](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L3792)
 
 Scroll the row whose `__rowid__` is `rowId` into view in the view as
 filtered and sorted, and, with `focus` (the default), put the cursor on
@@ -1300,7 +1318,7 @@ await table.actions.revealRow(42n, undefined, { align: 'start', focus: false });
 
 > **selectAll**(): `void`
 
-Defined in: [core/Actions.ts:3374](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L3374)
+Defined in: [core/Actions.ts:3622](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L3622)
 
 Select the rows of the current view: positions `0 … n−1`, where `n` is
 `state.filteredRows` while a filter is active and `state.totalRows`
@@ -1334,7 +1352,7 @@ table.actions.addFilter({ type: 'set', column: 'country', values: ['US', 'CA'] }
 
 > **selectRow**(`index`, `mode?`): `void`
 
-Defined in: [core/Actions.ts:3293](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L3293)
+Defined in: [core/Actions.ts:3541](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L3541)
 
 Select a row
 
@@ -1366,7 +1384,7 @@ Selection mode:
 
 > **setColumnHeaderTooltip**(`column`, `content`): `void`
 
-Defined in: [core/Actions.ts:2093](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L2093)
+Defined in: [core/Actions.ts:2280](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L2280)
 
 Set or clear an app-controlled tooltip rendered as a styled popover on
 the column-header name span.
@@ -1428,7 +1446,7 @@ table.actions.setColumnHeaderTooltip('age', null);
 
 > **setColumnOrder**(`columns`): `void`
 
-Defined in: [core/Actions.ts:1945](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L1945)
+Defined in: [core/Actions.ts:2133](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L2133)
 
 Set the column order
 
@@ -1439,7 +1457,8 @@ puts one after an unpinned column has it moved to the pinned block, and
 `pinnedColumns` takes the block's new order, so a pinned column hidden
 and shown again goes back to its place in it. A name given twice counts
 once, at its first place: the table has one header and one place for
-it.
+it. A name the table does not have is ignored: an order saved earlier may
+name a column the data has since lost.
 
 #### Parameters
 
@@ -1457,7 +1476,7 @@ it.
 
 > **setColumnWidth**(`column`, `width`): `void`
 
-Defined in: [core/Actions.ts:2035](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L2035)
+Defined in: [core/Actions.ts:2222](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L2222)
 
 Set column width
 
@@ -1481,7 +1500,7 @@ Set column width
 
 > **setFocusedCell**(`cell`): `void`
 
-Defined in: [core/Actions.ts:3411](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L3411)
+Defined in: [core/Actions.ts:3659](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L3659)
 
 Set focused cell for keyboard navigation. Not undoable.
 
@@ -1501,7 +1520,7 @@ Set focused cell for keyboard navigation. Not undoable.
 
 > **setHoveredColumn**(`column`): `void`
 
-Defined in: [core/Actions.ts:3399](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L3399)
+Defined in: [core/Actions.ts:3647](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L3647)
 
 Set hovered column
 
@@ -1521,7 +1540,7 @@ Set hovered column
 
 > **setHoveredRow**(`index`): `void`
 
-Defined in: [core/Actions.ts:3391](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L3391)
+Defined in: [core/Actions.ts:3639](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L3639)
 
 Set hovered row
 
@@ -1541,7 +1560,7 @@ Set hovered row
 
 > **setOnDerivedChange**(`callback`): `void`
 
-Defined in: [core/Actions.ts:678](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L678)
+Defined in: [core/Actions.ts:807](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L807)
 
 Register a callback fired for each derived-column lifecycle event
 (add / remove / update / replace). Used by the DataTable facade to
@@ -1563,7 +1582,7 @@ emit the `derivedChange` event with the right `kind` discriminator.
 
 > **setOnFilterRemove**(`callback`): `void`
 
-Defined in: [core/Actions.ts:668](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L668)
+Defined in: [core/Actions.ts:797](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L797)
 
 Set a callback invoked once for each column that loses its filter.
 Use this to clear state that tracks a filter but does not live in the
@@ -1611,7 +1630,7 @@ no-op rather than a second undo entry and a second filter cycle.
 
 > **setSort**(`columns`): `void`
 
-Defined in: [core/Actions.ts:1688](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L1688)
+Defined in: [core/Actions.ts:1875](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L1875)
 
 Set sort columns directly
 
@@ -1631,7 +1650,7 @@ Set sort columns directly
 
 > **showAllColumns**(): `void`
 
-Defined in: [core/Actions.ts:1848](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L1848)
+Defined in: [core/Actions.ts:2035](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L2035)
 
 Show all hidden columns, restoring them in columnOrder
 
@@ -1645,7 +1664,7 @@ Show all hidden columns, restoring them in columnOrder
 
 > **showAnnotatedRows**(`options?`): `void`
 
-Defined in: [core/Actions.ts:1455](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L1455)
+Defined in: [core/Actions.ts:1642](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L1642)
 
 Show only the rows that have annotations: the rows with a row-scope or a
 cell-scope annotation in `table.annotations`, of the severities given,
@@ -1711,7 +1730,7 @@ table.actions.showAnnotatedRows({ severities: ['error', 'warning'] });
 
 > **showColumn**(`column`): `void`
 
-Defined in: [core/Actions.ts:1790](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L1790)
+Defined in: [core/Actions.ts:1977](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L1977)
 
 Show a hidden column using neighbor-aware restore logic
 
@@ -1731,7 +1750,7 @@ Show a hidden column using neighbor-aware restore logic
 
 > **toggleColumnPin**(`column`): `void`
 
-Defined in: [core/Actions.ts:1978](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L1978)
+Defined in: [core/Actions.ts:2168](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L2168)
 
 Toggle column pin status
 
@@ -1755,7 +1774,7 @@ Also updates columnOrder and visibleColumns to reflect the new position.
 
 > **toggleSort**(`column`): `void`
 
-Defined in: [core/Actions.ts:1699](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L1699)
+Defined in: [core/Actions.ts:1886](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L1886)
 
 Toggle sort for a single column (cycles: none → asc → desc → none)
 
@@ -1777,7 +1796,7 @@ Replaces any existing sort with the new column.
 
 > **undo**(): `Promise`\<`boolean`\>
 
-Defined in: [core/Actions.ts:738](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L738)
+Defined in: [core/Actions.ts:873](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L873)
 
 Undo the last undoable action. Returns true if state was restored.
 Async because derived column changes require DuckDB VIEW reconciliation.
@@ -1787,6 +1806,12 @@ has landed and pushed its undo entry: an undo pressed while an add runs
 undoes the add. Resolves `false`, restoring nothing, while another undo
 or redo waits or runs, while a load is under way (it would undo the
 session the load restores), and when new data is loaded before its turn.
+
+An edit made while DuckDB rebuilds the derived columns, such as a filter
+added meanwhile, is kept, unless it is of a column the undo takes away,
+and has its own undo entry, after the undo: the next undo takes it back,
+and, as after any edit, there is nothing to redo. An edit made while a
+load runs has none.
 
 #### Returns
 
@@ -1803,7 +1828,7 @@ session the load restores), and when new data is loaded before its turn.
 
 > **updateDerivedColumn**(`oldName`, `def`): `Promise`\<\{ `error?`: `string`; `success`: `boolean`; \}\>
 
-Defined in: [core/Actions.ts:2531](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L2531)
+Defined in: [core/Actions.ts:2735](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L2735)
 
 Update a derived column's expression, name, or values.
 Handles rename (updates all state references) and type change (removes stale filters).
@@ -1817,7 +1842,9 @@ The filters on the column are dropped when its DuckDB type changes
 (`ColumnSchema.originalType`), since DuckDB casts their values to it: a
 VARCHAR made JSON would read a filter's `'active'` as malformed JSON.
 An integer of another width, or a DECIMAL of another precision or scale,
-keeps them: DuckDB compares numbers with those by value.
+keeps them: DuckDB compares numbers with those by value. The columns that
+read the column get their new types too, and the filters on them are
+dropped by the same rule.
 
 Runs in its turn, as [addDerivedColumn](#addderivedcolumn) does: a rename to a name an
 add ahead of it takes gets `already exists`.
@@ -1842,7 +1869,7 @@ add ahead of it takes gets `already exists`.
 
 > **updateRawSQLFilter**(`id`, `sql`, `label?`): `void`
 
-Defined in: [core/Actions.ts:1594](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L1594)
+Defined in: [core/Actions.ts:1781](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L1781)
 
 Update an existing raw SQL filter's SQL and/or label.
 Does NOT re-validate. Finds by id, replaces in state.filters.
@@ -1872,7 +1899,7 @@ Captures undo snapshot before mutation. No-op if filter not found.
 
 > **validateExpression**(`expression`): `Promise`\<\{ `error?`: `string`; `originalType?`: `string`; `type?`: [`DataType`](../../index/type-aliases/DataType.md); `valid`: `boolean`; \}\>
 
-Defined in: [core/Actions.ts:3249](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L3249)
+Defined in: [core/Actions.ts:3497](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L3497)
 
 Validate an expression without adding it. For UI preview.
 
@@ -1897,7 +1924,7 @@ Validate an expression without adding it. For UI preview.
 
 > **validateSQLFilter**(`sql`, `signal?`): `Promise`\<\{ `error?`: `string`; `matchCount?`: `number`; `valid`: `boolean`; \}\>
 
-Defined in: [core/Actions.ts:1639](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Actions.ts#L1639)
+Defined in: [core/Actions.ts:1826](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Actions.ts#L1826)
 
 Validate a SQL WHERE clause fragment. Runs the SQL against DuckDB
 and returns validity, match count, and any error message.

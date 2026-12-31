@@ -6,7 +6,7 @@
 
 # Interface: ParquetExportOptions
 
-Defined in: [export/ParquetExport.ts:22](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/export/ParquetExport.ts#L22)
+Defined in: [export/ParquetExport.ts:24](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/export/ParquetExport.ts#L24)
 
 Options controlling Parquet export behavior
 
@@ -16,7 +16,7 @@ Options controlling Parquet export behavior
 
 > **columns**: `string`[] \| `"all"`
 
-Defined in: [export/ParquetExport.ts:26](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/export/ParquetExport.ts#L26)
+Defined in: [export/ParquetExport.ts:28](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/export/ParquetExport.ts#L28)
 
 Which columns to include
 
@@ -26,6 +26,6 @@ Which columns to include
 
 > **scope**: `"all"` \| `"filtered"` \| `"selected"`
 
-Defined in: [export/ParquetExport.ts:24](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/export/ParquetExport.ts#L24)
+Defined in: [export/ParquetExport.ts:26](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/export/ParquetExport.ts#L26)
 
 Which rows to export

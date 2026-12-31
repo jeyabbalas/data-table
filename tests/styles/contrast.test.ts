@@ -204,6 +204,20 @@ describe('theme tokens — WCAG AA contrast', () => {
       expect(blocks.darkMedia[name], `${name} drifted between the two dark blocks`).toBe(value);
     }
   });
+
+  it('declares every token made of another one where a scheme redeclares colours', () => {
+    // A `var()` in a token is replaced where the token is declared, so on
+    // `:root` alone it keeps the page's colours in a table that forces the
+    // other scheme: hovered annotations read 1.12:1 there.
+    for (const block of ['light', 'dark', 'darkMedia', 'lightRestore'] as const) {
+      for (const [name, value] of Object.entries(blocks[block])) {
+        expect(value, `${name} in the ${block} block belongs in the mixed one`).not.toContain(
+          'var(',
+        );
+      }
+    }
+    expect(Object.keys(blocks.mixed).length).toBeGreaterThan(0);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -412,25 +426,8 @@ describe('component rules — text on an inherited surface', () => {
       );
     });
 
-    // Annotation tints darken on hover through a color-mix() of the tint and
-    // its own border colour, so the foreground has to clear the darker mix
-    // too — the composite no token-level check can see.
-    it.each(['error', 'warning', 'info'] as const)(
-      `annotation %s text clears ${AA_NORMAL_TEXT}:1 on the hovered tint`,
-      (severity) => {
-        expectRatio(
-          token(`--dt-annotation-${severity}-fg`),
-          paintedBy(
-            '05-data-grid.css',
-            `.dt-cell--annotation-${severity}:hover`,
-            'background-color',
-          ),
-          AA_NORMAL_TEXT,
-          `--dt-annotation-${severity}-fg on the hovered tint`,
-          themeName,
-        );
-      },
-    );
+    // An annotated cell under the pointer: `tests/browser/host-styles.spec.ts`,
+    // with the scheme the system has and with the other one forced.
   });
 });
 

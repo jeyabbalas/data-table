@@ -310,6 +310,47 @@ test('the keyboard sees each chip whole: Tab in, the arrows, and the wrap', asyn
   expect(row.left).toBe(0);
 });
 
+test('rows that scroll are no tab stops of their own', async ({ page }) => {
+  await mountTable(page, { columns: 300, width: 1000, height: 600 });
+  await page.evaluate((host) => {
+    const before = document.createElement('input');
+    before.id = 'before';
+    document.getElementById(host)!.before(before);
+  }, HOST_ID);
+  await hide(
+    page,
+    Array.from({ length: 50 }, (_, i) => col(i + 10)),
+  );
+  await page.evaluate(
+    (columns) => {
+      const { actions } = (window as unknown as TestWindow).__dt;
+      for (const column of columns) actions.addFilter({ type: 'not-null', column });
+    },
+    Array.from({ length: 14 }, (_, i) => col(i + 100)),
+  );
+  await settle(page);
+  expect((await strip(page, 'hidden')).max).toBeGreaterThan(0);
+  expect((await strip(page, 'filter')).max).toBeGreaterThan(0);
+
+  await page.locator('#before').focus();
+  const stops: string[] = [];
+  for (let i = 0; i < 9; i++) {
+    await page.keyboard.press('Tab');
+    const stop = await page.evaluate(
+      () => (document.activeElement?.closest('.dt-root') && document.activeElement.className) || '',
+    );
+    if (!stop) break;
+    stops.push(stop.split(' ')[0]!);
+  }
+  expect(stops).toEqual([
+    'dt-filter-expression-btn',
+    'dt-grid',
+    'dt-header-scroll',
+    'dt-body-scroll',
+    'dt-hidden-chip-restore',
+  ]);
+});
+
 test('the filter bar glides to a new filter, and stays put when one changes or goes', async ({
   page,
 }) => {
@@ -350,49 +391,51 @@ test('the filter bar glides to a new filter, and stays put when one changes or g
   expect(between(glide).length).toBeGreaterThan(2);
 });
 
-test('chips of fractional width end whole, clear of "Show all", at a pixel ratio of 1', async ({
-  page,
-}) => {
-  // At a device-pixel ratio of 1 the row scrolls by whole pixels, and to a
-  // whole pixel at most. Rounded toward a chip, or stopped short of the end of
-  // chips of fractional width, it left a fraction of the chip under the
-  // pinned end: past half a pixel at 64.2px, with CI's Linux fonts as here.
-  await mountTable(page, {
-    columns: 300,
-    width: 1000,
-    height: 600,
-    css: '.dt-hidden-chip { width: 64.2px; max-width: none; }',
-  });
-  expect(await page.evaluate(() => devicePixelRatio)).toBe(1);
-  await hide(
-    page,
-    Array.from({ length: 50 }, (_, i) => col(i + 10)),
-  );
-  await settle(page);
-  await still(page, 'hidden');
-  let row = await strip(page, 'hidden');
-  // At the end of the row, give or take the pixel past the last chip.
-  expect(row.max - row.left).toBeLessThanOrEqual(1);
-  expect(row.whole).toContain(col(59));
+test.describe('at a pixel ratio of 1', () => {
+  test.use({ deviceScaleFactor: 1 });
 
-  // A chip added at the end, glided to from the start.
-  await scrollStrip(page, 'hidden', 0);
-  await hide(page, [col(200)]);
-  await still(page, 'hidden');
-  row = await strip(page, 'hidden');
-  expect(row.whole).toContain(col(200));
-
-  // Mid-row, by the keyboard: each chip the arrows reach is whole.
-  await scrollStrip(page, 'hidden', Math.round(row.max / 2) + 0.4);
-  await page.locator(`#${HOST_ID} .dt-hidden-show-all`).focus();
-  await page.keyboard.press('Home');
-  for (let i = 0; i < 20; i++) {
-    await page.keyboard.press('ArrowRight');
-    const name = await page.evaluate(
-      () =>
-        document.activeElement?.closest('.dt-hidden-chip')?.querySelector('.dt-hidden-chip-name')
-          ?.textContent ?? '',
+  test('chips of fractional width end whole, clear of "Show all"', async ({ page }) => {
+    // At a device-pixel ratio of 1 the row scrolls by whole pixels, and to a
+    // whole pixel at most. Rounded toward a chip, or stopped short of the end of
+    // chips of fractional width, it left a fraction of the chip under the
+    // pinned end: past half a pixel at 64.2px, with CI's Linux fonts as here.
+    await mountTable(page, {
+      columns: 300,
+      width: 1000,
+      height: 600,
+      css: '.dt-hidden-chip { width: 64.2px; max-width: none; }',
+    });
+    expect(await page.evaluate(() => devicePixelRatio)).toBe(1);
+    await hide(
+      page,
+      Array.from({ length: 50 }, (_, i) => col(i + 10)),
     );
-    expect((await strip(page, 'hidden')).whole, `after → to ${name}`).toContain(name);
-  }
+    await settle(page);
+    await still(page, 'hidden');
+    let row = await strip(page, 'hidden');
+    // At the end of the row, give or take the pixel past the last chip.
+    expect(row.max - row.left).toBeLessThanOrEqual(1);
+    expect(row.whole).toContain(col(59));
+
+    // A chip added at the end, glided to from the start.
+    await scrollStrip(page, 'hidden', 0);
+    await hide(page, [col(200)]);
+    await still(page, 'hidden');
+    row = await strip(page, 'hidden');
+    expect(row.whole).toContain(col(200));
+
+    // Mid-row, by the keyboard: each chip the arrows reach is whole.
+    await scrollStrip(page, 'hidden', Math.round(row.max / 2) + 0.4);
+    await page.locator(`#${HOST_ID} .dt-hidden-show-all`).focus();
+    await page.keyboard.press('Home');
+    for (let i = 0; i < 20; i++) {
+      await page.keyboard.press('ArrowRight');
+      const name = await page.evaluate(
+        () =>
+          document.activeElement?.closest('.dt-hidden-chip')?.querySelector('.dt-hidden-chip-name')
+            ?.textContent ?? '',
+      );
+      expect((await strip(page, 'hidden')).whole, `after → to ${name}`).toContain(name);
+    }
+  });
 });

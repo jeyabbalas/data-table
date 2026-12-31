@@ -161,11 +161,15 @@ export function treeItems(page: Page): Promise<TreeItem[]> {
  * and has focus. Fails when those are not one and the same item.
  */
 export async function activeItem(page: Page): Promise<TreeItem> {
-  const items = await treeItems(page);
-  const flagged = items.filter((i) => i.selected || i.tabStop || i.focused);
-  expect(flagged, 'exactly one item is selected, is the tab stop and has focus').toEqual([
-    { ...flagged[0]!, selected: true, tabStop: true, focused: true },
-  ]);
+  let flagged: TreeItem[] = [];
+  // Focus comes a moment after a dialog shows.
+  await expect(async () => {
+    const items = await treeItems(page);
+    flagged = items.filter((i) => i.selected || i.tabStop || i.focused);
+    expect(flagged, 'exactly one item is selected, is the tab stop and has focus').toEqual([
+      { ...flagged[0]!, selected: true, tabStop: true, focused: true },
+    ]);
+  }).toPass({ timeout: 5_000 });
   return flagged[0]!;
 }
 

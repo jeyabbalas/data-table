@@ -97,6 +97,16 @@ Filter by test name:
 npx vitest run -t "destroys cleanly"
 ```
 
+### Three browser engines
+
+`npm run test:browser` runs `tests/browser/` in Chromium.
+`npm run test:browser:engines` runs it in Firefox and WebKit, the engine of
+Safari; add `-- --project=webkit` for one of them. CI does both, the second in
+its `Browser suite in …` jobs. A test that cannot run in an engine for a
+reason of its own, such as a Chromium-only tool, skips itself there and says
+why. Playwright's WebKit is not Safari itself: check what depends on the
+clipboard, on VoiceOver or on Safari's settings in Safari.
+
 ### The library in real apps
 
 `npm run check:apps`, after `npm run build`, packs the library, installs it in
@@ -339,8 +349,8 @@ release commits included, to these rules:
 - It lands through a pull request: a direct push to `main` is refused.
 - The PR merges only once CI's five checks pass: Supply-chain audit;
   Lint, typecheck, format, docs; Test (Node 22); Browser accessibility
-  suite; and Bundle size budgets. A sixth, Installed in real apps, runs
-  beside them and is not required.
+  suite; and Bundle size budgets. Installed in real apps, and the Browser
+  suite in Firefox and in WebKit, run beside them and are not required.
 - No approving review is needed, and the PR's branch need not be up to
   date with `main`.
 - Force pushes to `main`, and deleting it, are blocked.

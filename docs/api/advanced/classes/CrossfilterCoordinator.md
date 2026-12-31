@@ -6,7 +6,7 @@
 
 # Class: CrossfilterCoordinator
 
-Defined in: [visualizations/CrossfilterCoordinator.ts:53](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/visualizations/CrossfilterCoordinator.ts#L53)
+Defined in: [visualizations/CrossfilterCoordinator.ts:53](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/CrossfilterCoordinator.ts#L53)
 
 Coordinates filter rebroadcasting across all column-header visualizations
 on a table. Composed by the facade; rarely needed directly. Bounds in-flight
@@ -19,7 +19,7 @@ responsive on wide tables.
 
 > **new CrossfilterCoordinator**(`state`, `actions`, `bridge`, `concurrency?`, `options?`): `CrossfilterCoordinator`
 
-Defined in: [visualizations/CrossfilterCoordinator.ts:61](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/visualizations/CrossfilterCoordinator.ts#L61)
+Defined in: [visualizations/CrossfilterCoordinator.ts:61](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/CrossfilterCoordinator.ts#L61)
 
 #### Parameters
 
@@ -53,7 +53,7 @@ Defined in: [visualizations/CrossfilterCoordinator.ts:61](https://github.com/jey
 
 > **destroy**(): `void`
 
-Defined in: [visualizations/CrossfilterCoordinator.ts:246](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/visualizations/CrossfilterCoordinator.ts#L246)
+Defined in: [visualizations/CrossfilterCoordinator.ts:252](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/CrossfilterCoordinator.ts#L252)
 
 Clean up signal subscription and clear registrations. A row-count query
 still in flight is discarded when it settles: it writes nothing to
@@ -69,7 +69,7 @@ still in flight is discarded when it settles: it writes nothing to
 
 > **handleFilterChange**(`columnName`, `filter`): `void`
 
-Defined in: [visualizations/CrossfilterCoordinator.ts:115](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/visualizations/CrossfilterCoordinator.ts#L115)
+Defined in: [visualizations/CrossfilterCoordinator.ts:115](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/CrossfilterCoordinator.ts#L115)
 
 Route a visualization's onFilterChange to StateActions
 
@@ -93,7 +93,7 @@ Route a visualization's onFilterChange to StateActions
 
 > **register**(`columnName`, `viz`): `void`
 
-Defined in: [visualizations/CrossfilterCoordinator.ts:74](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/visualizations/CrossfilterCoordinator.ts#L74)
+Defined in: [visualizations/CrossfilterCoordinator.ts:74](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/CrossfilterCoordinator.ts#L74)
 
 Register a visualization for crossfilter updates
 
@@ -117,7 +117,7 @@ Register a visualization for crossfilter updates
 
 > **syncExistingFilters**(): `Promise`\<`void`\>
 
-Defined in: [visualizations/CrossfilterCoordinator.ts:90](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/visualizations/CrossfilterCoordinator.ts#L90)
+Defined in: [visualizations/CrossfilterCoordinator.ts:90](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/CrossfilterCoordinator.ts#L90)
 
 Sync filtered row count with current filter state. Returns a promise
 that resolves once the row-count query settles (or immediately when
@@ -137,7 +137,7 @@ restored from persistence before the coordinator was created.
 
 > **unregister**(`columnName`): `void`
 
-Defined in: [visualizations/CrossfilterCoordinator.ts:79](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/visualizations/CrossfilterCoordinator.ts#L79)
+Defined in: [visualizations/CrossfilterCoordinator.ts:79](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/CrossfilterCoordinator.ts#L79)
 
 Unregister a visualization
 

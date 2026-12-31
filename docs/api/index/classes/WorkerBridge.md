@@ -6,7 +6,7 @@
 
 # Class: WorkerBridge
 
-Defined in: [data/WorkerBridge.ts:242](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/data/WorkerBridge.ts#L242)
+Defined in: [data/WorkerBridge.ts:242](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/data/WorkerBridge.ts#L242)
 
 Promise-based RPC layer between the main thread and the DuckDB Web Worker.
 
@@ -44,7 +44,7 @@ bridge.terminate();
 
 > **new WorkerBridge**(`options?`): `WorkerBridge`
 
-Defined in: [data/WorkerBridge.ts:259](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/data/WorkerBridge.ts#L259)
+Defined in: [data/WorkerBridge.ts:261](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/data/WorkerBridge.ts#L261)
 
 #### Parameters
 
@@ -62,11 +62,15 @@ Defined in: [data/WorkerBridge.ts:259](https://github.com/jeyabbalas/data-table/
 
 > **clearQueryCache**(): `void`
 
-Defined in: [data/WorkerBridge.ts:677](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/data/WorkerBridge.ts#L677)
+Defined in: [data/WorkerBridge.ts:686](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/data/WorkerBridge.ts#L686)
 
 Clear all cached query results. A query still in flight then returns
 its result to its caller without storing it, since it may have read
 the data from before whatever change the clear is for.
+
+Call it after changing a table that is on screen with SQL of your own.
+Its header charts, which draw the unfiltered data they hold when the
+last filter is taken off, then read the table again.
 
 #### Returns
 
@@ -78,7 +82,7 @@ the data from before whatever change the clear is for.
 
 > **dropTable**(`tableName`): `Promise`\<`void`\>
 
-Defined in: [data/WorkerBridge.ts:705](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/data/WorkerBridge.ts#L705)
+Defined in: [data/WorkerBridge.ts:729](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/data/WorkerBridge.ts#L729)
 
 Drop a table from DuckDB if it exists. The identifier is double-quoted
 (matching the worker-side loaders), so any tableName the bridge issued
@@ -106,7 +110,7 @@ without re-implementing identifier quoting.
 
 > **exportToBuffer**(`sql`, `format`, `signal?`): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
-Defined in: [data/WorkerBridge.ts:634](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/data/WorkerBridge.ts#L634)
+Defined in: [data/WorkerBridge.ts:639](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/data/WorkerBridge.ts#L639)
 
 Export data to a binary file format via DuckDB COPY TO.
 
@@ -137,7 +141,7 @@ Returns the file contents as a Uint8Array.
 
 > **initialize**(): `Promise`\<`void`\>
 
-Defined in: [data/WorkerBridge.ts:353](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/data/WorkerBridge.ts#L353)
+Defined in: [data/WorkerBridge.ts:355](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/data/WorkerBridge.ts#L355)
 
 Create the worker and wait for it to be ready.
 
@@ -171,7 +175,7 @@ called again: it starts a new worker, with an empty database.
 
 > **isInitialized**(): `boolean`
 
-Defined in: [data/WorkerBridge.ts:714](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/data/WorkerBridge.ts#L714)
+Defined in: [data/WorkerBridge.ts:738](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/data/WorkerBridge.ts#L738)
 
 Check if the bridge is initialized
 
@@ -185,7 +189,7 @@ Check if the bridge is initialized
 
 > **loadData**(`source`, `options`, `onProgress?`, `signal?`): `Promise`\<[`LoadDataResult`](../interfaces/LoadDataResult.md)\>
 
-Defined in: [data/WorkerBridge.ts:600](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/data/WorkerBridge.ts#L600)
+Defined in: [data/WorkerBridge.ts:605](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/data/WorkerBridge.ts#L605)
 
 Load data into DuckDB
 
@@ -231,7 +235,7 @@ any other key here, such as a `delimiter` next to `format`, is ignored.
 
 > **query**\<`T`\>(`sql`, `signal?`, `options?`): `Promise`\<`T`[]\>
 
-Defined in: [data/WorkerBridge.ts:547](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/data/WorkerBridge.ts#L547)
+Defined in: [data/WorkerBridge.ts:550](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/data/WorkerBridge.ts#L550)
 
 Execute a SQL query.
 
@@ -272,8 +276,9 @@ number`), as does a TIMESTAMP past ±2^53 ms, and a DATE's reads as
 `CAST(to_json(c) AS VARCHAR)` keeps every digit, a MAP's DECIMAL keys
 included, and writes an INTERVAL as DuckDB does
 (`"1 year 2 months 3 days"`) and `infinity` as `"infinity"`. `JSON.parse`
-rounds integers past 2^53 and rejects the bare `NaN` and `Infinity`
-DuckDB writes for non-finite DOUBLEs.
+rounds integers past 2^53, and rejects the bare `NaN` and `Infinity`
+DuckDB writes for non-finite DOUBLEs and the `.25` it writes for a
+DECIMAL whose digits are all after the point, such as a DECIMAL(18,18).
 
 A VARIANT value cannot cross Arrow at all (`Unsupported Arrow type
 VARIANT`), nor a value that holds one, and `to_json` gets those wrong
@@ -342,7 +347,7 @@ const rows = await bridge.query(sql, controller.signal, {
 
 > **terminate**(): `void`
 
-Defined in: [data/WorkerBridge.ts:645](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/data/WorkerBridge.ts#L645)
+Defined in: [data/WorkerBridge.ts:650](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/data/WorkerBridge.ts#L650)
 
 Terminate the worker
 

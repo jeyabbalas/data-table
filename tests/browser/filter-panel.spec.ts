@@ -61,7 +61,8 @@ test('an incomplete box keeps the filter in force, and the browser says what is 
   await openPanel(page, 'n');
   await boxes(page).nth(1).fill('');
   await apply(page);
-  expect(await message(page, 1)).toMatch(/fill out/i);
+  // Firefox asks for a number here, as it does for half of one.
+  expect(await message(page, 1)).toMatch(/fill out|enter a number/i);
   await expect(boxes(page).nth(1)).toBeFocused();
   expect(await filters(page)).toEqual([range]);
 
@@ -95,7 +96,7 @@ test('an incomplete box keeps the filter in force, and the browser says what is 
   await boxes(page).first().focus();
   await page.keyboard.press('Backspace');
   await page.keyboard.press('Enter');
-  expect(await message(page, 0)).toMatch(/valid value/i);
+  expect(await message(page, 0)).toMatch(/valid (value|date)/i);
   expect(await filters(page)).toEqual([days]);
   await page.keyboard.press('Escape');
 
@@ -116,6 +117,7 @@ test('an incomplete box keeps the filter in force, and the browser says what is 
 
 test('the panel shows filters made elsewhere, and applies the digits of a long id', async ({
   page,
+  browserName,
 }) => {
   await mountSqlTable(page, { select: SELECT, rows: ROWS });
 
@@ -151,7 +153,8 @@ test('the panel shows filters made elsewhere, and applies the digits of a long i
     await boxes(page)
       .first()
       .evaluate((input: HTMLInputElement) => [input.value, input.validity.badInput]),
-  ).toEqual(['', false]);
+    // WebKit keeps half a date when the box is emptied from code.
+  ).toEqual(['', browserName === 'webkit']);
   await expectRows(page, 2);
   await page.keyboard.press('Escape');
 

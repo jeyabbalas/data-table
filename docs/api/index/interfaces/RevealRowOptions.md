@@ -6,7 +6,7 @@
 
 # Interface: RevealRowOptions
 
-Defined in: [annotations/navigationTypes.ts:77](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/annotations/navigationTypes.ts#L77)
+Defined in: [annotations/navigationTypes.ts:77](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/navigationTypes.ts#L77)
 
 Options for `actions.revealRow`.
 
@@ -23,7 +23,7 @@ await table.actions.revealRow(1204, undefined, { align: 'start', focus: false })
 
 > `optional` **align?**: `"start"` \| `"center"` \| `"end"`
 
-Defined in: [annotations/navigationTypes.ts:79](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/annotations/navigationTypes.ts#L79)
+Defined in: [annotations/navigationTypes.ts:79](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/navigationTypes.ts#L79)
 
 Where in the view the row goes. Default: `'center'`.
 
@@ -33,7 +33,7 @@ Where in the view the row goes. Default: `'center'`.
 
 > `optional` **focus?**: `boolean`
 
-Defined in: [annotations/navigationTypes.ts:85](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/annotations/navigationTypes.ts#L85)
+Defined in: [annotations/navigationTypes.ts:85](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/navigationTypes.ts#L85)
 
 Put the cursor on the row too, closing the annotation popover and the
 value inspector, which belong to the cell it leaves. Default: `true`.
@@ -45,7 +45,7 @@ With `false`, the cursor and those stay as they are.
 
 > `optional` **signal?**: `AbortSignal`
 
-Defined in: [annotations/navigationTypes.ts:91](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/annotations/navigationTypes.ts#L91)
+Defined in: [annotations/navigationTypes.ts:91](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/navigationTypes.ts#L91)
 
 Aborts the reveal: the promise rejects with a `QueryError` coded
 `QUERY_ABORTED`, and a query it was running is cancelled in the DuckDB

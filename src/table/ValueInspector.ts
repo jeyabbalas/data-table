@@ -26,6 +26,7 @@
  * never downloads it, nor the tree beneath it.
  */
 
+import { activeElementOf } from '../core/activeElement';
 import { parseDuckDBType } from '../core/duckdbType';
 import { nextInstanceId } from '../core/instanceId';
 import { type JsonNode, parseJsonTree, prettyJson } from '../core/jsonTree';
@@ -49,7 +50,7 @@ import {
   defaultExpansion,
   nodeJsonText,
 } from '../nested/valueTreeModel';
-import { TreeView, type TreeViewNode, activeElementOf, closeIcon, element } from './TreeView';
+import { TreeView, type TreeViewNode, closeIcon, element } from './TreeView';
 
 /**
  * Characters of JSON (code points) read to show a value: 2 MiB. A longer

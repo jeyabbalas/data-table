@@ -16,6 +16,7 @@ import type { ColumnSchema } from '@/core/types';
 import type { TableBody } from '@/table/TableBody';
 import type { WorkerBridge } from '@/data/WorkerBridge';
 import { __resetModalHostForTests, ModalHost } from '@/core/ModalHost';
+import { intoShadowRoot } from '../helpers/shadow';
 
 const schema: ColumnSchema[] = [
   { name: 'a', type: 'integer', nullable: false, originalType: 'INTEGER' },
@@ -677,6 +678,34 @@ describe('KeyboardNavigator', () => {
       expect(undo).not.toHaveBeenCalled();
       nav.destroy();
     });
+
+    it('answers its keys inside the page’s own role="dialog"', () => {
+      const { state, actions, root, nav } = setup();
+      const undo = vi.spyOn(actions, 'undo').mockResolvedValue(true);
+      const dialog = document.createElement('div');
+      dialog.setAttribute('role', 'dialog');
+      document.body.appendChild(dialog);
+      dialog.appendChild(root);
+      root.focus();
+
+      keydown(root, { key: 'ArrowDown' });
+      expect(state.focusedCell.get()).toEqual({ row: 1, column: 'a' });
+      keydown(root, { key: 'z', ctrlKey: true });
+      expect(undo).toHaveBeenCalledOnce();
+
+      // A dialog the page put inside the table still owns its keys.
+      const inner = document.createElement('div');
+      inner.setAttribute('role', 'dialog');
+      const input = document.createElement('input');
+      inner.appendChild(input);
+      root.appendChild(inner);
+      input.focus();
+      keydown(input, { key: 'ArrowDown' });
+      keydown(input, { key: 'z', ctrlKey: true });
+      expect(state.focusedCell.get()).toEqual({ row: 1, column: 'a' });
+      expect(undo).toHaveBeenCalledOnce();
+      nav.destroy();
+    });
   });
 
   // ---- Focus ownership ----
@@ -734,6 +763,27 @@ describe('KeyboardNavigator', () => {
       }
       expect(toggleSort).not.toHaveBeenCalled();
       expect(state.selectedRows.get().size).toBe(0);
+
+      nav.destroy();
+    });
+
+    it('leaves chrome outside the grid its keys in a shadow root too', () => {
+      const { state, actions, root, grid, cell, chromeButton, nav } = setupWithChrome();
+      const shadow = intoShadowRoot(root);
+      actions.setFocusedCell({ row: 5, column: 'b' });
+      chromeButton.focus();
+      for (const key of ['Enter', 'ArrowDown']) {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+        chromeButton.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+      }
+      expect(state.focusedCell.get()).toEqual({ row: 5, column: 'b' });
+      expect(state.selectedRows.get().size).toBe(0);
+
+      // A click parks focus on a cell; the first cursor key takes it to the grid.
+      cell.focus();
+      keydown(cell, { key: 'ArrowDown' });
+      expect(shadow.activeElement).toBe(grid);
 
       nav.destroy();
     });
@@ -913,6 +963,30 @@ describe('KeyboardNavigator', () => {
       const controls = headers[1]!.getControls();
       expect(controls.length).toBeGreaterThan(1);
       expect(document.activeElement).toBe(controls[0]);
+      cleanup();
+    });
+
+    it('controls mode works in a shadow root', () => {
+      const { state, actions, root, grid, headers, cleanup } = setupWithHeaders();
+      const shadow = intoShadowRoot(root);
+      actions.setFocusedCell({ row: HEADER_ROW_INDEX, column: 'b' });
+      grid.focus();
+      keydown(grid, { key: 'F2' });
+      const controls = headers[1]!.getControls();
+      expect(shadow.activeElement).toBe(controls[0]);
+
+      keydown(controls[0]!, { key: 'ArrowRight' });
+      expect(shadow.activeElement).toBe(controls[1]);
+      expect(state.focusedCell.get()).toEqual({ row: HEADER_ROW_INDEX, column: 'b' });
+
+      // The browser presses the button; the grid must not sort instead.
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      controls[1]!.dispatchEvent(enter);
+      expect(enter.defaultPrevented).toBe(false);
+      expect(state.sortColumns.get()).toEqual([]);
+
+      keydown(controls[1]!, { key: 'Escape' });
+      expect(shadow.activeElement).toBe(grid);
       cleanup();
     });
 

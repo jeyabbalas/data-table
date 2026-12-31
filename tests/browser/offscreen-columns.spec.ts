@@ -259,11 +259,10 @@ async function dragTo(page: Page, column: string, x: number, y: number): Promise
 }
 
 function indicatorLeft(page: Page): Promise<number> {
-  return page.evaluate(
-    (hostId) =>
-      document.querySelector(`#${hostId} .dt-drop-indicator`)!.getBoundingClientRect().left,
-    HOST_ID,
-  );
+  // Through a locator, which waits for it: it can come a frame after the drag.
+  return page
+    .locator(`#${HOST_ID} .dt-drop-indicator`)
+    .evaluate((indicator) => indicator.getBoundingClientRect().left);
 }
 
 test('a column let go on the pinned block lands beside it, not among the headers beneath it', async ({
@@ -293,7 +292,11 @@ test('a column let go on the pinned block lands beside it, not among the headers
   await expectAriaColIndexes(page);
 });
 
-test('a drag whose release is lost ends at the next move, without a drop', async ({ page }) => {
+test('a drag whose release is lost ends at the next move, without a drop', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'the move with no button held goes through CDP');
   await mountTable(page, { columns: 40 });
   const before = await probe(page, 'order');
   const root = page.locator(`#${HOST_ID} .dt-root`);
@@ -355,7 +358,10 @@ for (const scaling of ['transform: scale(0.8); transform-origin: 0 0;', 'zoom: 1
       width: scaling.includes('1.25') ? 900 : 1200,
     });
     await wheelIntoView(page, 'c150');
+    // Come from the right, c150 is at the left edge, with no column before it.
+    await wheelIntoView(page, 'c146');
     const inView = await probe(page, 'inView');
+    expect(inView, 'both columns in view').toContain('c150');
     const target = inView[inView.indexOf('c150') - 4]!;
     const before = await probe(page, 'order');
 

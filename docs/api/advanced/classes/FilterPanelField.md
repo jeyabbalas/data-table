@@ -6,7 +6,7 @@
 
 # Class: FilterPanelField
 
-Defined in: [filters/FilterPanelField.ts:32](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterPanelField.ts#L32)
+Defined in: [filters/FilterPanelField.ts:52](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterPanelField.ts#L52)
 
 FilterPanelField renders filter controls for a single column.
 
@@ -16,7 +16,7 @@ FilterPanelField renders filter controls for a single column.
 
 > **new FilterPanelField**(`column`, `state`, `actions`, `options?`): `FilterPanelField`
 
-Defined in: [filters/FilterPanelField.ts:47](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterPanelField.ts#L47)
+Defined in: [filters/FilterPanelField.ts:75](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterPanelField.ts#L75)
 
 #### Parameters
 
@@ -46,7 +46,7 @@ Defined in: [filters/FilterPanelField.ts:47](https://github.com/jeyabbalas/data-
 
 > **isSelfUpdate**: `boolean` = `false`
 
-Defined in: [filters/FilterPanelField.ts:45](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterPanelField.ts#L45)
+Defined in: [filters/FilterPanelField.ts:67](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterPanelField.ts#L67)
 
 ## Methods
 
@@ -54,7 +54,16 @@ Defined in: [filters/FilterPanelField.ts:45](https://github.com/jeyabbalas/data-
 
 > **applyFilter**(): `void`
 
-Defined in: [filters/FilterPanelField.ts:418](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterPanelField.ts#L418)
+Defined in: [filters/FilterPanelField.ts:466](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterPanelField.ts#L466)
+
+Make the filter the controls say the column's filter. Does nothing while
+they are as they were when they showed the filter in force: they may not
+say all of it, as for two values picked on a chart, or not to the end, as
+for a brush whose upper bound is left out.
+
+Empty controls remove the filter. Incomplete ones, such as "between" with
+one bound or half a date, leave it in force, and the browser says at the
+box what is wrong.
 
 #### Returns
 
@@ -66,7 +75,7 @@ Defined in: [filters/FilterPanelField.ts:418](https://github.com/jeyabbalas/data
 
 > **clear**(): `void`
 
-Defined in: [filters/FilterPanelField.ts:1048](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterPanelField.ts#L1048)
+Defined in: [filters/FilterPanelField.ts:1086](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterPanelField.ts#L1086)
 
 Clear the filter: reset controls and remove from state.
 
@@ -80,7 +89,7 @@ Clear the filter: reset controls and remove from state.
 
 > **clearControls**(): `void`
 
-Defined in: [filters/FilterPanelField.ts:995](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterPanelField.ts#L995)
+Defined in: [filters/FilterPanelField.ts:1059](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterPanelField.ts#L1059)
 
 #### Returns
 
@@ -92,7 +101,7 @@ Defined in: [filters/FilterPanelField.ts:995](https://github.com/jeyabbalas/data
 
 > **destroy**(): `void`
 
-Defined in: [filters/FilterPanelField.ts:1080](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterPanelField.ts#L1080)
+Defined in: [filters/FilterPanelField.ts:1118](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterPanelField.ts#L1118)
 
 Destroy and clean up
 
@@ -106,7 +115,7 @@ Destroy and clean up
 
 > **getColumnName**(): `string`
 
-Defined in: [filters/FilterPanelField.ts:1066](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterPanelField.ts#L1066)
+Defined in: [filters/FilterPanelField.ts:1104](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterPanelField.ts#L1104)
 
 Get the column name
 
@@ -120,7 +129,7 @@ Get the column name
 
 > **getElement**(): `HTMLElement`
 
-Defined in: [filters/FilterPanelField.ts:1073](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterPanelField.ts#L1073)
+Defined in: [filters/FilterPanelField.ts:1111](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterPanelField.ts#L1111)
 
 Get the DOM element
 
@@ -134,7 +143,7 @@ Get the DOM element
 
 > **highlight**(): `void`
 
-Defined in: [filters/FilterPanelField.ts:1056](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterPanelField.ts#L1056)
+Defined in: [filters/FilterPanelField.ts:1094](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterPanelField.ts#L1094)
 
 Highlight this field (scroll into view + flash)
 
@@ -144,14 +153,30 @@ Highlight this field (scroll into view + flash)
 
 ***
 
+### showsFilterInForce()
+
+> **showsFilterInForce**(): `boolean`
+
+Defined in: [filters/FilterPanelField.ts:808](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterPanelField.ts#L808)
+
+Whether the filter in force is the one the controls showed or applied
+last, whatever the user has typed since.
+
+#### Returns
+
+`boolean`
+
+***
+
 ### syncFromState()
 
 > **syncFromState**(): `void`
 
-Defined in: [filters/FilterPanelField.ts:748](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterPanelField.ts#L748)
+Defined in: [filters/FilterPanelField.ts:817](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterPanelField.ts#L817)
 
 Sync control values from current filter state.
-Called on construction and when filters change externally.
+Called on construction and when filters change externally. What the user
+has typed and not applied goes.
 
 #### Returns
 

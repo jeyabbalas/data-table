@@ -6,7 +6,7 @@
 
 # Interface: Strings
 
-Defined in: [core/Strings.ts:39](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Strings.ts#L39)
+Defined in: [core/Strings.ts:39](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Strings.ts#L39)
 
 Typed shape of every user-facing string the library renders. Pass a
 `messages: DeepPartial<Strings>` override to [createDataTable](../functions/createDataTable.md) to
@@ -21,7 +21,7 @@ directly so locale grammar stays inside the consumer's translation.
 
 > **a11y**: `object`
 
-Defined in: [core/Strings.ts:366](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Strings.ts#L366)
+Defined in: [core/Strings.ts:367](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Strings.ts#L367)
 
 #### ascending
 
@@ -486,7 +486,7 @@ Column-header aria-label fragments.
 
 > **annotations**: `object`
 
-Defined in: [core/Strings.ts:450](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Strings.ts#L450)
+Defined in: [core/Strings.ts:451](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Strings.ts#L451)
 
 #### navigation
 
@@ -683,7 +683,7 @@ A severity's name, wherever one is shown or announced.
 
 > **common**: `object`
 
-Defined in: [core/Strings.ts:43](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Strings.ts#L43)
+Defined in: [core/Strings.ts:43](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Strings.ts#L43)
 
 #### apply
 
@@ -747,7 +747,7 @@ Defined in: [core/Strings.ts:43](https://github.com/jeyabbalas/data-table/blob/d
 
 > **derived**: `object`
 
-Defined in: [core/Strings.ts:293](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Strings.ts#L293)
+Defined in: [core/Strings.ts:294](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Strings.ts#L294)
 
 #### addButtonLabel
 
@@ -1162,7 +1162,7 @@ Modal: "New Derived Column".
 
 > **errors**: `object`
 
-Defined in: [core/Strings.ts:735](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Strings.ts#L735)
+Defined in: [core/Strings.ts:736](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Strings.ts#L736)
 
 #### stylesheetMissing
 
@@ -1174,7 +1174,7 @@ Defined in: [core/Strings.ts:735](https://github.com/jeyabbalas/data-table/blob/
 
 > **export**: `object`
 
-Defined in: [core/Strings.ts:240](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Strings.ts#L240)
+Defined in: [core/Strings.ts:240](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Strings.ts#L240)
 
 #### cancelButton
 
@@ -1195,6 +1195,8 @@ Defined in: [core/Strings.ts:240](https://github.com/jeyabbalas/data-table/blob/
 #### copyFailedFallback
 
 > **copyFailedFallback**: `string`
+
+A copy failed: in the dialog when there is no better reason, and announced for `Ctrl/Cmd+C`.
 
 #### csv
 
@@ -1324,7 +1326,7 @@ Label on the "include system columns (e.g. __rowid__)" checkbox.
 
 > **filters**: `object`
 
-Defined in: [core/Strings.ts:63](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Strings.ts#L63)
+Defined in: [core/Strings.ts:63](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Strings.ts#L63)
 
 #### activeFiltersLabel
 
@@ -1997,7 +1999,7 @@ Inline regex/UUID validation messages.
 
 > **presets**: `object`
 
-Defined in: [core/Strings.ts:218](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Strings.ts#L218)
+Defined in: [core/Strings.ts:218](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Strings.ts#L218)
 
 #### closeLabel
 
@@ -2107,7 +2109,7 @@ Defined in: [core/Strings.ts:218](https://github.com/jeyabbalas/data-table/blob/
 
 > **statistics**: `object`
 
-Defined in: [core/Strings.ts:510](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Strings.ts#L510)
+Defined in: [core/Strings.ts:511](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Strings.ts#L511)
 
 #### allNull
 
@@ -2445,7 +2447,7 @@ Truncation suffix for a long multi-select value list (total = selected values).
 
 > **values**: `object`
 
-Defined in: [core/Strings.ts:573](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Strings.ts#L573)
+Defined in: [core/Strings.ts:574](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Strings.ts#L574)
 
 #### addAsColumn
 
@@ -2829,8 +2831,8 @@ The extract panel's text when the column's type could not be read, so has no par
 
 > **panelLoadFailed**: `string`
 
-Live-region text when the value inspector or the extract panel, which
-load on first use, could not be downloaded.
+Live-region text when a panel or dialog that loads on first use, such
+as the value inspector or the preset panel, could not be downloaded.
 
 #### positionInvalid
 

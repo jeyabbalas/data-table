@@ -40,6 +40,7 @@
  */
 
 import type { StateActions } from '../core/Actions';
+import { activeElementOf } from '../core/activeElement';
 import { isAnyModalOpen } from '../core/ModalHost';
 import type { TableState } from '../core/State';
 import { type Strings, defaultStrings } from '../core/Strings';
@@ -264,10 +265,12 @@ export class KeyboardNavigator {
 
     // Defer to any open ModalHost-managed dialog/panel, or any descendant
     // of a role="dialog" (covers non-migrated modals too). The modal owns
-    // its keystrokes; the grid must not steal them.
+    // its keystrokes; the grid must not steal them. A dialog around the
+    // table is the page's own, and the grid is part of what it shows.
     if (isAnyModalOpen()) return;
-    const active = document.activeElement;
-    if (active instanceof Element && active.closest('[role="dialog"]')) return;
+    const active = activeElementOf(this.gridElement);
+    const dialog = active?.closest('[role="dialog"]');
+    if (dialog && !dialog.contains(this.rootElement)) return;
 
     // Re-derive whether the stored layout gesture is still valid before
     // anything is allowed to consult it.
@@ -521,9 +524,9 @@ export class KeyboardNavigator {
    * dismiss on `focusout`.
    */
   private claimGridFocus(): void {
-    const active = document.activeElement;
+    const active = activeElementOf(this.gridElement);
     if (active === this.gridElement) return;
-    if (active instanceof Element && this.gridElement.contains(active)) {
+    if (active && this.gridElement.contains(active)) {
       this.gridElement.focus({ preventScroll: true });
     }
   }
@@ -543,7 +546,7 @@ export class KeyboardNavigator {
    * each missed path desyncs the state machine in a user-visible way:
    * `Space` sorting the cursor's column instead of pressing the focused
    * button, `Enter` toggling row selection, `Ctrl+Z` silently dropping the
-   * mode. `document.activeElement` cannot desync, and deriving makes
+   * mode. The focused element cannot desync, and deriving makes
    * click-focus and F2 the same state for free — which is also what lets
    * `ModalHost`'s focus-restore path behave.
    */
@@ -552,7 +555,7 @@ export class KeyboardNavigator {
     controls: HTMLElement[];
     index: number;
   } | null {
-    const el = document.activeElement;
+    const el = activeElementOf(this.gridElement);
     if (!(el instanceof HTMLElement) || !this.gridElement.contains(el)) return null;
     // The grid itself is never one of its headers' controls, and it is what
     // holds focus for the whole of arrow-key navigation — bail before
@@ -603,7 +606,7 @@ export class KeyboardNavigator {
         if (this.destroyed || cursor?.row !== HEADER_ROW_INDEX || cursor.column !== column) {
           return;
         }
-        if (document.activeElement !== this.gridElement) return;
+        if (activeElementOf(this.gridElement) !== this.gridElement) return;
         this.focusControl(first);
       });
     };

@@ -40,6 +40,18 @@ import { HOST_ID, type TestWindow, mountTable } from './helpers/table';
  */
 const RULES_FROM_84 = ['aria-required-children', 'color-contrast', 'scrollable-region-focusable'];
 
+// Firefox crashes when axe reads `ariaLabelledByElements`, and the accessors
+// like it, of an element whose label Playwright has read before. The library
+// uses none of them, and axe goes by the attributes without them.
+test.beforeEach(async ({ page, browserName }) => {
+  if (browserName !== 'firefox') return;
+  await page.addInitScript(() => {
+    for (const name of Object.getOwnPropertyNames(Element.prototype)) {
+      if (/^aria.*Elements?$/.test(name)) Reflect.deleteProperty(Element.prototype, name);
+    }
+  });
+});
+
 interface AxeSummary {
   violations: { id: string; impact: string | null | undefined; targets: string[] }[];
   incomplete: { id: string; targets: string[] }[];

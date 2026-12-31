@@ -192,6 +192,29 @@ describe('ModalHost — Escape', () => {
     expect(host.isOpen).toBe(false);
   });
 
+  // The browser closes a page's native `<dialog>` around the table on an
+  // Escape that nothing prevented.
+  it('keeps the browser from acting on the Escape it closes on, and only on that', () => {
+    const { backdrop, dialog } = makeModalPair();
+    const host = new ModalHost();
+    const escape = (): KeyboardEvent => {
+      const event = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      });
+      dialog.dispatchEvent(event);
+      return event;
+    };
+    host.open({ mode: 'modal', element: backdrop, dialog, closeOnEscape: false });
+    expect(escape().defaultPrevented).toBe(false);
+    host.close();
+    host.open({ mode: 'modal', element: backdrop, dialog });
+    expect(escape().defaultPrevented).toBe(true);
+    expect(host.isOpen).toBe(false);
+    expect(escape().defaultPrevented).toBe(false);
+  });
+
   it('respects escapeGuard (returns true → skip close)', () => {
     const { backdrop, dialog } = makeModalPair();
     const host = new ModalHost();
@@ -249,6 +272,63 @@ describe('ModalHost — focus trap', () => {
     });
     dialog.dispatchEvent(ev);
     expect(document.activeElement).toBe(buttons[buttons.length - 1]);
+    host.close();
+  });
+});
+
+describe('ModalHost — focus trap where Tab passes over buttons', () => {
+  const tab = (target: Element, shiftKey = false): KeyboardEvent => {
+    const event = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      shiftKey,
+      bubbles: true,
+      cancelable: true,
+    });
+    target.dispatchEvent(event);
+    return event;
+  };
+
+  // Safari's Tab stops on a button, radio or checkbox only when it has a
+  // `tabindex` of its own, so without one it never lands on the last control.
+  it('gives the controls Tab should stop on a tabindex, also those added later', () => {
+    const { backdrop, dialog } = makeModalPair();
+    dialog.insertAdjacentHTML(
+      'beforeend',
+      '<input type="checkbox"><input type="text"><button tabindex="-1">roving</button>' +
+        '<button disabled>off</button><button hidden>gone</button>',
+    );
+    const host = new ModalHost();
+    host.open({ mode: 'modal', element: backdrop, dialog });
+    const buttons = Array.from(dialog.querySelectorAll('button'));
+    buttons[0]!.focus();
+    expect(tab(buttons[0]!).defaultPrevented).toBe(false);
+    const stops = (): string[] =>
+      Array.from(
+        dialog.querySelectorAll('[tabindex="0"]'),
+        (el) => el.textContent || el.getAttribute('type')!,
+      );
+    const before = stops();
+    expect(before.slice(-2)).toEqual(['checkbox', 'text']);
+    expect(before).toHaveLength(5);
+
+    const late = document.createElement('button');
+    late.textContent = 'late';
+    dialog.appendChild(late);
+    tab(buttons[0]!);
+    expect(stops()).toEqual([...before, 'late']);
+    host.close();
+  });
+
+  // A click on the dialog's title, or on a gap in it, focuses the dialog.
+  it('wraps Shift+Tab from the dialog itself, and leaves Tab there to the browser', () => {
+    const { backdrop, dialog } = makeModalPair();
+    const host = new ModalHost();
+    host.open({ mode: 'modal', element: backdrop, dialog });
+    dialog.focus();
+    expect(document.activeElement).toBe(dialog);
+    expect(tab(dialog).defaultPrevented).toBe(false);
+    expect(tab(dialog, true).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(dialog.querySelectorAll('button')[2]);
     host.close();
   });
 });
@@ -353,6 +433,23 @@ describe('ModalHost — outsideClickIgnore (panel mode)', () => {
         resolve();
       });
     });
+  });
+
+  // CodeMirror takes its completion list away on the press that picks from it,
+  // so by the time the press reaches the document its target is in no panel.
+  it('ignores a press inside whose target has left the panel meanwhile', async () => {
+    const panel = makePanel();
+    const option = document.createElement('li');
+    panel.appendChild(option);
+    option.addEventListener('mousedown', () => option.remove());
+    const host = new ModalHost();
+    host.open({ mode: 'panel', element: panel });
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+
+    option.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(option.isConnected).toBe(false);
+    expect(host.isOpen).toBe(true);
+    host.close();
   });
 
   it('ignores clicks matching an element ref', () => {
@@ -794,6 +891,65 @@ describe('ModalHost — inside a shadow root', () => {
     last.focus();
     await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(shadow.activeElement).toBe(last);
+    host.close();
+  });
+
+  // The browser's own mouse events cross the shadow root's edge; at the
+  // document their target is the root's host.
+  const press = (target: EventTarget): void => {
+    target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, composed: true }));
+  };
+  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+  it('stays open for a press inside it, and closes for one beside it in the root', async () => {
+    const { shadow, panel } = shadowPanel();
+    const beside = document.createElement('div');
+    shadow.appendChild(beside);
+    const host = new ModalHost();
+    host.open({ mode: 'panel', element: panel });
+    await nextFrame();
+    press(buttonsOf(panel)[1]!);
+    expect(host.isOpen).toBe(true);
+    press(beside);
+    expect(host.isOpen).toBe(false);
+
+    host.open({ mode: 'panel', element: panel });
+    await nextFrame();
+    press(document.body);
+    expect(host.isOpen).toBe(false);
+  });
+
+  it.each(['selector', 'element'] as const)(
+    'leaves a press on the button that opened it to the button, ignored by %s',
+    async (by) => {
+      const { opener, panel } = shadowPanel();
+      opener.className = 'opener';
+      const icon = document.createElement('span');
+      opener.appendChild(icon);
+      const host = new ModalHost();
+      host.open({
+        mode: 'panel',
+        element: panel,
+        outsideClickIgnore: [by === 'selector' ? '.opener' : opener],
+      });
+      await nextFrame();
+      press(icon);
+      expect(host.isOpen).toBe(true);
+      host.close();
+    },
+  );
+
+  it('lets the wheel scroll the dialog, and nothing around it', () => {
+    const { opener, panel } = shadowPanel();
+    const host = new ModalHost();
+    host.open({ mode: 'modal', element: panel });
+    const blocked = (target: EventTarget): boolean => {
+      const event = new Event('wheel', { bubbles: true, composed: true, cancelable: true });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(blocked(buttonsOf(panel)[0]!)).toBe(false);
+    expect(blocked(opener)).toBe(true);
     host.close();
   });
 

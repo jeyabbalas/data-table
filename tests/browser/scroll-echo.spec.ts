@@ -101,6 +101,7 @@ test.describe('at device pixel ratio 2', () => {
 
 test("an animated scroll of the header goes the whole way when the body's echo comes late", async ({
   page,
+  browserName,
 }) => {
   // A fling over the header, or a host's `scrollTo` on it, animates the
   // header, and the body follows it frame by frame.
@@ -112,9 +113,17 @@ test("an animated scroll of the header goes the whole way when the body's echo c
     header.scrollTo({ left: 20_000, behavior: 'smooth' });
   }, HOST_ID);
 
+  // Firefox scrolls to fractions of a pixel, and leaves the body one short.
+  const short = browserName === 'firefox' ? 1 : 0;
   await expect
-    .poll(() => scrollers(page), { timeout: 30_000 })
-    .toEqual({ body: 20_000, header: 20_000 });
+    .poll(
+      async () => {
+        const { body, header } = await scrollers(page);
+        return Math.max(Math.abs(20_000 - body), Math.abs(20_000 - header));
+      },
+      { timeout: 30_000 },
+    )
+    .toBeLessThanOrEqual(short);
 });
 
 test('a column added from the + button is scrolled all the way into view through stalled frames', async ({

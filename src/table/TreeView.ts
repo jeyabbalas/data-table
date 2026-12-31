@@ -36,6 +36,8 @@
  * count siblings — the children of one parent — wherever they come from.
  */
 
+import { activeElementOf } from '../core/activeElement';
+
 /**
  * A pause this long, in milliseconds, ends a type-ahead word: the next
  * character starts a new one. The APG leaves the number open; half a second
@@ -717,21 +719,6 @@ export function closeIcon(): SVGSVGElement {
   );
   svg.appendChild(path);
   return svg;
-}
-
-/**
- * The focused element as `node`'s own root sees it: inside a shadow root,
- * `document.activeElement` is the shadow root's host. `null` for a node in
- * no document.
- *
- * @example
- * ```ts
- * const inside = panel.contains(activeElementOf(panel));
- * ```
- */
-export function activeElementOf(node: Node): Element | null {
-  const root = node.getRootNode();
-  return 'activeElement' in root ? (root as Document | ShadowRoot).activeElement : null;
 }
 
 /** `rows` and their expanded descendants, in display order. Iterative: values nest deeply. */

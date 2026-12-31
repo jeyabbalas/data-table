@@ -8,7 +8,7 @@
 
 > **copyRowsToClipboard**(`rows`, `state`, `bridge`): `Promise`\<`void`\>
 
-Defined in: [export/Clipboard.ts:78](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/export/Clipboard.ts#L78)
+Defined in: [export/Clipboard.ts:149](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/export/Clipboard.ts#L149)
 
 Copy specific rows from the table to the clipboard as TSV.
 
@@ -24,6 +24,12 @@ Cells are written as [exportToCSV](exportToCSV.md) writes them, so a nested valu
 A DATE or TIMESTAMP is written in the form spreadsheets read, a space
 between date and time (`2024-01-02 03:04:05`); a TIMESTAMP WITH TIME
 ZONE keeps its `Z`, which some spreadsheets show as text.
+
+Call it while a click or a key press is being handled, before any `await`:
+Safari up to 26.4 takes no later write, and other browsers stop taking one
+after a few seconds. The time DuckDB needs to read the rows does not count.
+A call made before an earlier one has finished takes its place: the
+earlier one resolves without writing.
 
 ## Parameters
 
@@ -49,3 +55,8 @@ WorkerBridge for querying DuckDB
 ## Returns
 
 `Promise`\<`void`\>
+
+## Throws
+
+ExportError - `NO_TABLE_LOADED`, or `CLIPBOARD_UNAVAILABLE` as
+  [copyToClipboard](copyToClipboard.md) throws it

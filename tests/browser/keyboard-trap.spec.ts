@@ -18,6 +18,11 @@ import { NARROW_COLUMNS, WIDE_COLUMNS, loadCsv, openDemo, tabOut } from './helpe
 
 const ROOT = '.dt-root';
 
+// The walks end at the first control after the table, a button or a link that
+// Safari's Tab passes over. tests/browser/chip-strips.spec.ts walks through
+// the table there.
+test.skip(({ browserName }) => browserName === 'webkit', "Safari's Tab passes over links");
+
 interface Crossing {
   columns: number;
   forward: TabWalk;

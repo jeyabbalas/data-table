@@ -15,6 +15,11 @@ import { HOST_ID, type TestWindow, mountTable } from './helpers/table';
 
 test.use({ baseURL: 'http://insecure.test/data-table/' });
 
+test.skip(
+  ({ browserName }) => browserName === 'firefox',
+  "Firefox refuses a module script that Playwright's route answers on an http page",
+);
+
 test.beforeEach(async ({ context }) => {
   const server = test.info().project.use.baseURL!;
   await context.route('http://insecure.test/**', async (route) => {

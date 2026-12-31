@@ -87,8 +87,12 @@ The `Escape` that clears a chart's brush or selection is the column charts'
 own, and it comes last: a dialog, controls mode, layout mode and the cursor
 each take an `Escape` first. It listens on the whole document, so with focus
 outside the table it clears the latest brush even while a cursor is set. Each
-press clears one, the most recent first. With `visualizations: false` there
-are no charts, and no such key.
+press clears one, the most recent first. With several tables on the page, an
+`Escape` with focus in one of them clears a brush of that table or none, and
+with focus in no table the most recent on the page. It leaves alone an
+`Escape` that your page has used (`preventDefault()`), and one pressed while
+focus is in a dialog, or a modal `<dialog>` is open, that the table is not in.
+With `visualizations: false` there are no charts, and no such key.
 
 While any modal or panel is open (export dialog, SQL filter editor,
 derived-column editor, preset panel, filter panel, value inspector, extract
@@ -558,12 +562,18 @@ expression filter opened from its chip is ready to type in. `Tab` cycles
 within the dialog, stopping once on a radio group as the browser does;
 `Escape` dismisses it and returns focus to the control that opened it.
 
-- **Focus trap.** Tab can't escape the dialog while it's open.
+- **Focus trap.** Tab can't escape the dialog while it's open, in Safari too,
+  where it reaches every button: Safari's Tab passes over a button without a
+  `tabindex`, so the dialogs give theirs one.
 - **Keyboard deferral.** The grid's keyboard handler bails out while any of
   the library's dialogs or panels is open, and whenever focus is inside a
-  `role="dialog"` (`document.activeElement.closest('[role="dialog"]')`). So
-  Ctrl+Z inside the SQL filter editor undoes _in the editor_, not in the grid.
-- **Close on Escape.** Every dialog listens for `Escape` and dismisses.
+  `role="dialog"` that does not hold the table. So Ctrl+Z inside the SQL
+  filter editor undoes _in the editor_, not in the grid. A dialog of your own
+  around the table changes nothing: the grid keeps its keys there.
+- **Close on Escape.** Every dialog listens for `Escape` and dismisses. An
+  `Escape` the table uses goes no further: a `<dialog>` of your own around the
+  table stays open, and closes on the `Escape` that finds nothing to dismiss in
+  the table.
 
 ## Popovers (annotation + column-header tooltip)
 

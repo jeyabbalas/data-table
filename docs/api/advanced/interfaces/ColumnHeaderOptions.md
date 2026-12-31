@@ -6,7 +6,7 @@
 
 # Interface: ColumnHeaderOptions
 
-Defined in: [table/ColumnHeader.ts:44](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeader.ts#L44)
+Defined in: [table/ColumnHeader.ts:44](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeader.ts#L44)
 
 Options for configuring the ColumnHeader
 
@@ -16,7 +16,7 @@ Options for configuring the ColumnHeader
 
 > `optional` **annotationPopover?**: [`AnnotationPopover`](../classes/AnnotationPopover.md)
 
-Defined in: [table/ColumnHeader.ts:94](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeader.ts#L94)
+Defined in: [table/ColumnHeader.ts:94](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeader.ts#L94)
 
 Shared popover singleton used to display column-scope annotations on hover / focus.
 
@@ -26,7 +26,7 @@ Shared popover singleton used to display column-scope annotations on hover / foc
 
 > `optional` **annotations?**: [`AnnotationStore`](../classes/AnnotationStore.md)
 
-Defined in: [table/ColumnHeader.ts:82](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeader.ts#L82)
+Defined in: [table/ColumnHeader.ts:82](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeader.ts#L82)
 
 Shared annotation store for column-scope annotation classes + popover.
 
@@ -36,7 +36,7 @@ Shared annotation store for column-scope annotation classes + popover.
 
 > `optional` **announce?**: (`message`) => `void`
 
-Defined in: [table/ColumnHeader.ts:102](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeader.ts#L102)
+Defined in: [table/ColumnHeader.ts:102](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeader.ts#L102)
 
 Write a transient message to a polite live region. Used to announce the
 final width after a resize drag, which is otherwise silent to a screen
@@ -58,7 +58,7 @@ reader. `TableContainer.announce` is the wiring.
 
 > `optional` **cellId?**: `string`
 
-Defined in: [table/ColumnHeader.ts:52](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeader.ts#L52)
+Defined in: [table/ColumnHeader.ts:52](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeader.ts#L52)
 
 DOM `id` for the header cell. `TableContainer` supplies an
 instance-scoped id so `aria-activedescendant` on `.dt-grid` can name this
@@ -70,7 +70,7 @@ cell; omit it when mounting a header outside a grid.
 
 > `optional` **classPrefix?**: `string`
 
-Defined in: [table/ColumnHeader.ts:46](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeader.ts#L46)
+Defined in: [table/ColumnHeader.ts:46](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeader.ts#L46)
 
 CSS class prefix (default: 'dt')
 
@@ -80,7 +80,7 @@ CSS class prefix (default: 'dt')
 
 > `optional` **colIndex?**: `number`
 
-Defined in: [table/ColumnHeader.ts:78](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeader.ts#L78)
+Defined in: [table/ColumnHeader.ts:78](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeader.ts#L78)
 
 1-based column index in the *presented* order (for `aria-colindex`).
 Position in `state.columnOrder`, not in the schema — ARIA requires the
@@ -93,7 +93,7 @@ doing the moment a column is reordered.
 
 > `optional` **columnHeaderTooltipPopover?**: [`ColumnHeaderTooltipPopover`](../classes/ColumnHeaderTooltipPopover.md)
 
-Defined in: [table/ColumnHeader.ts:96](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeader.ts#L96)
+Defined in: [table/ColumnHeader.ts:96](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeader.ts#L96)
 
 Shared singleton used to display the app-controlled column-name tooltip popover.
 
@@ -103,7 +103,7 @@ Shared singleton used to display the app-controlled column-name tooltip popover.
 
 > `optional` **messages?**: [`Strings`](../../index/interfaces/Strings.md)
 
-Defined in: [table/ColumnHeader.ts:80](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeader.ts#L80)
+Defined in: [table/ColumnHeader.ts:80](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeader.ts#L80)
 
 Resolved i18n strings. Defaults to English.
 
@@ -113,7 +113,7 @@ Resolved i18n strings. Defaults to English.
 
 > `optional` **onDerivedIconClick?**: (`columnName`, `buttonElement`) => `void`
 
-Defined in: [table/ColumnHeader.ts:56](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeader.ts#L56)
+Defined in: [table/ColumnHeader.ts:56](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeader.ts#L56)
 
 Called when the f(x) icon on a derived column is clicked
 
@@ -137,7 +137,7 @@ Called when the f(x) icon on a derived column is clicked
 
 > `optional` **onExtractClick?**: (`column`, `buttonElement`) => `void`
 
-Defined in: [table/ColumnHeader.ts:65](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeader.ts#L65)
+Defined in: [table/ColumnHeader.ts:65](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeader.ts#L65)
 
 Called when the extract button is clicked, with the column name and the
 button, under which the extract panel opens. The button
@@ -166,7 +166,7 @@ while extraction is on (`extractColumns`, which the facade ties to
 
 > `optional` **onFilterClick?**: (`column`, `buttonElement`) => `void`
 
-Defined in: [table/ColumnHeader.ts:54](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeader.ts#L54)
+Defined in: [table/ColumnHeader.ts:54](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeader.ts#L54)
 
 Called when the filter button is clicked, with column name and button element for positioning
 
@@ -190,7 +190,7 @@ Called when the filter button is clicked, with column name and button element fo
 
 > `optional` **showDerivedEditIcon?**: `boolean`
 
-Defined in: [table/ColumnHeader.ts:71](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeader.ts#L71)
+Defined in: [table/ColumnHeader.ts:71](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeader.ts#L71)
 
 Show the f(x) edit icon on derived columns (default: true). When `false`,
 the icon is not mounted and `onDerivedIconClick` is unreachable. Set by

@@ -13,7 +13,10 @@ import { ModalHost } from '../core/ModalHost';
 import type { TableState } from '../core/State';
 import { type Strings, defaultStrings } from '../core/Strings';
 import { ROWID_COLUMN } from '../core/types';
-import { CodeMirrorExpressionEditor } from '../sql-editor/CodeMirrorExpressionEditor';
+import {
+  CodeMirrorExpressionEditor,
+  completionListIsOpen,
+} from '../sql-editor/CodeMirrorExpressionEditor';
 import { wireLiveCompletionContext } from '../sql-editor/wireLiveCompletionContext';
 import type {
   ExpressionEditor,
@@ -865,7 +868,7 @@ export class DerivedColumnModal {
       labelledBy: `${this.prefix}-${this.instanceId}-derived-modal-title`,
       initialFocus: this.nameInput,
       // CodeMirror autocomplete owns its own Escape — let it close first.
-      escapeGuard: () => !!document.querySelector('.cm-tooltip-autocomplete'),
+      escapeGuard: () => completionListIsOpen(this.element),
       onClose: () => this.handleHostClose(),
       colorSchemeSource: this.colorSchemeSource,
     });

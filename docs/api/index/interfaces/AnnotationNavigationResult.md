@@ -6,7 +6,7 @@
 
 # Interface: AnnotationNavigationResult
 
-Defined in: [annotations/navigationTypes.ts:49](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/annotations/navigationTypes.ts#L49)
+Defined in: [annotations/navigationTypes.ts:49](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/navigationTypes.ts#L49)
 
 Where `actions.nextAnnotation` or `actions.previousAnnotation` put the
 cursor.
@@ -24,7 +24,7 @@ if (landed) console.log(`row ${landed.row + 1}, ${landed.column}`, landed.annota
 
 > **annotations**: [`Annotation`](../type-aliases/Annotation.md)[]
 
-Defined in: [annotations/navigationTypes.ts:67](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/annotations/navigationTypes.ts#L67)
+Defined in: [annotations/navigationTypes.ts:67](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/navigationTypes.ts#L67)
 
 The annotations there, of the severities the search was for: the row's
 own, and the cell's (the hidden cell's, when the row's annotations are
@@ -36,7 +36,7 @@ in hidden columns), sorted as `getByCell` sorts them.
 
 > **column**: `string`
 
-Defined in: [annotations/navigationTypes.ts:59](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/annotations/navigationTypes.ts#L59)
+Defined in: [annotations/navigationTypes.ts:59](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/navigationTypes.ts#L59)
 
 The column the cursor is on: the annotated cell's, or, for a row whose
 annotations are its own or in hidden columns, the column the cursor was
@@ -48,7 +48,7 @@ on before.
 
 > **row**: `number`
 
-Defined in: [annotations/navigationTypes.ts:53](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/annotations/navigationTypes.ts#L53)
+Defined in: [annotations/navigationTypes.ts:53](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/navigationTypes.ts#L53)
 
 The row's 0-based position in the view, as filtered and sorted.
 
@@ -58,7 +58,7 @@ The row's 0-based position in the view, as filtered and sorted.
 
 > **rowId**: `number`
 
-Defined in: [annotations/navigationTypes.ts:51](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/annotations/navigationTypes.ts#L51)
+Defined in: [annotations/navigationTypes.ts:51](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/navigationTypes.ts#L51)
 
 The row's `__rowid__`.
 
@@ -68,6 +68,6 @@ The row's `__rowid__`.
 
 > **wrapped**: `boolean`
 
-Defined in: [annotations/navigationTypes.ts:61](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/annotations/navigationTypes.ts#L61)
+Defined in: [annotations/navigationTypes.ts:61](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/navigationTypes.ts#L61)
 
 Whether the search went round the end of the view to get there.

@@ -7,6 +7,7 @@ import { maxSeverity, severityRank } from '@/annotations/severity';
 import { ModalHost, __resetModalHostForTests } from '@/core/ModalHost';
 import { defaultStrings, mergeStrings } from '@/core/Strings';
 import type { Annotation, SeverityFilter } from '@/annotations/types';
+import { intoShadowRoot } from '../helpers/shadow';
 
 function makeAnn(
   overrides: Partial<Annotation> & Pick<Annotation, 'scope' | 'severity' | 'message'>,
@@ -153,6 +154,45 @@ describe('AnnotationPopover', () => {
     // Click on anchor itself also keeps it open
     anchor.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
     expect(popover.isOpen()).toBe(true);
+  });
+
+  it('tells a press on it, or on its anchor, from one beside them in a shadow root', () => {
+    const box = document.createElement('div');
+    const beside = document.createElement('div');
+    box.append(anchor, portal, beside);
+    intoShadowRoot(box);
+    const press = (target: EventTarget): void => {
+      target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, composed: true }));
+    };
+    popover.show(anchor, [
+      makeAnn({ scope: 'cell', rowId: 1, column: 'x', severity: 'error', message: 'x' }),
+    ]);
+    press(portal.querySelector('.dt-annotation-popover')!);
+    expect(popover.isOpen()).toBe(true);
+    press(anchor);
+    expect(popover.isOpen()).toBe(true);
+    press(beside);
+    expect(popover.isOpen()).toBe(false);
+  });
+
+  it('mounts beside each anchor: in the modal dialog around it, or on the body', () => {
+    const dialog = document.createElement('dialog');
+    // jsdom has no `showModal()`.
+    dialog.matches = (selector) => selector === ':modal';
+    document.body.appendChild(dialog);
+    const inside = document.createElement('div');
+    dialog.appendChild(inside);
+    const free = new AnnotationPopover();
+    const annotations = [
+      makeAnn({ scope: 'cell', rowId: 1, column: 'x', severity: 'error', message: 'x' }),
+    ];
+    free.show(inside, annotations);
+    const el = document.getElementById(free.getId())!;
+    expect(el.parentNode).toBe(dialog);
+    free.show(anchor, annotations);
+    expect(el.parentNode).toBe(document.body);
+    free.destroy();
+    dialog.remove();
   });
 
   it('window scroll hides an open popover', () => {

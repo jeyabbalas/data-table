@@ -56,6 +56,8 @@ Use the **Feature request** issue template. Before proposing:
    - `npm run test:browser` (Playwright accessibility suite, after the build:
      `tests/browser/self-hosted-bundles.spec.ts` serves `dist/`; first run
      needs `npx playwright install chromium`)
+   - `npm run test:browser:engines` (the same suite in Firefox and WebKit; first
+     run needs `npx playwright install firefox webkit`)
    - `npm run check:apps` (after the build, with a network: installs the packed
      library in Vite 5, Vite 8, Next.js and Nuxt apps, and opens them)
 
@@ -66,7 +68,10 @@ Use the **Feature request** issue template. Before proposing:
    navigation (`Tab` order and keyboard traps), colour contrast against real
    paint, and scrollable-region detection. A jsdom test can never replace one
    of these: a live keyboard trap was measured to pass the entire vitest
-   suite.
+   suite. `npm run test:browser:engines` drives Firefox and WebKit, the engine
+   of Safari, whose Tab key, focus and scrolling differ. A test that cannot
+   run there for a reason that is not the library's skips itself with
+   `test.skip(browserName === 'webkit', 'the reason')`.
 
    The opt-in performance gate `npm run test:perf` (sets
    `RUN_DUCKDB_PERF=1`, `RUN_LIFECYCLE_STRESS=1` and

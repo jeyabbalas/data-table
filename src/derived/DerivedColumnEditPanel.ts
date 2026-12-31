@@ -13,7 +13,10 @@ import { ModalHost } from '../core/ModalHost';
 import type { TableState } from '../core/State';
 import { type Strings, defaultStrings } from '../core/Strings';
 import { ROWID_COLUMN } from '../core/types';
-import { CodeMirrorExpressionEditor } from '../sql-editor/CodeMirrorExpressionEditor';
+import {
+  CodeMirrorExpressionEditor,
+  completionListIsOpen,
+} from '../sql-editor/CodeMirrorExpressionEditor';
 import type {
   ExpressionEditor,
   ExpressionEditorConfig,
@@ -519,7 +522,7 @@ export class DerivedColumnEditPanel {
       labelledBy: this.titleEl.id,
       outsideClickIgnore: [`.${this.prefix}-derived-icon-btn`],
       // Let CodeMirror autocomplete consume Escape before we close.
-      escapeGuard: () => !!document.querySelector('.cm-tooltip-autocomplete'),
+      escapeGuard: () => completionListIsOpen(this.element),
       // Skip initial auto-focus so we don't steal focus from the CodeMirror
       // editor when editing a derived expression column.
       initialFocus: this.nameInput,

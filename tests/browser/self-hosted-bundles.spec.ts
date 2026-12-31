@@ -157,9 +157,13 @@ async function mirrored(route: Route, pathname: string): Promise<Buffer | null> 
   const file = path.join(EXTENSION_CACHE, match[1]!);
   if (existsSync(file)) return readFile(file);
   const url = `${EXTENSION_REPOSITORY}/${match[1]}`;
-  const upstream = await route.fetch({ url, timeout: 30_000 }).catch((error: Error) => {
-    throw new Error(`could not fetch ${url} for the extension mirror: ${error.message}`);
-  });
+  // Without the page's headers: Firefox's name its host, app.test, and the
+  // repository refuses a connection for it.
+  const upstream = await route
+    .fetch({ url, headers: {}, timeout: 30_000 })
+    .catch((error: Error) => {
+      throw new Error(`could not fetch ${url} for the extension mirror: ${error.message}`);
+    });
   if (upstream.status() !== 200) {
     throw new Error(`${url} answered ${upstream.status()}, so the extension mirror lacks it`);
   }
@@ -352,6 +356,11 @@ async function startBridge(
   );
 }
 
+// From a real server, this setup works in WebKit too.
+test.skip(
+  ({ browserName }) => browserName === 'webkit',
+  "Playwright's WebKit does not route what DuckDB's worker requests",
+);
 test.skip(!BUILT && !CI, 'dist/ is not built: run `npm run build` first');
 
 test.beforeAll(() => {
@@ -410,7 +419,8 @@ test('loads CSV, Parquet and nested values with every file from the page origin'
   });
   expect(relative).toEqual({
     code: 'LOAD_PARSE_FAILED',
-    message: expect.stringMatching(/Invalid URL/),
+    // In Firefox's words, "An attempt was made to use an object that is not, …".
+    message: expect.stringMatching(/Invalid URL|not, or is no longer, usable/),
   });
 
   // An absolute one, from the page's own URL, serves ICU from the mirror.
@@ -526,7 +536,8 @@ test("without a mirror, a CSV load fails on ICU from DuckDB's repository", async
   expect(load).toEqual({
     code: 'LOAD_PARSE_FAILED',
     message: expect.stringMatching(
-      /https:\/\/extensions\.duckdb\.org\/v[\d.]+\/wasm_\w+\/icu\.duckdb_extension\.wasm/,
+      // Firefox says no more than "A network error occurred."
+      /https:\/\/extensions\.duckdb\.org\/v[\d.]+\/wasm_\w+\/icu\.duckdb_extension\.wasm|^A network error occurred/,
     ),
   });
   expect(traffic.foreign).toEqual([]);
@@ -571,7 +582,7 @@ const NO_WASM = policy({ 'script-src': "script-src 'self'" });
 
 /** Whether a console message says the policy blocked compiling a WebAssembly module. */
 const blockedWasm = (messages: string[]): boolean =>
-  messages.some((m) => /WebAssembly/.test(m) && /Content Security Policy/.test(m));
+  messages.some((m) => /WebAssembly/.test(m) && /Content Security Policy|blocked by CSP/.test(m));
 
 test("without 'wasm-unsafe-eval', DuckDB's worker cannot compile its module", async ({
   context,
@@ -648,18 +659,22 @@ const WASM_FAILURES: {
   typeFor?: (pathname: string) => string | undefined;
   console?: RegExp;
 }[] = [
-  { name: 'a 404', mainModule: '/duckdb/missing.wasm', console: /HTTP status code is not ok/ },
+  {
+    name: 'a 404',
+    mainModule: '/duckdb/missing.wasm',
+    console: /HTTP status code is not ok|unsupported MIME type 'text\/plain'/,
+  },
   {
     name: 'a type other than application/wasm',
     mainModule: '/duckdb/duckdb-eh.wasm',
     typeFor: (pathname) => (pathname.endsWith('.wasm') ? 'application/octet-stream' : undefined),
-    console: /Incorrect response MIME type/,
+    console: /Incorrect response MIME type|unsupported MIME type/,
   },
   // connect-src stops the fetch in the browser: it never reaches the network.
   {
     name: 'an origin connect-src leaves out',
     mainModule: 'https://cdn.example.test/duckdb-eh.wasm',
-    console: /Failed to fetch/,
+    console: /Failed to fetch|NetworkError when attempting to fetch/,
   },
 ];
 
@@ -973,9 +988,10 @@ const extension = (name: string) =>
 /**
  * Fail on any violation the page or its workers reported: the recorder must
  * hear the one the test causes, a style attribute, which the policy refuses,
- * and only that.
+ * and only that. Not in Firefox, whose reports Playwright does not see.
  */
 async function expectNoViolations(page: Page, cdn: Cdn): Promise<void> {
+  if (page.context().browser()?.browserType().name() === 'firefox') return;
   await page.evaluate(() => document.body.setAttribute('style', 'outline: none'));
   await expect.poll(() => cdn.violations).toEqual(['style-src-attr inline']);
 }
@@ -1050,7 +1066,10 @@ test("the CDN guide's page runs as the guide gives it, under the guide's policy"
       }
     }, importsOf(guide.page)['@jeyabbalas/data-table']!);
   expect(unaided).toMatchObject({ ok: false, error: 'WorkerInitError', code: 'WORKER_CRASHED' });
-  expect(unaided.message).toMatch(/cannot be accessed from origin 'https:\/\/app\.test'/);
+  // Firefox gives no reason, so the message lists what it can be.
+  expect(unaided.message).toMatch(
+    /cannot be accessed from origin 'https:\/\/app\.test'|another origin blocks it/,
+  );
   expect(unaided.message).toMatch(/bridgeOptions\.workerFactory/);
 
   await expectNoViolations(page, cdn);

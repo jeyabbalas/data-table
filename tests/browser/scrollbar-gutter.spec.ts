@@ -78,7 +78,10 @@ async function expectLastHeaderInView(page: Page, scrollbar: number): Promise<vo
   expect(m.headerView, 'the header viewport is as wide as the body').toBeCloseTo(m.bodyView, 0);
 }
 
-test('with a vertical scrollbar, the gutter is as wide as it', async ({ page }) => {
+const NO_WIDTH = 'Firefox has no `::-webkit-scrollbar` to give a scrollbar a width';
+
+test('with a vertical scrollbar, the gutter is as wide as it', async ({ page, browserName }) => {
+  test.skip(browserName === 'firefox', NO_WIDTH);
   await mount(page, 60);
   await expectLastHeaderInView(page, SCROLLBAR);
 });
@@ -90,7 +93,9 @@ test('with too few rows to scroll, there is no gutter', async ({ page }) => {
 
 test('the gutter follows the scrollbar as the table grows taller than its rows and back', async ({
   page,
+  browserName,
 }) => {
+  test.skip(browserName === 'firefox', NO_WIDTH);
   const setHeight = async (height: number) => {
     await page.evaluate(
       ({ hostId, height }) => {

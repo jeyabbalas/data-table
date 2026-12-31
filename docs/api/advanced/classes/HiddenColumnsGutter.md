@@ -6,7 +6,7 @@
 
 # Class: HiddenColumnsGutter
 
-Defined in: [table/HiddenColumnsGutter.ts:40](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/HiddenColumnsGutter.ts#L40)
+Defined in: [table/HiddenColumnsGutter.ts:41](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/HiddenColumnsGutter.ts#L41)
 
 HiddenColumnsGutter renders a horizontal bar of chips for hidden columns.
 It auto-shows when columns are hidden and collapses when all are visible.
@@ -29,7 +29,7 @@ stop, and focus, on the chip next to it.
 
 > **new HiddenColumnsGutter**(`state`, `actions`, `options?`): `HiddenColumnsGutter`
 
-Defined in: [table/HiddenColumnsGutter.ts:54](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/HiddenColumnsGutter.ts#L54)
+Defined in: [table/HiddenColumnsGutter.ts:55](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/HiddenColumnsGutter.ts#L55)
 
 #### Parameters
 
@@ -55,7 +55,7 @@ Defined in: [table/HiddenColumnsGutter.ts:54](https://github.com/jeyabbalas/data
 
 > **destroy**(): `void`
 
-Defined in: [table/HiddenColumnsGutter.ts:258](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/HiddenColumnsGutter.ts#L258)
+Defined in: [table/HiddenColumnsGutter.ts:262](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/HiddenColumnsGutter.ts#L262)
 
 Destroy and clean up
 
@@ -69,7 +69,7 @@ Destroy and clean up
 
 > **getElement**(): `HTMLElement`
 
-Defined in: [table/HiddenColumnsGutter.ts:251](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/HiddenColumnsGutter.ts#L251)
+Defined in: [table/HiddenColumnsGutter.ts:255](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/HiddenColumnsGutter.ts#L255)
 
 Get the gutter's DOM element
 

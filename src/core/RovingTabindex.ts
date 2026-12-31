@@ -15,6 +15,8 @@
  * arrow keys and Home/End, and only when it actually moves the stop.
  */
 
+import { activeElementOf } from './activeElement';
+
 /**
  * Which arrow keys move the roving stop.
  *
@@ -49,8 +51,8 @@ export interface RovingRefreshOptions {
    * Hand DOM focus to the new stop when the rebuild left focus nowhere.
    * Callers pass the answer to "was focus inside this toolbar before the
    * rebuild?" — only they can know it, because by the time `refresh()` runs
-   * the focused element is already detached and `document.activeElement` has
-   * fallen back to `<body>`.
+   * the focused element is already detached and focus has fallen back to
+   * `<body>`.
    */
   restoreFocus?: boolean | undefined;
   /**
@@ -338,7 +340,6 @@ export class RovingTabindex {
   }
 
   private containsFocus(): boolean {
-    const active = this.container.ownerDocument.activeElement;
-    return active instanceof Node && this.container.contains(active);
+    return this.container.contains(activeElementOf(this.container));
   }
 }

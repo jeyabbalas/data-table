@@ -8,6 +8,7 @@ import { StateActions } from '@/core/Actions';
 import type { TableState } from '@/core/State';
 import type { Filter } from '@/filters/FilterTypes';
 import { fakeChipStrip, nextFrame, type FakeStrip } from '../helpers/fakeChipStrip';
+import { intoShadowRoot } from '../helpers/shadow';
 
 // Mock WorkerBridge
 const mockBridge = {
@@ -537,6 +538,31 @@ describe('FilterBar', () => {
       const stop = buttons(bar).find((b) => b.getAttribute('tabindex') === '0');
       expect(stop?.getAttribute('aria-label')).toBe('Remove filter for notes');
       expect(document.activeElement).toBe(stop);
+
+      bar.destroy();
+    });
+
+    it('is not the row that scrolls, which Firefox would make a stop of its own', () => {
+      const bar = mount();
+      const row = bar.getElement().querySelector<HTMLElement>('.dt-filter-scroll')!;
+      expect(row.getAttribute('tabindex')).toBe('-1');
+      actions.addFilter({ type: 'point', column: 'color', value: 'blue' });
+      actions.removeFilter('color');
+      expect(row.getAttribute('tabindex')).toBe('-1');
+      bar.destroy();
+    });
+
+    it('keeps focus in the bar in a shadow root when a chip removes itself', () => {
+      const bar = mount();
+      const shadow = intoShadowRoot(bar.getElement());
+      actions.addFilter({ type: 'point', column: 'color', value: 'blue' });
+      actions.addFilter({ type: 'null', column: 'notes' });
+
+      const removeFirst = buttons(bar)[0]!;
+      removeFirst.focus();
+      removeFirst.click();
+
+      expect(shadow.activeElement?.getAttribute('aria-label')).toBe('Remove filter for notes');
 
       bar.destroy();
     });

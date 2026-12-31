@@ -8,15 +8,14 @@
 
 > **fetchIntervalStats**(`tableName`, `column`, `filters`, `bridge`, `unfilteredTotal?`): `Promise`\<[`IntervalColumnStats`](../interfaces/IntervalColumnStats.md)\>
 
-Defined in: [statistics/StatsComputer.ts:26](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/StatsComputer.ts#L26)
+Defined in: [statistics/StatsComputer.ts:25](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/StatsComputer.ts#L25)
 
 Fetch stats for an interval column via DuckDB SQL.
 
 Runs the interval histogram's stats query, so the minimum, median and
 maximum are computed on the chart's seconds scale (a month is 30.4375
 days), and formatted like `4d 4h 0.5s`. All three are of the rows the
-filters pass; under a filter the chart's stats line keeps the unfiltered
-minimum and maximum beside the filtered median.
+filters pass, as in the chart's stats line.
 
 ## Parameters
 

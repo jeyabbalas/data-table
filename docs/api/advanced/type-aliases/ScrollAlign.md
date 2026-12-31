@@ -8,6 +8,6 @@
 
 > **ScrollAlign** = `"start"` \| `"center"` \| `"end"`
 
-Defined in: [table/VirtualScroller.ts:62](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/VirtualScroller.ts#L62)
+Defined in: [table/VirtualScroller.ts:70](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/VirtualScroller.ts#L70)
 
 Scroll alignment options for scrollToRow

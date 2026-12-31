@@ -8,7 +8,7 @@
 
 > **copyToClipboard**(`data`, `format`): `Promise`\<`void`\>
 
-Defined in: [export/Clipboard.ts:40](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/export/Clipboard.ts#L40)
+Defined in: [export/Clipboard.ts:43](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/export/Clipboard.ts#L43)
 
 Copy a string to the clipboard.
 
@@ -30,8 +30,8 @@ The string to copy
 `navigator.clipboard.writeText` typically caps payloads at ~10 MB
 (Chromium) or smaller (Safari, Firefox); `ClipboardItem` HTML payloads
 can be even smaller. The browser rejects oversized payloads with a
-`DOMException` (often `NotAllowedError` or `DataError`), which propagates
-to the caller. Consumers exporting large datasets should size-check
+`DOMException` (often `NotAllowedError` or `DataError`), which is then the
+`cause` of the error. Consumers exporting large datasets should size-check
 upstream — for example, cap `copyRowsToClipboard` at the visible
 selection rather than the full dataset.
 
@@ -42,9 +42,14 @@ the trade-off keeps the function dependency-free.
 
 **Insecure contexts.** `navigator.clipboard` is only available on HTTPS
 (and `http://localhost`). On `http://` outside localhost, this function
-rejects with the browser's underlying `TypeError` /
-`DOMException`.
+rejects.
 
 ## Returns
 
 `Promise`\<`void`\>
+
+## Throws
+
+ExportError - Code `CLIPBOARD_UNAVAILABLE`. When the browser
+  refused the write, with the browser's message, and its error as `cause`;
+  without a `cause` when the page has no clipboard.

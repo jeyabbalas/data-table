@@ -12,6 +12,7 @@ import { StateActions } from '@/core/Actions';
 import type { TableState } from '@/core/State';
 import type { ColumnSchema } from '@/core/types';
 import { __resetModalHostForTests } from '@/core/ModalHost';
+import { intoShadowRoot } from '../helpers/shadow';
 
 const mockBridge = {
   query: vi.fn().mockResolvedValue([]),
@@ -146,6 +147,17 @@ describe('FilterPanel — panel-mode focus/escape', () => {
 
     expect(clear.classList.contains('dt-filter-panel-clear--hidden')).toBe(true);
     expect(document.activeElement).toBe(panel.getElement().querySelector('.dt-filter-panel-close'));
+    panel.close();
+  });
+
+  it('hands it over in a shadow root too', () => {
+    const shadow = intoShadowRoot(document.querySelector('.dt-root')!);
+    actions.addFilter({ type: 'range', column: 'price', min: 1, max: 5 });
+    panel.open('price', anchor);
+    const clear = panel.getElement().querySelector<HTMLButtonElement>('.dt-filter-panel-clear')!;
+    clear.focus();
+    clear.click();
+    expect(shadow.activeElement).toBe(panel.getElement().querySelector('.dt-filter-panel-close'));
     panel.close();
   });
 });

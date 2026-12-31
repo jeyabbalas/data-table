@@ -121,9 +121,10 @@ test('a load opens at the first row, unless it brings new data for the same tabl
   expect(await firstRow(page)).toBe(3_000);
   await load(page, 'trips', 500);
   await waitForRowsResolved(page);
-  // The row of hidden columns opens below the grid after a load, and takes a
-  // row's height off the view.
-  expect((await readVisibleRows(page)).at(-1)?.index).toBeGreaterThanOrEqual(498);
+  // The row of hidden columns opens below the grid after a load, and takes 36px
+  // off the view, a row and a little. How much of that the end of the table is
+  // short by depends on how far the row had opened when the load scrolled.
+  expect((await readVisibleRows(page)).at(-1)?.index).toBeGreaterThanOrEqual(497);
 
   // Another table.
   await load(page, 'other', 6_000);

@@ -137,8 +137,12 @@ export interface TableProbes {
    * mounted columns change.
    */
   watchWindow(): void;
-  /** Stop {@link TableProbes.watchWindow}: the frames that failed, and the changes seen. */
-  windowReport(): { breaches: string[]; changes: number; frames: number };
+  /**
+   * Stop {@link TableProbes.watchWindow}: the frames that failed, and the
+   * changes seen, each as where the body was and the first and last column
+   * then mounted.
+   */
+  windowReport(): { breaches: string[]; changes: string[]; frames: number };
   /** Body rows with data, and the cells in them. */
   bodyCells(): { rows: number; cells: number };
   /**
@@ -316,7 +320,7 @@ export async function mountTable(page: Page, options: MountOptions = {}): Promis
     let windowWatch: {
       active: boolean;
       breaches: string[];
-      changes: number;
+      changes: string[];
       frames: number;
       stop: () => void;
     } | null = null;
@@ -470,9 +474,12 @@ export async function mountTable(page: Page, options: MountOptions = {}): Promis
         const state = {
           active: true,
           breaches: [] as string[],
-          changes: 0,
+          changes: [] as string[],
           frames: 0,
-          stop: published.subscribe(() => state.changes++),
+          stop: published.subscribe((list) => {
+            const left = q('.dt-body-scroll')!.scrollLeft;
+            state.changes.push(`at ${left}px: ${list[0]} to ${list.at(-1)}`);
+          }),
         };
         windowWatch = state;
         const frame = () => {
@@ -522,7 +529,7 @@ export async function mountTable(page: Page, options: MountOptions = {}): Promis
       windowReport() {
         const state = windowWatch;
         windowWatch = null;
-        if (!state) return { breaches: [], changes: 0, frames: 0 };
+        if (!state) return { breaches: [], changes: [], frames: 0 };
         state.active = false;
         state.stop();
         return { breaches: state.breaches, changes: state.changes, frames: state.frames };

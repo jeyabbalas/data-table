@@ -32,6 +32,7 @@
  */
 
 import type { StateActions } from '../core/Actions';
+import { activeElementOf } from '../core/activeElement';
 import { nextInstanceId } from '../core/instanceId';
 import { ModalHost } from '../core/ModalHost';
 import type { TableState } from '../core/State';
@@ -334,7 +335,7 @@ export class FilterPanel {
     // Clearing from the keyboard hides the button that has focus, and a
     // hidden element drops focus to <body>, outside the panel, where Escape
     // no longer reaches it. Hand focus to the close button first.
-    if (!hasFilter && this.clearBtn.contains(document.activeElement)) {
+    if (!hasFilter && this.clearBtn.contains(activeElementOf(this.clearBtn))) {
       this.element.querySelector<HTMLElement>(`.${this.prefix}-filter-panel-close`)?.focus();
     }
     this.clearBtn.classList.toggle(`${this.prefix}-filter-panel-clear--hidden`, !hasFilter);

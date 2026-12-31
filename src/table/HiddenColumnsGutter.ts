@@ -6,6 +6,7 @@
  */
 
 import type { StateActions } from '../core/Actions';
+import { activeElementOf } from '../core/activeElement';
 import { ChipStrip, nearestSurvivingKey } from '../core/ChipStrip';
 import { RovingTabindex } from '../core/RovingTabindex';
 import type { TableState } from '../core/State';
@@ -135,11 +136,10 @@ export class HiddenColumnsGutter {
 
   private update(): void {
     // Read the focus state before the chips are torn down: a restore button
-    // that removes its own chip leaves `document.activeElement` on `<body>`,
-    // and only this side of the rebuild can tell that apart from focus having
-    // been elsewhere all along.
-    const hadFocus =
-      document.activeElement instanceof Node && this.element.contains(document.activeElement);
+    // that removes its own chip leaves focus on `<body>`, and only this side
+    // of the rebuild can tell that apart from focus having been elsewhere all
+    // along.
+    const hadFocus = this.element.contains(activeElementOf(this.element));
     // Likewise which chip holds the stop: every chip is rebuilt below.
     const stopColumn = this.columnOf(this.roving.getActiveControl());
     const before = this.hidden;

@@ -6,6 +6,7 @@
  */
 
 import type { StateActions } from '../core/Actions';
+import { activeElementOf } from '../core/activeElement';
 import { ChipStrip, nearestSurvivingKey } from '../core/ChipStrip';
 import { RovingTabindex } from '../core/RovingTabindex';
 import type { TableState } from '../core/State';
@@ -201,9 +202,8 @@ export class FilterBar {
     // Whether focus sat on a control that the render below is about to
     // destroy can only be answered from here — by the time the roving
     // controller is told about the rebuild, the focused chip is detached and
-    // `document.activeElement` has already fallen back to `<body>`.
-    const hadFocus =
-      document.activeElement instanceof Node && this.element.contains(document.activeElement);
+    // focus has already fallen back to `<body>`.
+    const hadFocus = this.element.contains(activeElementOf(this.element));
     // Likewise which chip holds the stop: every chip is rebuilt below.
     const stopColumn = this.columnOf(this.roving.getActiveControl());
     const before = this.columns;

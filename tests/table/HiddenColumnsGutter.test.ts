@@ -9,6 +9,7 @@ import type { TableState } from '@/core/State';
 import type { ColumnSchema } from '@/core/types';
 import type { WorkerBridge } from '@/data/WorkerBridge';
 import { fakeChipStrip, nextFrame, type FakeStrip } from '../helpers/fakeChipStrip';
+import { intoShadowRoot } from '../helpers/shadow';
 
 const mockBridge = {
   initialize: vi.fn(),
@@ -369,6 +370,21 @@ describe('HiddenColumnsGutter', () => {
       expect(all[1]!.getAttribute('tabindex')).toBe('0');
       // Focus followed the stop instead of falling out of the gutter.
       expect(document.activeElement).toBe(all[1]);
+
+      gutter.destroy();
+    });
+
+    it('keeps focus in the gutter in a shadow root when a chip restores itself away', () => {
+      const gutter = mount();
+      const shadow = intoShadowRoot(gutter.getElement());
+      actions.hideColumn('name');
+      actions.hideColumn('age');
+
+      const first = buttons(gutter)[0]!;
+      first.focus();
+      first.click();
+
+      expect(shadow.activeElement?.getAttribute('aria-label')).toBe('Show age');
 
       gutter.destroy();
     });

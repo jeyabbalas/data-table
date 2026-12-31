@@ -87,8 +87,12 @@ The `Escape` that clears a chart's brush or selection is the column charts'
 own, and it comes last: a dialog, controls mode, layout mode and the cursor
 each take an `Escape` first. It listens on the whole document, so with focus
 outside the table it clears the latest brush even while a cursor is set. Each
-press clears one, the most recent first. With `visualizations: false` there
-are no charts, and no such key.
+press clears one, the most recent first. With several tables on the page, an
+`Escape` with focus in one of them clears a brush of that table or none, and
+with focus in no table the most recent on the page. It leaves alone an
+`Escape` that your page has used (`preventDefault()`), and one pressed while
+focus is in a dialog, or a modal `<dialog>` is open, that the table is not in.
+With `visualizations: false` there are no charts, and no such key.
 
 While any modal or panel is open (export dialog, SQL filter editor,
 derived-column editor, preset panel, filter panel, value inspector, extract

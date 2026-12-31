@@ -315,3 +315,101 @@ test.describe('Tab in the table’s dialogs', () => {
     }
   });
 });
+
+test.describe('Escape and the charts of two tables', () => {
+  /** Two tables with charts, `A` above `B`, and a field after them. */
+  async function mountTwo(page: Page): Promise<void> {
+    await page.goto('./');
+    await page.evaluate(async () => {
+      const mod = (await import(
+        /* @vite-ignore */ '/data-table/src/index.ts'
+      )) as typeof import('../../src/index');
+      document.body.innerHTML = '';
+      const bridge = new mod.WorkerBridge();
+      await bridge.initialize();
+      const tables: Record<string, import('../../src/index').DataTable> = {};
+      for (const id of ['A', 'B']) {
+        const container = document.createElement('div');
+        container.id = id;
+        container.style.cssText = 'width: 900px; height: 300px;';
+        document.body.appendChild(container);
+        const table = await mod.createDataTable({
+          container,
+          tableName: `two_${id}`,
+          bridge,
+          persistence: false,
+        });
+        const lines = Array.from({ length: 60 }, (_, i) => `${i},${i % 7}`);
+        await table.loadData(new File([['a,b', ...lines].join('\n')], 'x.csv'), {
+          sourceFormat: 'csv',
+        });
+        tables[id] = table;
+      }
+      document.body.insertAdjacentHTML('beforeend', '<input id="after">');
+      (window as unknown as { __tables: typeof tables }).__tables = tables;
+    });
+  }
+
+  const filters = (page: Page): Promise<number[]> =>
+    page.evaluate(() =>
+      Object.values(
+        (window as unknown as { __tables: Record<string, import('../../src/index').DataTable> })
+          .__tables,
+      ).map((t) => t.state.filters.get().length),
+    );
+
+  async function brush(page: Page, id: string): Promise<void> {
+    const canvas = page.locator(`#${id} .dt-col-header[data-column="a"] .dt-col-viz canvas`);
+    const box = (await canvas.boundingBox())!;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width * 0.25, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.6, y, { steps: 6 });
+    await page.mouse.up();
+  }
+
+  test('clears one brush a press, in the table with focus or else the latest', async ({ page }) => {
+    await mountTwo(page);
+    await brush(page, 'A');
+    await expect.poll(() => filters(page)).toEqual([1, 0]);
+    await brush(page, 'B');
+    await expect.poll(() => filters(page)).toEqual([1, 1]);
+
+    // Focus in A, which has the older brush, then in no table.
+    await page.locator('#A .dt-grid').focus();
+    await page.keyboard.press('Escape');
+    await expect.poll(() => filters(page)).toEqual([0, 1]);
+    await page.keyboard.press('Escape');
+    expect(await filters(page)).toEqual([0, 1]);
+
+    await brush(page, 'A');
+    await expect.poll(() => filters(page)).toEqual([1, 1]);
+    await page.locator('#after').focus();
+    await page.keyboard.press('Escape');
+    await expect.poll(() => filters(page)).toEqual([0, 1]);
+    await page.keyboard.press('Escape');
+    await expect.poll(() => filters(page)).toEqual([0, 0]);
+  });
+
+  test('leaves the brushes to a dialog of the page', async ({ page }) => {
+    await mountTwo(page);
+    await brush(page, 'A');
+    await expect.poll(() => filters(page)).toEqual([1, 0]);
+    await page.evaluate(() => {
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        '<dialog id="page-dialog"><p>Plain text</p><button>OK</button></dialog>',
+      );
+    });
+    const dialog = page.locator('#page-dialog');
+    for (const click of [null, 'Plain text']) {
+      await dialog.evaluate((el: HTMLDialogElement) => el.showModal());
+      if (click) await dialog.getByText(click).click();
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      expect(await filters(page)).toEqual([1, 0]);
+    }
+    await page.keyboard.press('Escape');
+    await expect.poll(() => filters(page)).toEqual([0, 0]);
+  });
+});

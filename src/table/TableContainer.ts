@@ -3293,6 +3293,16 @@ export class TableContainer {
   }
 
   /**
+   * The outermost element the table put in its container: the one around
+   * `getElement()` and the "+" button, where that button is shown.
+   *
+   * @internal
+   */
+  getOuterElement(): HTMLElement {
+    return this.wrapperElement ?? this.element;
+  }
+
+  /**
    * Get the ARIA grid element — the keyboard cursor's tab stop.
    *
    * This is what `container.querySelector('[role="grid"]')` resolves to and
@@ -3578,7 +3588,7 @@ export class TableContainer {
     this.unsubscribes = [];
 
     // Remove element from DOM (wrapper or root)
-    const topEl = this.wrapperElement ?? this.element;
+    const topEl = this.getOuterElement();
     if (topEl.parentNode) {
       topEl.parentNode.removeChild(topEl);
     }

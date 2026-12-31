@@ -4,19 +4,24 @@
  * Maintains a stack of active brush/selection interactions across all visualizations.
  * Pressing Escape clears the most recent interaction (LIFO order).
  *
+ * The managers of a page share one `keydown` listener, which picks the one an
+ * Escape belongs to: a listener each cleared one interaction per table.
+ *
  * Previously lived in demo code — now part of the library so consumers
  * don't have to reimplement it.
  *
  * @example
  * import { InteractionManager } from '@jeyabbalas/data-table/advanced';
  *
- * const im = new InteractionManager();
- * im.push('brush', 'age', ageHistogram);
+ * const im = new InteractionManager(tableElement);
+ * im.pushBrush('age', ageHistogram);
  * // Escape clears most recent; or manually:
- * im.clearTop();
+ * im.clearLast();
  *
  * @see CrossfilterCoordinator
  */
+
+import { isModalDialog } from '../core/portal';
 
 /**
  * Capability marker — visualizations that expose `clearBrush()` for
@@ -46,27 +51,86 @@ interface ActiveInteraction {
   type: 'brush' | 'selection';
   columnName: string;
   visualization: InteractiveVisualization;
+  /** Counts up over every manager on the page, so the latest can be told. */
+  order: number;
+}
+
+const DIALOG_SELECTOR = 'dialog, [role="dialog"], [role="alertdialog"]';
+
+/** Whether `ancestor` holds `el`, also in a shadow root somewhere inside it. */
+function holds(ancestor: Element, el: Element): boolean {
+  for (let node: Element | null = el; node;) {
+    if (ancestor.contains(node)) return true;
+    const root = node.getRootNode();
+    node = root instanceof ShadowRoot ? root.host : null;
+  }
+  return false;
 }
 
 /**
  * LIFO interaction stack for per-column brush / selection state across all
- * mounted visualizations. Owns a global `keydown` listener so pressing
- * Escape clears the most recent interaction. Composed by the facade; reach
+ * mounted visualizations. Listens on the document so pressing Escape clears
+ * the most recent interaction: with focus in the table the manager was made
+ * for, that table's; with focus in no table, the most recent on the page. An
+ * Escape that something has used (`defaultPrevented`), or that belongs to a
+ * dialog the table is not in, clears nothing. Composed by the facade; reach
  * for it directly only when wiring custom visualization shells.
  */
 export class InteractionManager {
-  private stack: ActiveInteraction[] = [];
-  private keyHandler: ((e: KeyboardEvent) => void) | null = null;
+  /** Every manager on the page not yet destroyed, in no order that matters. */
+  private static readonly all = new Set<InteractionManager>();
+  private static made = 0;
 
-  constructor() {
-    this.keyHandler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && this.stack.length > 0) {
-        this.clearLast();
-        e.stopPropagation();
-        e.preventDefault();
+  private stack: ActiveInteraction[] = [];
+  private readonly root: HTMLElement | null;
+
+  /**
+   * @param root The element that holds the table and its charts. Without it
+   * the manager cannot tell focus in its own table, or a dialog around it,
+   * from others, and answers each Escape that no table with focus takes.
+   */
+  constructor(root?: HTMLElement) {
+    this.root = root ?? null;
+    if (InteractionManager.all.size === 0) {
+      document.addEventListener('keydown', InteractionManager.onKeydown);
+    }
+    InteractionManager.all.add(this);
+  }
+
+  private static readonly onKeydown = (e: KeyboardEvent): void => {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    if (!InteractionManager.answering(e)?.clearLast()) return;
+    e.stopPropagation();
+    e.preventDefault();
+  };
+
+  /** The manager whose interaction an Escape clears, if there is one. */
+  private static answering(e: KeyboardEvent): InteractionManager | null {
+    const path = e.composedPath();
+    // The dialogs it may be for: those around focus, and any that is modal,
+    // as a click on plain text in one leaves focus on the body.
+    const dialogs = [
+      ...path.filter((n): n is Element => n instanceof Element && n.matches(DIALOG_SELECTOR)),
+      ...Array.from(document.querySelectorAll('dialog')).filter(isModalDialog),
+    ];
+    let latest: InteractionManager | null = null;
+    let latestOrder = 0;
+    for (const manager of InteractionManager.all) {
+      const { root } = manager;
+      const mayAnswer = !root || dialogs.every((dialog) => holds(dialog, root));
+      if (root && path.includes(root)) return mayAnswer ? manager : null;
+      const order = mayAnswer ? manager.lastOrder() : 0;
+      if (order > latestOrder) {
+        latest = manager;
+        latestOrder = order;
       }
-    };
-    document.addEventListener('keydown', this.keyHandler);
+    }
+    return latest;
+  }
+
+  /** When the interaction `clearLast` would clear was made; 0 for none. */
+  private lastOrder(): number {
+    return this.stack.filter((i) => !i.visualization.isDestroyed()).at(-1)?.order ?? 0;
   }
 
   /**
@@ -75,7 +139,7 @@ export class InteractionManager {
    */
   pushBrush(columnName: string, viz: InteractiveVisualization): void {
     this.removeColumn(columnName);
-    this.stack.push({ type: 'brush', columnName, visualization: viz });
+    this.push({ type: 'brush', columnName, visualization: viz });
   }
 
   /**
@@ -84,7 +148,11 @@ export class InteractionManager {
    */
   pushSelection(columnName: string, viz: InteractiveVisualization): void {
     this.removeColumn(columnName);
-    this.stack.push({ type: 'selection', columnName, visualization: viz });
+    this.push({ type: 'selection', columnName, visualization: viz });
+  }
+
+  private push(interaction: Omit<ActiveInteraction, 'order'>): void {
+    this.stack.push({ ...interaction, order: ++InteractionManager.made });
   }
 
   /**
@@ -168,10 +236,8 @@ export class InteractionManager {
 
   /** Destroy the manager, removing the keyboard listener */
   destroy(): void {
-    if (this.keyHandler) {
-      document.removeEventListener('keydown', this.keyHandler);
-      this.keyHandler = null;
-    }
     this.stack.length = 0;
+    if (!InteractionManager.all.delete(this) || InteractionManager.all.size > 0) return;
+    document.removeEventListener('keydown', InteractionManager.onKeydown);
   }
 }

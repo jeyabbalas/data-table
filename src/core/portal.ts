@@ -12,7 +12,7 @@
 export function portalTargetFor(el: Element): HTMLElement {
   for (let node: Element | null = el; node;) {
     const dialog: HTMLDialogElement | null = node.closest('dialog');
-    if (dialog && isModal(dialog)) return dialog;
+    if (dialog && isModalDialog(dialog)) return dialog;
     // On from the dialog's parent, or out of the shadow root `node` is in.
     const top: Element = dialog ?? node;
     const root = top.getRootNode();
@@ -33,7 +33,8 @@ export function mountOver(el: Element, layer: HTMLElement, target?: HTMLElement)
   if (layer.parentNode !== to) to.appendChild(layer);
 }
 
-function isModal(dialog: HTMLDialogElement): boolean {
+/** Whether `dialog` is open with `showModal()`. */
+export function isModalDialog(dialog: HTMLDialogElement): boolean {
   try {
     return dialog.matches(':modal');
   } catch {

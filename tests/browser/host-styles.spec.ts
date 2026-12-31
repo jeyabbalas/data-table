@@ -125,3 +125,47 @@ async function contrast(page: Page, cell: ReturnType<Page['locator']>): Promise<
     return (hi! + 0.05) / (lo! + 0.05);
   });
 }
+
+test('text styles the page gives its own text stop at the table', async ({ page }) => {
+  await mountIn(page, 'page');
+  /** Alignment, case and spacing of what the table and its layers show. */
+  const textStyles = async (): Promise<Record<string, string>> => {
+    await page.evaluate(() => (window as unknown as HostWindow).__dt.openExportDialog());
+    // Focus, and with it the Escape below, arrives a frame after it opens.
+    await expect(page.locator('.dt-export-dialog :focus')).toBeVisible();
+    const styles = await page.evaluate(() => {
+      const out: Record<string, string> = {};
+      for (const selector of [
+        '.dt-filter-bar',
+        '.dt-col-header[data-column="grp"] .dt-col-name',
+        '.dt-col-header[data-column="grp"] .dt-col-stats',
+        '.dt-row .dt-cell[data-column="grp"]',
+        '.dt-row .dt-cell[data-column="val"]',
+        '.dt-export-dialog h2, .dt-export-dialog h3, .dt-export-title',
+        '.dt-export-dialog label',
+      ]) {
+        const s = getComputedStyle(document.querySelector(selector)!);
+        out[selector] = [
+          s.textAlign,
+          s.textTransform,
+          s.letterSpacing,
+          s.wordSpacing,
+          s.whiteSpace,
+          s.fontStyle,
+        ].join(' | ');
+      }
+      return out;
+    });
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.dt-export-dialog')).toBeHidden();
+    return styles;
+  };
+  const before = await textStyles();
+  await page.addStyleTag({
+    content: `body {
+      text-align: center; text-transform: uppercase; letter-spacing: 2px;
+      word-spacing: 4px; white-space: pre; font-style: italic;
+    }`,
+  });
+  expect(await textStyles()).toEqual(before);
+});

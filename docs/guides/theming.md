@@ -488,6 +488,7 @@ visualizations read those tokens rather than hard-coded colours.
 
 - **A colour set on `:root` alone misses tables with a forced scheme.** Set it on `:root, [data-dt-color-scheme]`, after the library's stylesheet: see [Global override](#global-override).
 - **Don't redeclare `--dt-*` on `.dt-root`.** That misses the "+" button and the dialogs, and shadows `:root` overrides for every element inside the table. Use a class on the container for per-instance differences: see [Per-instance override](#per-instance-override).
+- **The page's text alignment, case, spacing and slant stop at the table.** A page that centers its text does not center the table's. To do that on purpose, set it on the table, in a stylesheet that loads after the library's: `.dt-root { text-align: center; }`.
 - **Dark mode has two trigger systems.** `prefers-color-scheme: dark` _and_ `[data-dt-color-scheme="dark"]`. The attribute wins when explicitly set. To follow OS again, call `setColorScheme('auto')`.
 - **`color-scheme` is also flipped in dark.** Native form controls (inputs, scrollbars) use this. If you skin them yourself, watch out for double-flipping.
 - **Z-indices have gaps of ≥ 10 intentionally.** Don't set them contiguously — leave room for host-app layers.

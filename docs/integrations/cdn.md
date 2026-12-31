@@ -106,7 +106,7 @@ rather than a `style` attribute, which a strict policy refuses
 Use a CDN that serves the package's files exactly as they were published,
 such as jsDelivr's `/npm/` paths or unpkg. The library's modules load each
 other by relative URL. They find the worker by a URL relative to their own,
-`new URL('assets/worker-<hash>.js', import.meta.url)`. They also load the
+`new URL('./assets/worker-<hash>.js', import.meta.url)`. They also load the
 dialogs, the value inspector and other parts from sibling files when first
 used. On a raw-file CDN, all of those URLs resolve.
 

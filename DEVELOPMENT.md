@@ -76,13 +76,14 @@ entry. Each threshold sits about one point below the measured figure: on
 2026-10-07, statements 91.26, branches 84.17, functions 94.33 and lines 93.01,
 against thresholds of 90, 83, 93 and 92. Raise them as coverage grows.
 
-Four tests read `dist/`: `tests/api-surface.private-paths.test.ts`,
-`api-surface.cjs-routing.test.ts` and `api-surface.error-names.test.ts`, and
+Five tests read `dist/`: `tests/api-surface.private-paths.test.ts`,
+`api-surface.cjs-routing.test.ts` and `api-surface.error-names.test.ts`,
 `tests/dist.worker-chunk.test.ts`, which checks that the built worker imports
-nothing. Locally they skip until `npm run build` has run; in CI, which builds
-first, a missing `dist/` fails them. The browser spec
-`tests/browser/self-hosted-bundles.spec.ts` serves the built `dist/` too, so
-build before `npm run test:browser`.
+nothing, and `tests/dist.bundler-forms.test.ts`, which checks two expressions
+that other bundlers read by their form. Locally they skip until
+`npm run build` has run; in CI, which builds first, a missing `dist/` fails
+them. The browser spec `tests/browser/self-hosted-bundles.spec.ts` serves the
+built `dist/` too, so build before `npm run test:browser`.
 
 Run a single test file:
 
@@ -95,6 +96,20 @@ Filter by test name:
 ```bash
 npx vitest run -t "destroys cleanly"
 ```
+
+### The library in real apps
+
+`npm run check:apps`, after `npm run build`, packs the library, installs it in
+small Vite 5, Vite 8, Next.js and Nuxt apps in a temporary folder, builds each
+for production and opens it in Chromium. Each must show rows and open the
+dialogs that load on first use. Name some to run only those:
+`npm run check:apps -- vite5 next`. CI runs all four, in its
+`Installed in real apps` job.
+
+It needs the network, for npm's registry and the CDNs the page takes DuckDB
+from. The apps' sources are in `tests/apps/`; the versions they install are in
+`scripts/check-apps.mjs`, and Dependabot does not move them. Do so by hand now
+and then, with the `BEFORE` date beside them.
 
 ### Where tests live
 
@@ -158,9 +173,12 @@ Runs five steps in order:
 1. **`check:css-vars`** — runs `scripts/check-css-vars.mjs`, which verifies that the `--dt-*` variable table in `docs/guides/theming.md` is in sync with the CSS sources under `src/styles/`. If it fails, the error message tells you exactly which variables are missing or extra.
 2. **`tsc --noEmit`** — full type-check using `tsconfig.json`.
 3. **`vite build`** — bundles the library. Outputs:
-   - `dist/data-table.js` (ESM)
-   - `dist/data-table.cjs` (CommonJS)
-   - `dist/data-table.css` (bundled stylesheet)
+   - `dist/data-table.js` and `dist/advanced.js` (ESM), and the chunks they share or load on first use
+   - `dist/assets/worker-<hash>.js` (the worker), and the same script as `dist/worker.js`, which `package.json` exports as `./worker`
+   - `dist/data-table.css` (`src/styles/NN-*.css` in one file, without their comments: `scripts/strip-css.mjs`)
+
+   A plugin in `vite.config.ts` (`bundler-forms`) then puts the worker's address in the form that Next.js, Nuxt and the other bundlers of the apps that install the library read, and fails the build when it cannot, or when the output has a `{ X } = await import(…)`, which Vite 6 and older misread.
+
 4. **`tsc -p tsconfig.build.json`** — emits declaration files:
    - `dist/index.d.ts`, `dist/advanced.d.ts`, and subtree `.d.ts` files.
 5. **`check:dts`** — runs `scripts/check-dts.mjs`, which type-checks every emitted `.d.ts`. Step 2 checks `src/`, not what ships: the emit uses `stripInternal`, which drops whatever an `@internal` tag is attached to, and a tag in a file's opening comment (even mentioned in prose) is attached to the file's first statement, usually an import.
@@ -173,6 +191,8 @@ Only the `dist/` directory ships to npm (`files: ["dist"]` in `package.json`).
 - `npm run preview` — serves the built demo from `demo-dist/`.
 - `npm run check:css-vars` — runs the CSS-variable sync check in isolation (useful after editing `src/styles/`).
 - `npm run check:dts` — type-checks the declarations already in `dist/` (after a build).
+- `npm run check:apps` — installs the packed `dist/` in real apps and opens them (after a build; see [The library in real apps](#the-library-in-real-apps)).
+- `npm run cdn:pins` — writes the CodeMirror versions of `package-lock.json` into the import map of [`docs/integrations/cdn.md`](./docs/integrations/cdn.md), and the map's hash into the policy there. Run it with every CodeMirror update: `tests/cdn-guide-import-map.test.ts` fails until the guide follows. Run it too after moving the guide to a new release of the library, whose version is in the same map.
 - `npm run docs:api` — regenerates [`docs/api/`](./docs/api/) from source JSDoc via [typedoc](https://typedoc.org/) + `typedoc-plugin-markdown`. Commit the resulting files alongside source changes so GitHub renders the refreshed reference without a build step.
 - `npm run docs:api:check` — runs typedoc in non-emit mode to verify that generation succeeds (useful in a pre-commit or CI step after JSDoc edits).
 
@@ -200,12 +220,12 @@ src/
   table/                # grid, virtual scroller, column resizer, modal host
   export/               # export dialog, CSV/JSON/Parquet writers
   styles/               # modular CSS (source of --dt-* variable truth)
-tests/                  # vitest suites mirroring src/
+tests/                  # vitest suites mirroring src/, browser/ (Playwright), apps/ (check:apps)
 examples/               # 14 runnable single-feature examples
 docs/                   # API reference, guides, concepts, integrations, troubleshooting
 demo/                   # integrated showcase app
 shortcuts/              # the demo's keyboard shortcuts page
-scripts/                # build-support scripts (check-css-vars.mjs, check-dts.mjs)
+scripts/                # checks (check-css-vars.mjs, check-dts.mjs, check-apps.mjs), cdn-pins.mjs, strip-css.mjs
 vite.config.ts          # library build (targets dist/)
 vite.demo.config.ts     # demo + examples dev/build (targets demo-dist/)
 vitest.config.ts        # test runner config
@@ -306,7 +326,8 @@ release commits included, to these rules:
 - It lands through a pull request: a direct push to `main` is refused.
 - The PR merges only once CI's five checks pass: Supply-chain audit;
   Lint, typecheck, format, docs; Test (Node 22); Browser accessibility
-  suite; and Bundle size budgets.
+  suite; and Bundle size budgets. A sixth, Installed in real apps, runs
+  beside them and is not required.
 - No approving review is needed, and the PR's branch need not be up to
   date with `main`.
 - Force pushes to `main`, and deleting it, are blocked.

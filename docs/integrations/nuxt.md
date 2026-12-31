@@ -5,51 +5,30 @@ every table component must be client-only — either via the `<ClientOnly>`
 component, a `.client.vue` suffix, or a plugin that runs in client mode.
 
 Paths below are Nuxt 3's. Nuxt 4 keeps `app.vue`, `components/` and
-`plugins/` in `app/`; `public/` and `scripts/` stay at the top.
+`plugins/` in `app/`; `public/` and `nuxt.config.ts` stay at the top.
 
-## First: serve the library's worker
+Nuxt serves the library's Web Worker by itself; an app that ran 0.10.1 or
+older has [something to remove](#an-app-set-up-for-0101-or-older).
 
-Nuxt does not serve the library's worker script where the library looks for
-it. The app builds, and the table does not start: `createDataTable()` rejects
-with a `WorkerInitError` coded `WORKER_CRASHED`. Nuxt 4's dev server is the
-exception, so there the failure shows only in production. Serve a copy of the
-script from `public/`, and tell the library its URL.
+## Nuxt 3: leave the library out of pre-bundling
 
-1. **Copy the script on every install.** Its file name changes with every
-   release, and it belongs to its version of the library, so let a
-   `postinstall` script look it up:
+```ts
+// nuxt.config.ts
+export default defineNuxtConfig({
+  vite: {
+    optimizeDeps: {
+      exclude: ['@jeyabbalas/data-table'],
+    },
+  },
+});
+```
 
-   ```js
-   // scripts/copy-data-table-worker.mjs
-   import { copyFileSync, mkdirSync, readdirSync } from 'node:fs';
-
-   const assets = new URL('./assets/', import.meta.resolve('@jeyabbalas/data-table'));
-   const worker = readdirSync(assets).find((name) => /^worker-.*\.js$/.test(name));
-   const publicDir = new URL('../public/', import.meta.url);
-
-   mkdirSync(publicDir, { recursive: true });
-   copyFileSync(new URL(worker, assets), new URL('dt-worker.js', publicDir));
-   ```
-
-   Add it to the `postinstall` that Nuxt's starter has:
-
-   ```json
-   {
-     "scripts": {
-       "postinstall": "nuxt prepare && node scripts/copy-data-table-worker.mjs"
-     }
-   }
-   ```
-
-   Run `npm install` once more to make the first copy, and add
-   `public/dt-worker.js` to `.gitignore`. In a Dockerfile, copy `scripts/`
-   before the install step.
-
-2. **Pass the URL** in every `createDataTable()` call, as the examples below
-   do: `bridgeOptions: { workerUrl: '/dt-worker.js' }`. With an
-   `app.baseURL` in your Nuxt config, put it in front:
-   `'/my-base/dt-worker.js'`. A `WorkerBridge` you create yourself takes the
-   same option: `new WorkerBridge({ workerUrl: '/dt-worker.js' })`.
+Without it, Nuxt 3's dev server cannot start the table: `createDataTable()`
+rejects with a `WorkerInitError` coded `WORKER_CRASHED`, "The worker script
+failed to load". It pre-bundles each dependency into
+`node_modules/.cache/vite/`, and the library then looks for its worker file
+there, where it is not. The setting is for `nuxi dev` only: `nuxi build` does
+not pre-bundle. Nuxt 4 does not need it, and it does no harm there.
 
 ## Minimal example — `<ClientOnly>` wrapper
 
@@ -86,7 +65,6 @@ onMounted(async () => {
   const created = await createDataTable({
     container: host.value,
     source,
-    bridgeOptions: { workerUrl: '/dt-worker.js' },
   });
   if (cancelled) {
     // The page was left while the table was loading.
@@ -182,7 +160,6 @@ onMounted(async () => {
   const created = await createDataTable({
     container: host.value,
     source: props.source,
-    bridgeOptions: { workerUrl: '/dt-worker.js' },
     presets: { manager: $dataTable.presets },
     persistence: { sessionStore: $dataTable.store },
   });
@@ -216,8 +193,8 @@ root.
 Same pattern as Next.js: pin `@duckdb/duckdb-wasm` to exactly
 `1.33.1-dev57.0`, copy its `duckdb-browser-eh.worker.js`, `duckdb-eh.wasm`,
 `duckdb-browser-mvp.worker.js` and `duckdb-mvp.wasm` into `public/duckdb/`,
-point `bridgeOptions.duckdbBundles` at them, beside `workerUrl`, and mirror
-DuckDB's `icu`, `parquet` and `json` extensions. See
+point `bridgeOptions.duckdbBundles` at them, and mirror DuckDB's `icu`,
+`parquet` and `json` extensions. See
 [CSP and offline](../guides/csp-and-offline.md).
 
 ## CSP
@@ -248,9 +225,27 @@ worker script among them: a library worker started from a URL takes the
 policy sent with its script, not the page's. See
 [CSP and offline](../guides/csp-and-offline.md#send-it-with-every-response).
 
+## An app set up for 0.10.1 or older
+
+Up to 0.10.1, Nuxt did not serve the library's worker script. The app built,
+and the table did not start: `createDataTable()` rejected with a
+`WorkerInitError` coded `WORKER_CRASHED`. This page had you copy the script to
+`public/dt-worker.js` on every install, and pass
+`bridgeOptions: { workerUrl: '/dt-worker.js' }`.
+
+From 0.10.2 on you need neither. An app that has both keeps working, as long
+as its `postinstall` script goes on copying the file, which belongs to one
+version of the library. To take them out, remove the `workerUrl` from every
+`createDataTable()` and `new WorkerBridge()` call, then the script and
+`public/dt-worker.js`. On Nuxt 3, add
+[the dev server's setting](#nuxt-3-leave-the-library-out-of-pre-bundling),
+which `workerUrl` made unnecessary. Keep both if an `app.cdnURL` puts your
+scripts on another origin than the page: a browser starts no worker from
+there.
+
 ## Gotchas
 
-- **`WORKER_CRASHED` in production only.** The worker's copy is missing, or its URL is: open `/dt-worker.js` in the browser, and see [First: serve the library's worker](#first-serve-the-librarys-worker).
+- **`WORKER_CRASHED`.** In Nuxt 3's dev server, the library is pre-bundled: [leave it out](#nuxt-3-leave-the-library-out-of-pre-bundling). In production, the library is 0.10.1 or older, or the app still passes the `workerUrl` it needed then, and the copy of the worker is gone: see [An app set up for 0.10.1 or older](#an-app-set-up-for-0101-or-older).
 - **Forgetting `<ClientOnly>` or `.client.vue`.** Trying to render the table during SSR causes errors like "document is not defined" — the library uses `document`/`window`/`Worker` directly.
 - **`useAsyncData` doesn't help.** The library isn't a data fetcher; it mounts DOM and opens a worker. Don't wrap `createDataTable` in `useAsyncData`.
 - **Module auto-import weirdness.** Nuxt auto-imports `useNuxtApp` but not the `@jeyabbalas/data-table` symbols. Import those explicitly.

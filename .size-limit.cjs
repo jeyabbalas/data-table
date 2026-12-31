@@ -8,32 +8,35 @@
  * Caps key off measured size + ~5 % headroom (matches size-limit's default
  * regression threshold) so unintended growth surfaces in CI.
  *
- * Lazy-chunk filenames are content-hashed by Vite (e.g. `VisualizationRegistry-*`,
- * `SQLFilterModal-*`), so we glob; the underlying chunks are reached via
- * dynamic `import()` boundaries: `lazyExportDialog` in `src/DataTable.ts`
- * and the modal-open handlers in `src/table/TableContainer.ts`.
+ * Chunk filenames are content-hashed by Vite (e.g. `VisualizationRegistry-*`,
+ * `SQLFilterModal-*`), so we glob. The root entry imports the
+ * `VisualizationRegistry-*` chunk, so every page loads it; the ones called
+ * lazy are behind a dynamic `import()`, such as those of the panels in
+ * `src/table/TableContainer.ts`. The worker is not a chunk of the page's: the
+ * browser loads it by its address when a table starts.
  *
  * CJS bundles were dropped in 0.4.0 (see `.changeset/fix-worker-url-and-cjs-drop.md`)
  * — the library is browser-only and the worker is itself an ES module that a CJS
  * wrapper cannot load. Only ESM + CSS are measured now.
  *
- * Current baseline (brotli, re-measured with annotations at scale, under
- * Vite 8.3.0 / rolldown 1.2.10, which, like rolldown 1.0.1 before it,
- * inlines the shared ModalHost code into each modal consumer):
- *   root entry · ESM               11.84 kB   →  12.1 kB cap (2.2 %)
- *   advanced entry · ESM            2.14 kB   →   2.25 kB cap (5.1 %)
- *   stylesheet                     23.64 kB   →  23.7 kB cap (0.3 %)
- *   lazy ExportDialog chunk       120.20 kB   → 123 kB   cap (2.4 %)
+ * Current baseline (brotli, re-measured on 2026-12-30, under Vite 8.3.8,
+ * whose rolldown, like rolldown 1.0.1 before it, inlines the shared
+ * ModalHost code into each modal consumer):
+ *   root entry · ESM               10.91 kB   →  12.1 kB cap (10.9 %)
+ *   advanced entry · ESM            2.12 kB   →   2.25 kB cap (6.1 %)
+ *   stylesheet                      9.00 kB   →   9.45 kB cap (5.0 %)
+ *   worker script                  50.33 kB   →  52.9 kB cap (5.1 %)
+ *   shared chunk                  121.58 kB   → 123 kB   cap (1.2 %)
  *   lazy SQLFilterModal chunk       2.55 kB   →   2.6 kB cap (2.0 %)
- *   lazy DerivedColumnModal         3.80 kB   →   3.95 kB cap (3.9 %)
- *   lazy DerivedColumnEditPanel     3.22 kB   →   3.3 kB cap (2.5 %)
- *   lazy FilterPresetPanel          2.66 kB   →   2.7 kB cap (1.5 %)
- *   lazy CodeMirror editor          5.21 kB   →   5.5 kB cap (5.6 %)
- *   lazy extractExpression chunk    2.79 kB   →   2.95 kB cap (5.7 %)
- *   lazy ValueInspector chunk       8.47 kB   →   8.9 kB cap (5.1 %)
- *   lazy ExtractColumnPanel chunk   4.99 kB   →   5.3 kB cap (6.2 %)
- *   lazy TreeView chunk             2.80 kB   →   2.85 kB cap (1.8 %)
- *   lazy AnnotationNavigator chunk  4.80 kB   →   5.0 kB cap (4.2 %)
+ *   lazy DerivedColumnModal         3.86 kB   →   3.95 kB cap (2.3 %)
+ *   lazy DerivedColumnEditPanel     3.21 kB   →   3.3 kB cap (2.8 %)
+ *   lazy FilterPresetPanel          2.67 kB   →   2.7 kB cap (1.1 %)
+ *   lazy CodeMirror editor          5.19 kB   →   5.5 kB cap (6.0 %)
+ *   lazy extractExpression chunk    2.80 kB   →   2.95 kB cap (5.4 %)
+ *   lazy ValueInspector chunk       8.54 kB   →   8.9 kB cap (4.2 %)
+ *   lazy ExtractColumnPanel chunk   4.97 kB   →   5.3 kB cap (6.6 %)
+ *   lazy TreeView chunk             2.78 kB   →   2.85 kB cap (2.5 %)
+ *   lazy AnnotationNavigator chunk  4.81 kB   →   5.0 kB cap (4.0 %)
  *   lazy AnnotatedRowsTable chunk   2.73 kB   →   2.85 kB cap (4.4 %)
  *
  * The two derived-column chunks were last measured once their panels
@@ -73,9 +76,10 @@
  * stats reusing the interval chart's query (2.37 to 2.12 kB), and the cap to
  * 2.25 kB.
  *
- * ExportDialog chunk history. Despite its name, the glob matches the shared
- * `VisualizationRegistry-*` chunk, which holds most of the table: header,
- * body, keyboard navigation. It measured 69.91 kB until the column-geometry
+ * Shared chunk history. The `VisualizationRegistry-*` chunk holds most of the
+ * table: header, body, keyboard navigation, and the export dialog, which
+ * `src/DataTable.ts` imports like the rest. Until 2026-12-30 its budget was
+ * called "lazy ExportDialog chunk". It measured 69.91 kB until the column-geometry
  * work (the one column layout, the pinned-column fixes, the measured
  * scrollbar gutter) took it to 74.03 kB. The column window, which renders
  * and fetches only the columns near the view, took it to 77.47 kB, and the
@@ -135,7 +139,14 @@
  * saved session need since left it at 119.17 kB. A filter panel that shows
  * the filter in force, whichever part of the table made it, and keeps it
  * over incomplete input, with long ids kept digit for digit from the panel
- * to DuckDB, took it to 120.20 kB, and the cap to 123 kB.
+ * to DuckDB, took it to 120.20 kB, and the cap to 123 kB. The work on large
+ * tables left it at 121.52 kB, and one way of loading the panels that load on
+ * demand, with a failed load reported, at 121.58 kB.
+ *
+ * Worker history. No budget measured it until 2026-12-30, at 50.33 kB: the
+ * library's half that runs beside DuckDB, with DuckDB-WASM's JavaScript built
+ * in. An update of `@duckdb/duckdb-wasm` moves it. `dist/worker.js` is the
+ * same script under a fixed name, so one budget covers both.
  *
  * AnnotatedRowsTable chunk history. New with the annotated-rows filter, at
  * 2.25 kB: the DuckDB table of a table's annotated rows, kept current with
@@ -204,20 +215,17 @@
  * roving-tabindex toolbars, and clipping the two scrollable regions that had
  * no focusable content.
  *
- * Worth knowing before the next CSS budget conversation: essentially all of
- * that 1.55 kB is *comment prose*, not rules. `buildStylesPlugin` in
- * `vite.config.ts` concatenates `src/styles/*.css` verbatim with no
- * minification, so every explanatory comment ships to users. Stripped of
- * comments the same stylesheet is 7.98 kB brotli — 57 % smaller, and the
- * rule payload actually shrank by ~30 bytes across this change. Minifying in
- * that concat step would make this budget a measure of CSS rather than of
- * documentation; it is deliberately left alone here because it changes
- * published output.
+ * Essentially all of that 1.55 kB was *comment prose*, not rules: until
+ * 2026-12-30 `buildStylesPlugin` in `vite.config.ts` concatenated
+ * `src/styles/*.css` verbatim, so every explanatory comment shipped to users.
  *
  * Nested columns took it from 20.51 to 20.54 kB (the header's type label),
  * and the value inspector's panel and tree to 21.81 kB, and the cap from
  * 21.5 to 22.9 kB. The extract panel took it to 22.57 kB, and the cap to
- * 23.7 kB. The 0.9.0 "nice to have" fixes took it to 22.87 kB.
+ * 23.7 kB. The 0.9.0 "nice to have" fixes took it to 22.87 kB, and it stood
+ * at 23.64 kB when the build began to leave the comments and the spare
+ * whitespace out (`scripts/strip-css.mjs`): 9.00 kB, and the cap 9.45 kB.
+ * From then on this budget measures CSS, and a comment costs nothing.
  *
  * Phase-9 baseline pre-refactor (kept for diff context):
  *   root entry · ESM        7.33 kB   →   7.7 kB cap
@@ -238,10 +246,15 @@ module.exports = [
   {
     name: 'stylesheet (dist/data-table.css)',
     path: 'dist/data-table.css',
-    limit: '23.7 kB',
+    limit: '9.45 kB',
   },
   {
-    name: 'lazy ExportDialog chunk · ESM',
+    name: 'worker script (dist/assets/worker-*.js)',
+    path: 'dist/assets/worker-*.js',
+    limit: '52.9 kB',
+  },
+  {
+    name: 'shared chunk, loaded with the root entry · ESM',
     path: 'dist/VisualizationRegistry-*.js',
     limit: '123 kB',
   },

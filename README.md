@@ -94,10 +94,9 @@ await table.destroy();
 
 Vite 5, 6 and 7 need one setting, or `vite dev` cannot start the table:
 `optimizeDeps: { exclude: ['@jeyabbalas/data-table'] }`, as the
-[Vite guide](./docs/integrations/vite.md) shows. Vite 8 needs none.
-[Next.js](./docs/integrations/nextjs.md) and
-[Nuxt](./docs/integrations/nuxt.md) apps need a copy of the library's worker
-in `public/`; their guides show how.
+[Vite guide](./docs/integrations/vite.md) shows. Vite 8 needs none. The dev
+server of Nuxt 3 needs the same one, in
+[`nuxt.config.ts`](./docs/integrations/nuxt.md#nuxt-3-leave-the-library-out-of-pre-bundling).
 
 For file pickers, URL inputs, or "swap dataset" flows, mount once and load
 on user action — no `destroy()`/recreate dance needed:
@@ -138,9 +137,11 @@ if (!support.supported) {
 
 The library is **ESM-only** since v0.4.0. Use `import` syntax (every modern
 bundler — Vite, webpack 5, Rollup, esbuild, Bun — resolves the ESM build
-by default). It is browser-only and not safe to evaluate during SSR — see
-[Framework integration](#framework-integration) below for client-side
-mounting patterns.
+by default). Rollup, esbuild and Bun leave out the script of its Web Worker:
+[copy it beside your bundle](./docs/integrations/rollup-esbuild-bun.md), or
+the table does not start. The library is browser-only and not safe to
+evaluate during SSR — see [Framework integration](#framework-integration)
+below for client-side mounting patterns.
 
 ## Sizing the container
 
@@ -253,7 +254,7 @@ Full documentation lives under [`docs/`](./docs/README.md). A quick index:
 **Integrations**
 
 - Frameworks: [React](./docs/integrations/react.md) · [Vue](./docs/integrations/vue.md) · [Svelte](./docs/integrations/svelte.md) · [Solid](./docs/integrations/solid.md) · [Next.js](./docs/integrations/nextjs.md) · [Nuxt](./docs/integrations/nuxt.md)
-- Bundlers: [Vite](./docs/integrations/vite.md) · [Webpack](./docs/integrations/webpack.md) · [CDN (no-build)](./docs/integrations/cdn.md)
+- Bundlers: [Vite](./docs/integrations/vite.md) · [Webpack](./docs/integrations/webpack.md) · [Rollup, esbuild and Bun](./docs/integrations/rollup-esbuild-bun.md) · [CDN (no-build)](./docs/integrations/cdn.md)
 
 **Source**
 

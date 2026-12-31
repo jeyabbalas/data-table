@@ -1,13 +1,15 @@
 import { defineConfig, type Plugin } from 'vite';
 import { resolve } from 'path';
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from 'fs';
+import { stripCss } from './scripts/strip-css.mjs';
 
 const pkg = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')) as {
   version: string;
 };
 
 /**
- * Plugin to concatenate CSS module files into a single dist/data-table.css.
+ * Plugin to concatenate CSS module files into a single dist/data-table.css,
+ * without their comments (`scripts/strip-css.mjs`).
  *
  * Source modules live in src/styles/ with numeric-prefixed filenames
  * (01-*.css, 02-*.css, …) so lexicographic sort == cascade order.
@@ -31,7 +33,7 @@ function buildStylesPlugin(): Plugin {
 
       const combined = files.map((f) => readFileSync(resolve(srcDir, f), 'utf8')).join('\n');
 
-      writeFileSync(distPath, combined, 'utf8');
+      writeFileSync(distPath, stripCss(combined), 'utf8');
       console.log(`✓ Concatenated ${files.length} CSS modules → dist/data-table.css`);
     },
   };
@@ -67,8 +69,105 @@ function emitStylesTypeStubPlugin(): Plugin {
   };
 }
 
+/**
+ * Vite's library build writes the library's worker as
+ *
+ *     new Worker(new URL(new URL("assets/worker-X.js", import.meta.url).href,
+ *       "" + import.meta.url), { type: "module" })
+ *
+ * which a browser follows, and which several bundlers of the apps that
+ * install the library do not (see `bundlerFormsPlugin`).
+ */
+const VITE_WORKER =
+  /new Worker\(new URL\(\s*(?:\/\*[^*]*\*\/\s*)?new URL\("(assets\/worker-[\w-]+\.js)", import\.meta\.url\)\.href,\s*"" \+ import\.meta\.url\s*\), \{ type: "module" \}\)/g;
+
+/** `{ X } = await import(…)`, by which Vite 6 and older misread the import. */
+const DESTRUCTURED_IMPORT = /\}\s*=\s*await\s+import\([^)]*\)/;
+
+/**
+ * Plugin to put the built modules in the form that the bundlers of the apps
+ * that install the library expect. Fails the build when it cannot, rather
+ * than let a new Vite or rolldown bring either problem back unseen.
+ *
+ * - It writes the worker as `new Worker(new URL("./assets/worker-X.js",
+ *   import.meta.url), { type: "module" })`, the form Next.js, Nuxt, Vite,
+ *   webpack and Rspack all emit the file for. The `./` is part of it: Nuxt
+ *   has an alias named `assets`, which would take the path without it.
+ * - It refuses a `{ X } = await import(…)`. Vite 6 and older take the names
+ *   of such a statement for the module's exports, whatever comes after the
+ *   import, so with rolldown's `.then((e) => e.n)` there X is undefined.
+ *
+ * `tests/dist.bundler-forms.test.ts` checks both in `dist/`.
+ */
+function bundlerFormsPlugin(): Plugin {
+  return {
+    name: 'bundler-forms',
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
+        let workers = 0;
+        for (const chunk of Object.values(bundle)) {
+          if (chunk.type !== 'chunk') continue;
+          const code = chunk.code.replace(VITE_WORKER, (found, file: string) => {
+            workers += 1;
+            // As many lines as before, so the source map still fits.
+            const lines = '\n'.repeat(found.split('\n').length - 1);
+            return `new Worker(new URL("./${file}", import.meta.url), { type: "module" })${lines}`;
+          });
+          if (code !== chunk.code) chunk.code = code;
+          const misread = DESTRUCTURED_IMPORT.exec(code);
+          if (misread) {
+            this.error(
+              `${chunk.fileName} has \`${misread[0]}\`, which Vite 6 and older misread. ` +
+                'Await the import in one statement, and take its exports in another that ' +
+                'the bundler does not join to it, as `TableContainer.loadPanel` does.',
+            );
+          }
+        }
+        if (workers !== 1) {
+          this.error(
+            `Found ${workers} library workers to rewrite, not 1: Vite has changed how it ` +
+              'writes `new Worker(new URL(…))`. Bring VITE_WORKER in vite.config.ts up to date.',
+          );
+        }
+      },
+    },
+  };
+}
+
+/**
+ * Plugin to write the library's worker a second time, as dist/worker.js,
+ * which package.json exports as `@jeyabbalas/data-table/worker`. The name of
+ * dist/assets/worker-<hash>.js changes with its code, and an export needs one
+ * that does not. The copy goes without the comment that names a source map,
+ * which would point beside it, where there is none.
+ */
+function workerCopyPlugin(): Plugin {
+  return {
+    name: 'worker-copy',
+    writeBundle() {
+      const assets = resolve(__dirname, 'dist/assets');
+      const workers = readdirSync(assets).filter((f) => /^worker-[\w-]+\.js$/.test(f));
+      if (workers.length !== 1) {
+        this.error(`dist/assets has ${workers.length} worker-*.js files, not 1`);
+      }
+      const code = readFileSync(resolve(assets, workers[0]!), 'utf8');
+      writeFileSync(
+        resolve(__dirname, 'dist/worker.js'),
+        code.replace(/\n\/\/# sourceMappingURL=.*\s*$/, '\n'),
+        'utf8',
+      );
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [buildStylesPlugin(), emitStylesTypeStubPlugin()],
+  plugins: [
+    buildStylesPlugin(),
+    emitStylesTypeStubPlugin(),
+    bundlerFormsPlugin(),
+    workerCopyPlugin(),
+  ],
   // Asset URLs (used by `new Worker(new URL(...), import.meta.url)` rewrites)
   // must be relative so they resolve correctly from the bundle's installed
   // location in `node_modules/@jeyabbalas/data-table/dist/`. The default `/`

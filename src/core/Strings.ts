@@ -723,8 +723,8 @@ export interface Strings {
     /** The extract panel's submit button. */
     addColumn: string;
     /**
-     * Live-region text when the value inspector or the extract panel, which
-     * load on first use, could not be downloaded.
+     * Live-region text when a panel or dialog that loads on first use, such
+     * as the value inspector or the preset panel, could not be downloaded.
      */
     panelLoadFailed: string;
   };

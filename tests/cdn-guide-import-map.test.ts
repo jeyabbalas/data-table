@@ -11,7 +11,7 @@
  * printed. tests/browser/self-hosted-bundles.spec.ts runs the page itself.
  *
  * A CodeMirror bump in package-lock.json fails this test until the guide
- * follows: move each pin, then put in the hash the failure names.
+ * follows: run `npm run cdn:pins`, which writes the pins and the hash.
  *
  * It reads package.json, package-lock.json and the guide, not node_modules,
  * so it holds before an install, and compares versions itself, with no semver.
@@ -21,6 +21,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { withCurrentPins } from '../scripts/cdn-pins.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (file: string): string => readFileSync(join(repoRoot, file), 'utf8');
@@ -88,7 +89,7 @@ describe("the CDN guide's import map", () => {
         ([name, version]) =>
           `${name}: the guide pins ${version}, package-lock.json has ${locked(name)}`,
       );
-    expect(stale, 'move these pins in docs/integrations/cdn.md, then its policy hash').toEqual([]);
+    expect(stale, 'run `npm run cdn:pins`, and commit the guide').toEqual([]);
   });
 
   it("maps each CodeMirror peer the editor imports, inside package.json's range", () => {
@@ -111,6 +112,41 @@ describe("the CDN guide's import map", () => {
 
   it('is named in the policy by the hash of its text as printed', () => {
     const hash = `'sha256-${createHash('sha256').update(importMap).digest('base64')}'`;
-    expect(policy, `put ${hash} in the guide's policy, for the import map`).toContain(hash);
+    expect(policy, `run \`npm run cdn:pins\`, which puts ${hash} in the guide's policy`).toContain(
+      hash,
+    );
+  });
+});
+
+describe('npm run cdn:pins', () => {
+  it('leaves a guide that is up to date as it is', () => {
+    expect(withCurrentPins(guide, pkg, lock)).toBe(guide);
+  });
+
+  it('moves a pin, takes in a new import, drops an old one, and hashes the map again', () => {
+    const packages = structuredClone(lock.packages);
+    const view = packages['node_modules/@codemirror/view']!;
+    view.version = '6.99.0';
+    view.dependencies = { ...view.dependencies, 'new-import': '^1.0.0' };
+    delete view.dependencies['w3c-keyname'];
+    packages['node_modules/new-import'] = { version: '1.2.3' };
+
+    const moved = withCurrentPins(guide, pkg, { packages });
+    const map = /<script type="importmap">([\s\S]*?)<\/script>/.exec(moved)![1]!;
+    const { imports } = JSON.parse(map) as { imports: Record<string, string> };
+    const before = (JSON.parse(importMap) as { imports: Record<string, string> }).imports;
+    const { 'w3c-keyname': dropped, ...kept } = before;
+    expect(dropped).toBeDefined();
+    expect(imports).toEqual({
+      ...kept,
+      '@codemirror/view': 'https://esm.sh/*@codemirror/view@6.99.0',
+      'new-import': 'https://esm.sh/*new-import@1.2.3',
+    });
+
+    const hashOf = (text: string) => createHash('sha256').update(text).digest('base64');
+    expect(moved).toContain(`'sha256-${hashOf(map)}'`);
+    expect(moved).not.toContain(hashOf(importMap));
+    // Nothing else in the guide changes.
+    expect(moved.replace(map, importMap).replace(hashOf(map), hashOf(importMap))).toBe(guide);
   });
 });

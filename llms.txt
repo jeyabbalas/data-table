@@ -51,6 +51,7 @@ This file follows the [llms.txt](https://llmstxt.org) convention. It is a curate
 - [docs/integrations/nuxt.md](./docs/integrations/nuxt.md): `<ClientOnly>` and plugin-based setup.
 - [docs/integrations/vite.md](./docs/integrations/vite.md): Worker + WASM handling, `optimizeDeps`.
 - [docs/integrations/webpack.md](./docs/integrations/webpack.md): Worker emission, WASM asset module, CodeMirror chunks.
+- [docs/integrations/rollup-esbuild-bun.md](./docs/integrations/rollup-esbuild-bun.md): Copying the worker script, `@jeyabbalas/data-table/worker`.
 - [docs/integrations/cdn.md](./docs/integrations/cdn.md): Import map + no-build HTML starter.
 
 ## Examples

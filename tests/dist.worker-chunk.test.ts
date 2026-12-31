@@ -13,6 +13,10 @@ import { missingDist } from './helpers/missingDist';
  * (`bridgeOptions.workerFactory`). Neither has the library's other files
  * beside it, and a relative import from a `blob:` URL does not resolve.
  *
+ * `dist/worker.js` is the same script under a name that does not change with
+ * its code. `package.json` exports it as `@jeyabbalas/data-table/worker`, for
+ * the apps whose bundler does not emit the worker (Rollup, esbuild, Bun).
+ *
  * Like the api-surface tests that read `dist/`, this skips until
  * `npm run build` has run, and fails in CI without a build.
  */
@@ -99,5 +103,22 @@ describe('dist/assets/worker-*.js stands alone', () => {
     expect(moduleReferences(source)).toEqual([]);
     // DuckDB's own worker is a blob: script that imports its bundle, as text.
     expect(source).toContain('importScripts(');
+  });
+
+  it('is there a second time, as the `./worker` export, without its source map', () => {
+    const pkg = JSON.parse(readFileSync(join(DIST, '..', 'package.json'), 'utf8')) as {
+      exports: Record<string, unknown>;
+      sideEffects: string[];
+    };
+    expect(pkg.exports['./worker']).toBe('./dist/worker.js');
+    const copy = readFileSync(join(DIST, 'worker.js'), 'utf8');
+    const chunk = readFileSync(join(ASSETS, chunks[0]!), 'utf8');
+    expect(chunk).toMatch(/\n\/\/# sourceMappingURL=worker-[\w-]+\.js\.map\s*$/);
+    expect(copy).toBe(chunk.replace(/\n\/\/# sourceMappingURL=.*\s*$/, '\n'));
+    // Both only have side effects. A bundler told otherwise may drop an
+    // `import '@jeyabbalas/data-table/worker'` in a worker of the app's own.
+    expect(pkg.sideEffects).toEqual(
+      expect.arrayContaining(['./dist/worker.js', './dist/assets/worker-*.js']),
+    );
   });
 });

@@ -86,8 +86,9 @@ jobs:
         run: npm ci
 
       # Build first: tests/api-surface.private-paths.test.ts,
-      # api-surface.cjs-routing.test.ts, api-surface.error-names.test.ts and
-      # dist.worker-chunk.test.ts read `dist/`, and fail in CI without it.
+      # api-surface.cjs-routing.test.ts, api-surface.error-names.test.ts,
+      # dist.worker-chunk.test.ts and dist.bundler-forms.test.ts read `dist/`,
+      # and fail in CI without it.
       # The tests run even when the build failed, but not when installing did.
       - name: Build library
         run: npm run build
@@ -133,6 +134,34 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  # The library through other projects' bundlers: scripts/check-apps.mjs
+  # packs it, installs it in small Vite 5, Vite 8, Next.js and Nuxt apps,
+  # builds each, and opens it in Chromium.
+  apps:
+    name: Installed in real apps
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          check-latest: true
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build library
+        run: npm run build
+
+      - name: Install, build and open the apps
+        run: npm run check:apps
 
   size:
     name: Bundle size budgets

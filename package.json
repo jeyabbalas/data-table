@@ -48,7 +48,7 @@
   },
   "scripts": {
     "dev": "vite --config vite.demo.config.ts",
-    "build": "npm run check:css-vars && tsc --noEmit && vite build && tsc -p tsconfig.build.json && npm run check:dts",
+    "build": "npm run check:css-vars && tsc --noEmit && vite build && tsc -p tsconfig.build.json && node scripts/dts-extensions.mjs && npm run check:dts",
     "build:demo": "vite build --config vite.demo.config.ts",
     "preview": "vite preview --config vite.demo.config.ts",
     "test": "vitest",

@@ -173,7 +173,9 @@ import { BaseVisualization } from '@jeyabbalas/data-table/advanced';
 
 ## TypeScript config
 
-The library ships `.d.ts` files; no extra TypeScript setup needed. If
+The library ships `.d.ts` files; no extra TypeScript setup needed. They work
+under `"moduleResolution": "bundler"`, as below, and from 0.11 under `node16`
+and `nodenext`, where every type of the library was `any` before. If
 you're using strict mode (recommended), the type-safety for
 discriminated filter types and event payloads becomes more valuable.
 

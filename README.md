@@ -574,8 +574,8 @@ Roughly Chrome/Edge 98+, Firefox 94+, Safari 15.4+. Probe at runtime with
 [docs/api-reference.md#browser-support-probe](./docs/api-reference.md#browser-support-probe).
 
 The table also works on pages served over plain `http://`, as on an intranet.
-Only copying does not: browsers give the clipboard to pages served over HTTPS
-or from `localhost`.
+Only copying does not, and says "Copy failed": browsers give the clipboard to
+pages served over HTTPS or from `localhost`.
 
 ## Advanced: modular API
 

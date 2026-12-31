@@ -109,7 +109,7 @@ describe('KeyboardNavigator', () => {
 
   // ---- Copy ----
 
-  it('Ctrl+C logs why the selected rows could not be copied', async () => {
+  it('Ctrl+C logs why the selected rows could not be copied, and says that it failed', async () => {
     const state = createTableState();
     initializeColumnsFromSchema(state, schema);
     state.tableName.set('t');
@@ -119,6 +119,7 @@ describe('KeyboardNavigator', () => {
     const bridge = { query: vi.fn().mockRejectedValue(failure) } as unknown as WorkerBridge;
     const root = document.createElement('div');
     document.body.appendChild(root);
+    const announce = vi.fn();
     const nav = new KeyboardNavigator({
       rootElement: root,
       bodyScroll: document.createElement('div'),
@@ -126,6 +127,7 @@ describe('KeyboardNavigator', () => {
       actions: new StateActions(state, bridge),
       getTableBody: () => makeStubBody(),
       getBridge: () => bridge,
+      announce,
     });
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 
@@ -133,14 +135,17 @@ describe('KeyboardNavigator', () => {
     await vi.waitFor(() =>
       expect(logged).toHaveBeenCalledWith('Error copying the selected rows:', failure),
     );
+    expect(announce.mock.calls).toEqual([['Copy failed']]);
 
     // Not for a table taken off the page meanwhile, as its worker may be gone.
     logged.mockClear();
+    announce.mockClear();
     keydown(root, { key: 'c', ctrlKey: true });
     nav.destroy();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(bridge.query).toHaveBeenCalledTimes(2);
     expect(logged).not.toHaveBeenCalled();
+    expect(announce).not.toHaveBeenCalled();
     logged.mockRestore();
   });
 

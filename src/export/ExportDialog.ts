@@ -18,6 +18,7 @@
  * dialog.open();
  */
 
+import { ExportError } from '../core/errors';
 import { nextInstanceId } from '../core/instanceId';
 import { ModalHost } from '../core/ModalHost';
 import { effectiveRowCount, type TableState } from '../core/State';
@@ -768,8 +769,16 @@ export class ExportDialog {
       if (error instanceof DOMException && error.name === 'AbortError') {
         // Silently reset on cancel
       } else {
+        // Without a cause, the page has no clipboard, and no browser's words
+        // for it that the user could read.
+        const noClipboard =
+          error instanceof ExportError &&
+          error.code === 'CLIPBOARD_UNAVAILABLE' &&
+          error.cause === undefined;
         this.showError(
-          error instanceof Error ? error.message : this.messages.export.copyFailedFallback,
+          error instanceof Error && !noClipboard
+            ? error.message
+            : this.messages.export.copyFailedFallback,
         );
       }
     } finally {

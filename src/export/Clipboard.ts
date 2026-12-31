@@ -22,8 +22,8 @@ import { resolveColumns, type ExportContext } from './ExportQuery';
  * `navigator.clipboard.writeText` typically caps payloads at ~10 MB
  * (Chromium) or smaller (Safari, Firefox); `ClipboardItem` HTML payloads
  * can be even smaller. The browser rejects oversized payloads with a
- * `DOMException` (often `NotAllowedError` or `DataError`), which propagates
- * to the caller. Consumers exporting large datasets should size-check
+ * `DOMException` (often `NotAllowedError` or `DataError`), which is then the
+ * `cause` of the error. Consumers exporting large datasets should size-check
  * upstream — for example, cap `copyRowsToClipboard` at the visible
  * selection rather than the full dataset.
  *
@@ -34,23 +34,40 @@ import { resolveColumns, type ExportContext } from './ExportQuery';
  *
  * **Insecure contexts.** `navigator.clipboard` is only available on HTTPS
  * (and `http://localhost`). On `http://` outside localhost, this function
- * rejects with the browser's underlying `TypeError` /
- * `DOMException`.
+ * rejects.
+ *
+ * @throws ExportError - Code `CLIPBOARD_UNAVAILABLE`. When the browser
+ *   refused the write, with the browser's message, and its error as `cause`;
+ *   without a `cause` when the page has no clipboard.
  */
 export async function copyToClipboard(data: string, format: 'text' | 'html'): Promise<void> {
-  if (format === 'html') {
-    const htmlBlob = new Blob([data], { type: 'text/html' });
-    // Strip HTML tags to produce a plain-text fallback
-    const plainText = data.replace(/<[^>]*>/g, '');
-    const textBlob = new Blob([plainText], { type: 'text/plain' });
-    await navigator.clipboard.write([
-      new ClipboardItem({
-        'text/html': htmlBlob,
-        'text/plain': textBlob,
-      }),
-    ]);
-  } else {
-    await navigator.clipboard.writeText(data);
+  const clipboard: Clipboard | undefined = navigator.clipboard;
+  if (!clipboard) {
+    throw new ExportError(
+      'This page has no clipboard: browsers give it to pages served over HTTPS or from localhost',
+      { code: 'CLIPBOARD_UNAVAILABLE' },
+    );
+  }
+  try {
+    if (format === 'html') {
+      const htmlBlob = new Blob([data], { type: 'text/html' });
+      // Strip HTML tags to produce a plain-text fallback
+      const plainText = data.replace(/<[^>]*>/g, '');
+      const textBlob = new Blob([plainText], { type: 'text/plain' });
+      await clipboard.write([
+        new ClipboardItem({
+          'text/html': htmlBlob,
+          'text/plain': textBlob,
+        }),
+      ]);
+    } else {
+      await clipboard.writeText(data);
+    }
+  } catch (error) {
+    throw new ExportError(error instanceof Error ? error.message : String(error), {
+      code: 'CLIPBOARD_UNAVAILABLE',
+      cause: error,
+    });
   }
 }
 
@@ -80,7 +97,7 @@ export function writeWhenRead(text: Promise<string>): Promise<void> {
   const overtaken = (): boolean => copy !== copiesStarted;
   const once = (): Promise<void> =>
     text.then((value) => (overtaken() ? undefined : copyToClipboard(value, 'text')));
-  const clipboard = navigator.clipboard;
+  const clipboard: Clipboard | undefined = navigator.clipboard;
   if (typeof ClipboardItem !== 'function' || typeof clipboard?.write !== 'function') return once();
   const blob = text.then((value) => {
     if (overtaken()) throw new Error('A newer copy has started');
@@ -126,6 +143,8 @@ class NothingToCopy extends Error {}
  *   copy; an index past the view's last row copies nothing
  * @param state  - Reactive table state (signals are read, not mutated)
  * @param bridge - WorkerBridge for querying DuckDB
+ * @throws ExportError - `NO_TABLE_LOADED`, or `CLIPBOARD_UNAVAILABLE` as
+ *   {@link copyToClipboard} throws it
  */
 export async function copyRowsToClipboard(
   rows: number[],

@@ -540,9 +540,11 @@ announces state changes to screen readers:
 The exact wording comes from `messages.a11y.*` — translate these carefully
 for non-English locales. The second, transient region speaks what a gesture
 did: column widths and moves, the value inspector's and the extract panel's
-outcomes, and where `F8` landed (see
-[Annotation navigation](#annotation-navigation-f8)), in
-`messages.a11y`, `messages.values` and `messages.annotations.navigation`.
+outcomes, where `F8` landed (see
+[Annotation navigation](#annotation-navigation-f8)), and "Copy failed" when
+`Ctrl`/`Cmd` + `C` could not copy the selected rows, in `messages.a11y`,
+`messages.values`, `messages.annotations.navigation` and
+`messages.export.copyFailedFallback`.
 
 ## Modal focus trap
 

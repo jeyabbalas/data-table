@@ -2,6 +2,7 @@
  * @vitest-environment jsdom
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ExportError, QueryError } from '@/core/errors';
 import { copyToClipboard, copyRowsToClipboard, writeWhenRead } from '@/export/Clipboard';
 import { createTableState, initializeColumnsFromSchema } from '@/core/State';
 import type { TableState } from '@/core/State';
@@ -72,6 +73,38 @@ describe('copyToClipboard', () => {
   it('should propagate errors from write', async () => {
     mockWrite.mockRejectedValueOnce(new Error('Clipboard API error'));
     await expect(copyToClipboard('<p>hi</p>', 'html')).rejects.toThrow('Clipboard API error');
+  });
+
+  it('rejects with the documented code, the reason of the browser and its error', async () => {
+    // An `Error`, as a browser's `DOMException` is and jsdom's is not.
+    const refusal = Object.assign(new Error('The request is not allowed'), {
+      name: 'NotAllowedError',
+    });
+    for (const [format, method] of [
+      ['text', mockWriteText],
+      ['html', mockWrite],
+    ] as const) {
+      method.mockRejectedValueOnce(refusal);
+      const error = await copyToClipboard('data', format).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ExportError);
+      expect(error).toMatchObject({
+        code: 'CLIPBOARD_UNAVAILABLE',
+        message: 'The request is not allowed',
+        cause: refusal,
+      });
+    }
+  });
+
+  it('rejects with the documented code, and no cause, on a page without a clipboard', async () => {
+    // As on `http://`, away from localhost.
+    Object.assign(navigator, { clipboard: undefined });
+    for (const format of ['text', 'html'] as const) {
+      const error = await copyToClipboard('data', format).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ExportError);
+      expect(error).toMatchObject({ code: 'CLIPBOARD_UNAVAILABLE' });
+      expect((error as ExportError).message).toContain('HTTPS');
+      expect((error as ExportError).cause).toBeUndefined();
+    }
   });
 
   // Phase 7: lock the plain-text fallback algorithm — consumers depending
@@ -258,6 +291,21 @@ describe('copyRowsToClipboard', () => {
   it('should throw when no table is loaded', async () => {
     state.tableName.set(null);
     await expect(copyRowsToClipboard([0], state, mockBridge)).rejects.toThrow('No table loaded');
+  });
+
+  it('tells a clipboard that refuses from rows that cannot be read', async () => {
+    const refusal = new DOMException('Not allowed', 'NotAllowedError');
+    mockWrite.mockRejectedValue(refusal);
+    mockWriteText.mockRejectedValue(refusal);
+    mockBridge.query.mockResolvedValueOnce([{ id: 1, name: 'Alice', price: 9.99 }]);
+    await expect(copyRowsToClipboard([0], state, mockBridge)).rejects.toMatchObject({
+      code: 'CLIPBOARD_UNAVAILABLE',
+      cause: refusal,
+    });
+
+    const failure = new QueryError('Out of Memory Error', { code: 'QUERY_RUNTIME' });
+    mockBridge.query.mockRejectedValueOnce(failure);
+    await expect(copyRowsToClipboard([0], state, mockBridge)).rejects.toBe(failure);
   });
 
   it('should produce TSV with headers and tab delimiter', async () => {

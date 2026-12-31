@@ -814,6 +814,21 @@ describe('ExportDialog', () => {
         expect(errorEl.textContent).toBe('Clipboard blocked');
       });
     });
+
+    it('says that the copy failed, in its own words, on a page without a clipboard', async () => {
+      // As on `http://`, away from localhost: there is no reason of the browser to show.
+      Object.assign(navigator, { clipboard: undefined });
+
+      dialog.open();
+      const copyBtn = dialog.getElement().querySelector('.dt-export-copy-btn') as HTMLButtonElement;
+      copyBtn.click();
+
+      await vi.waitFor(() => {
+        const errorEl = dialog.getElement().querySelector('.dt-export-error') as HTMLElement;
+        expect(errorEl.textContent).toBe('Copy failed');
+      });
+      expect(copyBtn.textContent).toBe('Copy to Clipboard');
+    });
   });
 
   // =========================================

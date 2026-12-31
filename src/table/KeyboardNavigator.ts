@@ -1095,7 +1095,9 @@ export class KeyboardNavigator {
     try {
       await copyRowsToClipboard(Array.from(selectedRows), this.state, bridge);
     } catch (error) {
-      if (!this.destroyed) console.error('Error copying the selected rows:', error);
+      if (this.destroyed) return;
+      console.error('Error copying the selected rows:', error);
+      this.announce(this.messages.export.copyFailedFallback);
     }
   }
 }

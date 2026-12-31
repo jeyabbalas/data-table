@@ -49,3 +49,17 @@ test('a table opens, filters by raw SQL and saves a preset', async ({ page }) =>
   // Every seventh row, from the first: 0, 7 and 14.
   expect(rows).toBe(3);
 });
+
+test('a copy says that it failed, as the page has no clipboard', async ({ page }) => {
+  await mountTable(page, { columns: 6, rows: 20 });
+  expect(await page.evaluate(() => 'clipboard' in navigator)).toBe(false);
+
+  await page.locator(`#${HOST_ID} .dt-row[data-row-index="2"] .dt-cell`).first().click();
+  await page.keyboard.press('ControlOrMeta+c');
+  await expect(page.locator(`#${HOST_ID} .dt-announce`)).toHaveText('Copy failed');
+
+  await page.evaluate(() => (window as unknown as TestWindow).__dt.openExportDialog());
+  const dialog = page.locator('.dt-export-backdrop--open');
+  await dialog.locator('.dt-export-copy-btn').click();
+  await expect(dialog.getByRole('alert')).toHaveText('Copy failed');
+});

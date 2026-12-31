@@ -260,6 +260,7 @@ export interface Strings {
     cancelButton: string;
     copiedFeedback: string;
     exportFailedFallback: string;
+    /** A copy failed: in the dialog when there is no better reason, and announced for `Ctrl/Cmd+C`. */
     copyFailedFallback: string;
     /** Label on the "include system columns (e.g. __rowid__)" checkbox. */
     includeSystemColumnsLabel: string;

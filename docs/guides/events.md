@@ -166,7 +166,8 @@ table.on('error', ({ error, source }) => {
 own call reports them:
 
 - An export helper (`exportFromState`, `copyRowsToClipboard`, …) rejects. The
-  export dialog shows its failure to the user.
+  export dialog shows its failure to the user, and a `Ctrl`/`Cmd` + `C` that
+  could not copy the selected rows is announced as "Copy failed" and logged.
 - `actions.addDerivedColumn`, `updateDerivedColumn` and
   `replaceDerivedColumn` resolve `{ success: false, error }`.
 - `actions.validateSQLFilter` resolves `{ valid: false, error }`.

@@ -43,7 +43,7 @@ comes the Content Security Policy the page needs.
           "@codemirror/language": "https://esm.sh/*@codemirror/language@6.13.1",
           "@codemirror/state": "https://esm.sh/*@codemirror/state@6.7.6",
           "@codemirror/streamparser": "https://esm.sh/*@codemirror/streamparser@6.0.0",
-          "@codemirror/view": "https://esm.sh/*@codemirror/view@6.44.2",
+          "@codemirror/view": "https://esm.sh/*@codemirror/view@6.44.5",
           "@lezer/common": "https://esm.sh/*@lezer/common@1.5.2",
           "@lezer/highlight": "https://esm.sh/*@lezer/highlight@1.2.5",
           "@lezer/lr": "https://esm.sh/*@lezer/lr@1.4.10",
@@ -238,7 +238,7 @@ element at the top of `<head>`; it reaches the page's `blob:` workers too.
 ```http
 Content-Security-Policy: default-src 'self';
   script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://esm.sh
-    'sha256-BhsSOaccb3YTZMXGvDGek8jdbU2ajOyTIR+K5MBu2Is=' 'sha256-<hash of the module script>';
+    'sha256-XIKWAC8FtDBJbpS/ZXEoFN+LbIn9NgBrT9uWTX3z7x4=' 'sha256-<hash of the module script>';
   worker-src 'self' blob: https://cdn.jsdelivr.net;
   connect-src 'self' https://cdn.jsdelivr.net https://extensions.duckdb.org;
   style-src 'self' https://cdn.jsdelivr.net 'unsafe-inline';

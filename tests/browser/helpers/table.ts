@@ -640,6 +640,12 @@ export async function expectAriaColIndexes(page: Page): Promise<void> {
  * windowing have to keep up with. Steps grow with the distance, and the last
  * one is cut to what is left.
  *
+ * Which columns end up mounted depends on where the scroll's frames fell, as
+ * the table recomputes them only when the view comes within half a viewport
+ * of the last one mounted. A column can stay mounted until it is a viewport
+ * and a half, and a column, out of view. To see one unmounted, wheel it two
+ * viewports away or more.
+ *
  * @param opts.over - Where the pointer wheels: the body (default) or the
  *   header, or `pointer` to leave it where it is, which a drag in progress
  *   needs, since moving it would be part of the drag.

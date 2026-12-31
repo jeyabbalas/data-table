@@ -600,6 +600,15 @@ export class ModalHost {
         e.preventDefault();
         return;
       }
+      // Safari's Tab, in its default setting, passes over a button, radio or
+      // checkbox that has no `tabindex` of its own. It would never land on
+      // the last control, a button in every dialog here, and walk out of the
+      // dialog. Set at each Tab, as controls come and go.
+      for (const el of focusables) {
+        if (el.matches('button, input, select, textarea') && !el.hasAttribute('tabindex')) {
+          el.tabIndex = 0;
+        }
+      }
       // Bounds-checked above; non-null asserts encode the invariant.
       const first = focusables[0]!;
       const last = focusables[focusables.length - 1]!;
@@ -608,7 +617,8 @@ export class ModalHost {
       // with nothing checked lands on its last radio, not the one listed.
       const at = (stop: HTMLElement): boolean => active === stop || sameRadioGroup(active, stop);
       if (e.shiftKey) {
-        if (!active || at(first) || !dialog.contains(active)) {
+        // The dialog itself has focus after a click on its title or on a gap.
+        if (!active || active === dialog || at(first) || !dialog.contains(active)) {
           e.preventDefault();
           last.focus();
         }

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
   BOX_ID,
   focusGridAt,
@@ -16,6 +16,48 @@ import {
  */
 
 const PLACES: readonly Place[] = ['page', 'role dialog', 'modal dialog', 'shadow root'];
+
+/** The layers a table opens, and how a user opens them. */
+const LAYERS: { name: string; layer: string; open: (page: Page) => Promise<void> }[] = [
+  {
+    name: 'the filter panel',
+    layer: '.dt-filter-panel',
+    open: (page) => page.locator('.dt-col-header[data-column="grp"] .dt-col-filter-btn').click(),
+  },
+  {
+    name: 'the preset panel',
+    layer: '.dt-filter-preset-panel',
+    open: (page) => page.getByRole('button', { name: 'Presets' }).click(),
+  },
+  {
+    name: 'the value inspector',
+    layer: '.dt-value-inspector',
+    open: async (page) => {
+      await focusGridAt(page, 1, 'point');
+      await page.keyboard.press('F2');
+    },
+  },
+  {
+    name: 'the extract panel',
+    layer: '.dt-extract-panel',
+    open: (page) => page.locator('.dt-col-header[data-column="point"] .dt-col-extract-btn').click(),
+  },
+  {
+    name: 'the SQL filter editor',
+    layer: '.dt-sql-filter-modal-dialog',
+    open: (page) => page.getByRole('button', { name: 'Expression' }).click(),
+  },
+  {
+    name: 'the derived-column editor',
+    layer: '.dt-derived-modal-dialog',
+    open: (page) => page.getByRole('button', { name: 'Add derived column' }).click(),
+  },
+  {
+    name: 'the export dialog',
+    layer: '.dt-export-dialog',
+    open: (page) => page.evaluate(() => (window as unknown as HostWindow).__dt.openExportDialog()),
+  },
+];
 
 test.describe('the grid’s keys', () => {
   for (const place of PLACES) {
@@ -156,50 +198,6 @@ test.describe('the mouse in the table’s panels', () => {
 });
 
 test.describe('inside a modal `<dialog>` of the page', () => {
-  /** The layers a table opens, and how a user opens them. */
-  const LAYERS: { name: string; layer: string; open: (page: Page) => Promise<void> }[] = [
-    {
-      name: 'the filter panel',
-      layer: '.dt-filter-panel',
-      open: (page) => page.locator('.dt-col-header[data-column="grp"] .dt-col-filter-btn').click(),
-    },
-    {
-      name: 'the preset panel',
-      layer: '.dt-filter-preset-panel',
-      open: (page) => page.getByRole('button', { name: 'Presets' }).click(),
-    },
-    {
-      name: 'the value inspector',
-      layer: '.dt-value-inspector',
-      open: async (page) => {
-        await focusGridAt(page, 1, 'point');
-        await page.keyboard.press('F2');
-      },
-    },
-    {
-      name: 'the extract panel',
-      layer: '.dt-extract-panel',
-      open: (page) =>
-        page.locator('.dt-col-header[data-column="point"] .dt-col-extract-btn').click(),
-    },
-    {
-      name: 'the SQL filter editor',
-      layer: '.dt-sql-filter-modal-dialog',
-      open: (page) => page.getByRole('button', { name: 'Expression' }).click(),
-    },
-    {
-      name: 'the derived-column editor',
-      layer: '.dt-derived-modal-dialog',
-      open: (page) => page.getByRole('button', { name: 'Add derived column' }).click(),
-    },
-    {
-      name: 'the export dialog',
-      layer: '.dt-export-dialog',
-      open: (page) =>
-        page.evaluate(() => (window as unknown as HostWindow).__dt.openExportDialog()),
-    },
-  ];
-
   test('its panels open on top, and Escape closes them and not the dialog', async ({ page }) => {
     await mountIn(page, 'modal dialog');
     for (const { name, layer, open } of LAYERS) {
@@ -271,5 +269,49 @@ test.describe('inside a modal `<dialog>` of the page', () => {
     await button.click();
     await expect(editor).toBeVisible();
     await editor.click({ trial: true, position: { x: 12, y: 12 } });
+  });
+});
+
+test.describe('Tab in the table’s dialogs', () => {
+  test('goes through every control and stays inside, both ways', async ({ page }) => {
+    await mountIn(page, 'page');
+    // Something to walk out to.
+    await page.evaluate(() => {
+      const input = document.createElement('input');
+      input.style.cssText = 'position: fixed; right: 0; bottom: 0;';
+      document.body.appendChild(input);
+    });
+    for (const { name, layer, open } of LAYERS) {
+      await test.step(name, async () => {
+        await open(page);
+        const panel = page.locator(layer);
+        await expect(panel).toBeVisible();
+        const at = () =>
+          panel.evaluate((el) => {
+            const active = document.activeElement!;
+            if (!el.contains(active)) return `outside: ${active.tagName}`;
+            return active.tagName === 'BUTTON' ? 'a button' : 'a field';
+          });
+        // Focus arrives a frame after the panel opens.
+        await expect.poll(at).not.toMatch(/^outside/);
+        const seen = new Set<string>();
+        for (const key of ['Tab', 'Shift+Tab']) {
+          for (let i = 1; i <= 12; i++) {
+            await page.keyboard.press(key);
+            const where = await at();
+            expect(where, `after ${key} ${i}`).not.toMatch(/^outside/);
+            seen.add(where);
+          }
+        }
+        expect([...seen]).toContain('a button');
+
+        // A click on the title gives focus to the dialog, before its first control.
+        await panel.locator('h2, h3, [class$="title"]').first().click();
+        await page.keyboard.press('Shift+Tab');
+        expect(await at(), 'Shift+Tab after a click on the title').not.toMatch(/^outside/);
+        await page.keyboard.press('Escape');
+        await expect(panel).toBeHidden();
+      });
+    }
   });
 });

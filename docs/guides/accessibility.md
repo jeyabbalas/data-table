@@ -558,7 +558,9 @@ expression filter opened from its chip is ready to type in. `Tab` cycles
 within the dialog, stopping once on a radio group as the browser does;
 `Escape` dismisses it and returns focus to the control that opened it.
 
-- **Focus trap.** Tab can't escape the dialog while it's open.
+- **Focus trap.** Tab can't escape the dialog while it's open, in Safari too,
+  where it reaches every button: Safari's Tab passes over a button without a
+  `tabindex`, so the dialogs give theirs one.
 - **Keyboard deferral.** The grid's keyboard handler bails out while any of
   the library's dialogs or panels is open, and whenever focus is inside a
   `role="dialog"` that does not hold the table. So Ctrl+Z inside the SQL

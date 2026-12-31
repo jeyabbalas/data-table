@@ -26,10 +26,13 @@
       }
 
       /* The shared page palette, in the theme's warm colors: cream and
-         terracotta, or warm stone in dark. `:root:root` outweighs the
-         shared stylesheet's dark rule, which follows the system rather than
-         this table. */
-      :root:root {
+         terracotta, or warm stone in dark. The shared stylesheet's dark rule
+         follows the system rather than this table. `:root:root` weighs the
+         same, and the built page loads that stylesheet last, so a table set
+         to Light on a dark system needs the heavier selector. */
+      :root:root,
+      :root:root:has(.dt-root[data-dt-color-scheme='light']) {
+        color-scheme: light;
         --ex-bg: #fdf6ec;
         --ex-surface: #fffbf5;
         --ex-hover: #fef3e2;
@@ -45,6 +48,7 @@
       /* Dark when the table is: picked with the buttons, or Auto on a dark
          system. */
       :root:root:has(.dt-root[data-dt-color-scheme='dark']) {
+        color-scheme: dark;
         --ex-bg: #141210;
         --ex-surface: #1c1917;
         --ex-hover: #292524;
@@ -58,6 +62,7 @@
       }
       @media (prefers-color-scheme: dark) {
         :root:root:has(.dt-root:not([data-dt-color-scheme='light'])) {
+          color-scheme: dark;
           --ex-bg: #141210;
           --ex-surface: #1c1917;
           --ex-hover: #292524;

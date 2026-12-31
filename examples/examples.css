@@ -8,9 +8,12 @@
  * Light and dark follow the table: the system's preference, or the theme
  * picked in the demo, which each page's <head> puts on <html> as
  * `data-dt-color-scheme`, the attribute the library's stylesheet reads.
+ * `color-scheme` is for what the browser draws on the page, checkboxes and
+ * scrollbars: the library sets it on the table only.
  */
 
 :root {
+  color-scheme: light;
   --ex-bg: #f7f8fa;
   --ex-surface: #ffffff;
   --ex-hover: #f3f4f6;
@@ -29,6 +32,7 @@
 }
 
 :root[data-dt-color-scheme='dark'] {
+  color-scheme: dark;
   --ex-bg: #0b0f17;
   --ex-surface: #111827;
   --ex-hover: #1f2937;
@@ -45,6 +49,7 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-dt-color-scheme='light']) {
+    color-scheme: dark;
     --ex-bg: #0b0f17;
     --ex-surface: #111827;
     --ex-hover: #1f2937;

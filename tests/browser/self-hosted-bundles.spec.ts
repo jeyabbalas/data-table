@@ -861,8 +861,8 @@ interface Cdn {
  * with violations reported to `/csp-report`, and answer the CDNs it names
  * from disk, for any origin, as a CDN does:
  *
- * - the library, under its import map's URL, from `dist/`, and the worker URL
- *   the page names from the built worker, whatever the guide calls it;
+ * - the library, its worker script included, under its import map's URL, from
+ *   `dist/`;
  * - DuckDB-WASM's files, from `node_modules`, at the installed version only;
  * - each esm.sh `*` build the import map pins, from the package's own module
  *   file in `node_modules`, at the installed version only: like the `*`
@@ -882,7 +882,7 @@ async function serveCdnPage(
   const cdn: Cdn = { served: [], violations: [] };
   const library = new URL('.', importsOf(html)['@jeyabbalas/data-table']).href;
   const workerUrl = /const WORKER_URL =\s*'([^']+)'/.exec(html)?.[1];
-  if (!workerUrl?.startsWith(`${library}assets/worker-`)) {
+  if (workerUrl !== `${library}worker.js`) {
     throw new Error(`the guide's worker URL is not the library's worker: ${String(workerUrl)}`);
   }
   const { version: duckdbVersion } = await installed('@duckdb/duckdb-wasm');
@@ -935,14 +935,11 @@ async function serveCdnPage(
 
   await context.route('https://cdn.jsdelivr.net/**', (route) => {
     const url = route.request().url();
-    const file =
-      url === workerUrl
-        ? path.join(DIST, 'assets', builtWorker())
-        : url.startsWith(library)
-          ? under(DIST, decodeURIComponent(url.slice(library.length)))
-          : url.startsWith(duckdb)
-            ? under(DUCKDB_DIST, decodeURIComponent(url.slice(duckdb.length)))
-            : null;
+    const file = url.startsWith(library)
+      ? under(DIST, decodeURIComponent(url.slice(library.length)))
+      : url.startsWith(duckdb)
+        ? under(DUCKDB_DIST, decodeURIComponent(url.slice(duckdb.length)))
+        : null;
     return answer(
       route,
       async () => (file && existsSync(file) ? readFile(file) : null),

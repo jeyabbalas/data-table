@@ -163,10 +163,24 @@ throws `ConfigurationError` if passed anything other than `'light' | 'dark'
 
 ### Native form-control chrome
 
-The CSS `color-scheme` property is flipped alongside `--dt-*` tokens. That
-ensures text inputs, textareas, and scrollbars inside the table (and inside
-portalled modals) render with the correct light/dark caret, selection
-highlight, autofill, and scrollbar colours — not an off-theme native widget.
+The browser draws carets, selection highlights, autofill and scrollbars
+after the CSS `color-scheme` property. The library sets it on its own
+elements only: the table, its dialogs, panels and popovers. They take it from
+the `--dt-color-scheme` token (`light` or `dark`), which changes with the
+colours.
+
+Your page keeps its own `color-scheme`. If the page has a dark mode, declare
+it there; without it, the page's scrollbars and unstyled controls stay light
+on a dark system:
+
+```css
+:root {
+  color-scheme: light dark; /* follow the system; or `light`, or `dark` */
+}
+```
+
+Up to 0.10 the library's stylesheet set `color-scheme` on `:root`, and so
+turned the whole page dark on a dark system.
 
 ## The complete variable reference
 
@@ -180,23 +194,24 @@ values declared on `:root`; dark-mode variants apply automatically under
 
 ### Palette
 
-| Variable                | Role                                                    | Light default | Dark default |
-| ----------------------- | ------------------------------------------------------- | ------------- | ------------ |
-| `--dt-primary`          | Accent colour for focused UI, buttons, sort indicators. | `#2563eb`     | `#60a5fa`    |
-| `--dt-primary-hover`    | Hover state for `--dt-primary`.                         | `#1d4ed8`     | `#93c5fd`    |
-| `--dt-primary-light`    | Light wash behind active rows / filters.                | `#eff6ff`     | `#1e3a5f`    |
-| `--dt-primary-lighter`  | Lighter wash for selected-row backgrounds.              | `#dbeafe`     | `#1e40af`    |
-| `--dt-primary-alpha-10` | 10% alpha of `--dt-primary` (derived via `color-mix`).  | —             | —            |
-| `--dt-primary-alpha-20` | 20% alpha of `--dt-primary`.                            | —             | —            |
-| `--dt-primary-alpha-30` | 30% alpha of `--dt-primary`.                            | —             | —            |
-| `--dt-primary-alpha-50` | 50% alpha of `--dt-primary`.                            | —             | —            |
-| `--dt-accent`           | Secondary accent (null bars, warning chrome).           | `#f59e0b`     | `#fbbf24`    |
-| `--dt-accent-hover`     | Hover state for `--dt-accent`.                          | `#d97706`     | `#f59e0b`    |
-| `--dt-accent-soft`      | Soft translucent version of `--dt-accent` (derived).    | —             | —            |
-| `--dt-neutral`          | Neutral slate for ValueCounts "Other" category.         | `#94a3b8`     | `#64748b`    |
-| `--dt-neutral-hover`    | Hover state for `--dt-neutral`.                         | `#64748b`     | `#94a3b8`    |
-| `--dt-neutral-soft`     | Soft translucent version of `--dt-neutral` (derived).   | —             | —            |
-| `--dt-success`          | Success indicator colour (validated SQL, etc.).         | `#15803d`     | `#4ade80`    |
+| Variable                | Role                                                                                                                              | Light default | Dark default |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------------ |
+| `--dt-color-scheme`     | The `color-scheme` of the table's own elements: `light` or `dark`. See [Native form-control chrome](#native-form-control-chrome). | `light`       | `dark`       |
+| `--dt-primary`          | Accent colour for focused UI, buttons, sort indicators.                                                                           | `#2563eb`     | `#60a5fa`    |
+| `--dt-primary-hover`    | Hover state for `--dt-primary`.                                                                                                   | `#1d4ed8`     | `#93c5fd`    |
+| `--dt-primary-light`    | Light wash behind active rows / filters.                                                                                          | `#eff6ff`     | `#1e3a5f`    |
+| `--dt-primary-lighter`  | Lighter wash for selected-row backgrounds.                                                                                        | `#dbeafe`     | `#1e40af`    |
+| `--dt-primary-alpha-10` | 10% alpha of `--dt-primary` (derived via `color-mix`).                                                                            | —             | —            |
+| `--dt-primary-alpha-20` | 20% alpha of `--dt-primary`.                                                                                                      | —             | —            |
+| `--dt-primary-alpha-30` | 30% alpha of `--dt-primary`.                                                                                                      | —             | —            |
+| `--dt-primary-alpha-50` | 50% alpha of `--dt-primary`.                                                                                                      | —             | —            |
+| `--dt-accent`           | Secondary accent (null bars, warning chrome).                                                                                     | `#f59e0b`     | `#fbbf24`    |
+| `--dt-accent-hover`     | Hover state for `--dt-accent`.                                                                                                    | `#d97706`     | `#f59e0b`    |
+| `--dt-accent-soft`      | Soft translucent version of `--dt-accent` (derived).                                                                              | —             | —            |
+| `--dt-neutral`          | Neutral slate for ValueCounts "Other" category.                                                                                   | `#94a3b8`     | `#64748b`    |
+| `--dt-neutral-hover`    | Hover state for `--dt-neutral`.                                                                                                   | `#64748b`     | `#94a3b8`    |
+| `--dt-neutral-soft`     | Soft translucent version of `--dt-neutral` (derived).                                                                             | —             | —            |
+| `--dt-success`          | Success indicator colour (validated SQL, etc.).                                                                                   | `#15803d`     | `#4ade80`    |
 
 The four `--dt-primary-alpha-*` and the three `*-soft` tokens are computed
 from their base tokens via `color-mix()`, on `:root` and on every element with
@@ -490,7 +505,7 @@ visualizations read those tokens rather than hard-coded colours.
 - **Don't redeclare `--dt-*` on `.dt-root`.** That misses the "+" button and the dialogs, and shadows `:root` overrides for every element inside the table. Use a class on the container for per-instance differences: see [Per-instance override](#per-instance-override).
 - **The page's text alignment, case, spacing and slant stop at the table.** A page that centers its text does not center the table's. To do that on purpose, set it on the table, in a stylesheet that loads after the library's: `.dt-root { text-align: center; }`.
 - **Dark mode has two trigger systems.** `prefers-color-scheme: dark` _and_ `[data-dt-color-scheme="dark"]`. The attribute wins when explicitly set. To follow OS again, call `setColorScheme('auto')`.
-- **`color-scheme` is also flipped in dark.** Native form controls (inputs, scrollbars) use this. If you skin them yourself, watch out for double-flipping.
+- **`color-scheme` changes with the scheme, on the table's own elements.** Native form controls (inputs, scrollbars) use it. The page around the table keeps its own: see [Native form-control chrome](#native-form-control-chrome).
 - **Z-indices have gaps of ≥ 10 intentionally.** Don't set them contiguously — leave room for host-app layers.
 - **`--dt-stylesheet-loaded` is an internal sentinel.** Overriding it silences the warning even when the real stylesheet isn't loaded. Don't.
 - **Per-instance panel width.** `--dt-panel-width` is read by JS (for edge clamping) via `getComputedStyle(...).offsetWidth`, so an override takes effect immediately.

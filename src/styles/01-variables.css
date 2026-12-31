@@ -55,12 +55,12 @@
    =========================================== */
 
 :root {
-  /* Native form-control chrome (caret, selection highlight, autofill,
-     scrollbars) follows this keyword. Light default here; the dark-mode
-     blocks below flip it alongside the `--dt-*` variables so inputs,
-     textareas and selects render consistently in both schemes — including
-     inside body-portalled modals that carry the copied attribute. */
-  color-scheme: light;
+  /* What the table's own elements take as their `color-scheme` (the rule
+     after the blocks below), which native form-control chrome follows: caret,
+     selection highlight, autofill, scrollbars. A token, so that it changes
+     wherever the colors do. Never `color-scheme` itself here: `:root` is the
+     page's, and its canvas, text and controls would change with it. */
+  --dt-color-scheme: light;
 
   /* Load marker. `createDataTable()` reads this to detect a missing
      stylesheet import and warn the consumer. Do not remove. */
@@ -228,7 +228,7 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    color-scheme: dark;
+    --dt-color-scheme: dark;
 
     /* Primary colors — a step lighter than the light ramp, not just a shade.
        --dt-primary is the cursor ring, the filtered-column underline, the
@@ -311,7 +311,7 @@
 
   /* Restore light tokens for subtrees that explicitly opt out of OS dark. */
   [data-dt-color-scheme='light'] {
-    color-scheme: light;
+    --dt-color-scheme: light;
 
     /* Primary colors */
     --dt-primary: #2563eb;
@@ -383,7 +383,7 @@
 
 /* Explicit dark opt-in — applies regardless of OS preference. */
 [data-dt-color-scheme='dark'] {
-  color-scheme: dark;
+  --dt-color-scheme: dark;
 
   /* Primary colors — see the @media block above for why dark lifts a full
      step past the light ramp instead of shading it. */
@@ -451,4 +451,28 @@
   --dt-annotation-info-fg: #93c5fd;
   --dt-annotation-info-bg: #0f2a44;
   --dt-annotation-info-bdr: #2687c7;
+}
+
+/* `color-scheme` on what is the library's: the table, what it mounts over the
+   page, and the parts an app can mount by itself (`/advanced`). Through the
+   token, as a rule per scheme would give a table inside an element with the
+   attribute the system's scheme and that element's colors. An element an app
+   puts the attribute on takes its scheme too, with the colors. */
+.dt-root,
+.dt-table-wrapper,
+.dt-export-backdrop,
+.dt-derived-modal-backdrop,
+.dt-sql-filter-modal-backdrop,
+.dt-annotation-popover,
+.dt-col-tooltip,
+.dt-filter-bar,
+.dt-filter-panel,
+.dt-filter-preset-panel,
+.dt-derived-edit-panel,
+.dt-hidden-gutter,
+.dt-virtual-scroll,
+.dt-cm-expr-editor,
+.dt-expr-editor-input,
+[data-dt-color-scheme] {
+  color-scheme: var(--dt-color-scheme);
 }

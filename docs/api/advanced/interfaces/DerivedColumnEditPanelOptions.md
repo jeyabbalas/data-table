@@ -6,7 +6,7 @@
 
 # Interface: DerivedColumnEditPanelOptions
 
-Defined in: [derived/DerivedColumnEditPanel.ts:25](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/derived/DerivedColumnEditPanel.ts#L25)
+Defined in: [derived/DerivedColumnEditPanel.ts:28](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/derived/DerivedColumnEditPanel.ts#L28)
 
 Construction options for [DerivedColumnEditPanel](../classes/DerivedColumnEditPanel.md).
 
@@ -16,7 +16,7 @@ Construction options for [DerivedColumnEditPanel](../classes/DerivedColumnEditPa
 
 > `optional` **classPrefix?**: `string`
 
-Defined in: [derived/DerivedColumnEditPanel.ts:26](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/derived/DerivedColumnEditPanel.ts#L26)
+Defined in: [derived/DerivedColumnEditPanel.ts:29](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/derived/DerivedColumnEditPanel.ts#L29)
 
 ***
 
@@ -24,7 +24,7 @@ Defined in: [derived/DerivedColumnEditPanel.ts:26](https://github.com/jeyabbalas
 
 > `optional` **colorSchemeSource?**: `HTMLElement`
 
-Defined in: [derived/DerivedColumnEditPanel.ts:30](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/derived/DerivedColumnEditPanel.ts#L30)
+Defined in: [derived/DerivedColumnEditPanel.ts:33](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/derived/DerivedColumnEditPanel.ts#L33)
 
 Element to mirror `data-dt-color-scheme` from (typically `.dt-root`).
 
@@ -34,7 +34,7 @@ Element to mirror `data-dt-color-scheme` from (typically `.dt-root`).
 
 > `optional` **editorFactory?**: [`ExpressionEditorFactory`](../../index/type-aliases/ExpressionEditorFactory.md)
 
-Defined in: [derived/DerivedColumnEditPanel.ts:28](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/derived/DerivedColumnEditPanel.ts#L28)
+Defined in: [derived/DerivedColumnEditPanel.ts:31](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/derived/DerivedColumnEditPanel.ts#L31)
 
 Custom editor factory. If omitted, uses CodeMirrorExpressionEditor.
 
@@ -44,7 +44,7 @@ Custom editor factory. If omitted, uses CodeMirrorExpressionEditor.
 
 > `optional` **instanceId?**: `string`
 
-Defined in: [derived/DerivedColumnEditPanel.ts:48](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/derived/DerivedColumnEditPanel.ts#L48)
+Defined in: [derived/DerivedColumnEditPanel.ts:51](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/derived/DerivedColumnEditPanel.ts#L51)
 
 Unique per-instance identifier mixed into element IDs (the title, which
 names the panel, and the name field), so two tables on the same page
@@ -57,6 +57,6 @@ constructed without one generates its own.
 
 > `optional` **messages?**: [`Strings`](../../index/interfaces/Strings.md)
 
-Defined in: [derived/DerivedColumnEditPanel.ts:32](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/derived/DerivedColumnEditPanel.ts#L32)
+Defined in: [derived/DerivedColumnEditPanel.ts:35](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/derived/DerivedColumnEditPanel.ts#L35)
 
 Resolved i18n strings. Defaults to English.

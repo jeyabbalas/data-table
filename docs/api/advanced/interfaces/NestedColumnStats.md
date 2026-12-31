@@ -6,7 +6,7 @@
 
 # Interface: NestedColumnStats
 
-Defined in: [statistics/ColumnStatsTypes.ts:139](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L139)
+Defined in: [statistics/ColumnStatsTypes.ts:145](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L145)
 
 Stats for nested columns: LIST, ARRAY, STRUCT, MAP, UNION and VARIANT
 (`DataType` `'nested'`). Their values are not grouped or ranged, so
@@ -38,7 +38,7 @@ const stats: NestedColumnStats = {
 
 > **filteredTotalRows**: `number` \| `null`
 
-Defined in: [statistics/ColumnStatsTypes.ts:23](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L23)
+Defined in: [statistics/ColumnStatsTypes.ts:26](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L26)
 
 Total rows in filtered view, or null if no filter is active
 
@@ -52,7 +52,7 @@ Total rows in filtered view, or null if no filter is active
 
 > **kind**: `"nested"`
 
-Defined in: [statistics/ColumnStatsTypes.ts:140](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L140)
+Defined in: [statistics/ColumnStatsTypes.ts:146](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L146)
 
 ***
 
@@ -60,7 +60,7 @@ Defined in: [statistics/ColumnStatsTypes.ts:140](https://github.com/jeyabbalas/d
 
 > **nonNullCount**: `number`
 
-Defined in: [statistics/ColumnStatsTypes.ts:19](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L19)
+Defined in: [statistics/ColumnStatsTypes.ts:22](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L22)
 
 Count of non-null values in the (possibly filtered) column
 
@@ -74,7 +74,7 @@ Count of non-null values in the (possibly filtered) column
 
 > **nullCount**: `number`
 
-Defined in: [statistics/ColumnStatsTypes.ts:21](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L21)
+Defined in: [statistics/ColumnStatsTypes.ts:24](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L24)
 
 Count of null values in the (possibly filtered) column
 
@@ -88,7 +88,7 @@ Count of null values in the (possibly filtered) column
 
 > **outline**: `string`
 
-Defined in: [statistics/ColumnStatsTypes.ts:147](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L147)
+Defined in: [statistics/ColumnStatsTypes.ts:153](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L153)
 
 The column's type in one line, as the stats line shows it: a struct's
 fields with their types (`x double · y double · tier varchar`), a list's
@@ -101,7 +101,7 @@ come from the data file: escape it before writing it as HTML.
 
 > **totalRows**: `number`
 
-Defined in: [statistics/ColumnStatsTypes.ts:17](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/statistics/ColumnStatsTypes.ts#L17)
+Defined in: [statistics/ColumnStatsTypes.ts:20](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L20)
 
 Total row count (unfiltered when filteredTotalRows is set, otherwise current)
 

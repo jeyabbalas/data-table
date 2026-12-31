@@ -6,7 +6,7 @@
 
 # Interface: SerializedNotSetFilter
 
-Defined in: [persistence/types.ts:70](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/types.ts#L70)
+Defined in: [persistence/types.ts:74](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/types.ts#L74)
 
 JSON-safe form of [NotSetFilter](NotSetFilter.md); values pass through `serializeValue`.
 
@@ -16,7 +16,7 @@ JSON-safe form of [NotSetFilter](NotSetFilter.md); values pass through `serializ
 
 > **column**: `string`
 
-Defined in: [persistence/types.ts:72](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/types.ts#L72)
+Defined in: [persistence/types.ts:76](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/types.ts#L76)
 
 ***
 
@@ -24,7 +24,7 @@ Defined in: [persistence/types.ts:72](https://github.com/jeyabbalas/data-table/b
 
 > `optional` **includeNull?**: `boolean`
 
-Defined in: [persistence/types.ts:74](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/types.ts#L74)
+Defined in: [persistence/types.ts:78](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/types.ts#L78)
 
 ***
 
@@ -32,7 +32,7 @@ Defined in: [persistence/types.ts:74](https://github.com/jeyabbalas/data-table/b
 
 > **type**: `"not-set"`
 
-Defined in: [persistence/types.ts:71](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/types.ts#L71)
+Defined in: [persistence/types.ts:75](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/types.ts#L75)
 
 ***
 
@@ -40,7 +40,7 @@ Defined in: [persistence/types.ts:71](https://github.com/jeyabbalas/data-table/b
 
 > **values**: `unknown`[]
 
-Defined in: [persistence/types.ts:73](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/types.ts#L73)
+Defined in: [persistence/types.ts:77](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/types.ts#L77)
 
 ***
 
@@ -48,6 +48,6 @@ Defined in: [persistence/types.ts:73](https://github.com/jeyabbalas/data-table/b
 
 > `optional` **valueType?**: `"text"`
 
-Defined in: [persistence/types.ts:76](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/types.ts#L76)
+Defined in: [persistence/types.ts:80](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/types.ts#L80)
 
 As [NotSetFilter.valueType](NotSetFilter.md#valuetype): `'text'` compares the column's DuckDB text.

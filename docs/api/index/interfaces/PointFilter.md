@@ -6,7 +6,7 @@
 
 # Interface: PointFilter
 
-Defined in: [filters/FilterTypes.ts:58](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterTypes.ts#L58)
+Defined in: [filters/FilterTypes.ts:61](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L61)
 
 Equality filter (`column = value`). NULL is allowed as a literal value;
 it generates `column IS NULL`.
@@ -17,7 +17,7 @@ it generates `column IS NULL`.
 
 > **column**: `string`
 
-Defined in: [filters/FilterTypes.ts:60](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterTypes.ts#L60)
+Defined in: [filters/FilterTypes.ts:63](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L63)
 
 ***
 
@@ -25,7 +25,7 @@ Defined in: [filters/FilterTypes.ts:60](https://github.com/jeyabbalas/data-table
 
 > **type**: `"point"`
 
-Defined in: [filters/FilterTypes.ts:59](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterTypes.ts#L59)
+Defined in: [filters/FilterTypes.ts:62](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L62)
 
 ***
 
@@ -33,7 +33,13 @@ Defined in: [filters/FilterTypes.ts:59](https://github.com/jeyabbalas/data-table
 
 > **value**: `string` \| `number` \| `boolean` \| `Date` \| `null`
 
-Defined in: [filters/FilterTypes.ts:61](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterTypes.ts#L61)
+Defined in: [filters/FilterTypes.ts:71](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L71)
+
+The value to match. A JavaScript number keeps 15 to 17 significant
+digits, so give a longer one on a BIGINT, HUGEINT or DECIMAL column as
+text, as the filter panel does: DuckDB reads `'1790000000000000350'` as
+the column's type, every digit. A number the column cannot hold must stay
+a number, since as text it fails every query with a Conversion Error.
 
 ***
 
@@ -41,7 +47,7 @@ Defined in: [filters/FilterTypes.ts:61](https://github.com/jeyabbalas/data-table
 
 > `optional` **valueType?**: `"text"`
 
-Defined in: [filters/FilterTypes.ts:89](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterTypes.ts#L89)
+Defined in: [filters/FilterTypes.ts:99](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L99)
 
 What the value is compared with. Left out, it is the column's value:
 `"col" = 'x'`, where DuckDB reads the literal as the column's type.

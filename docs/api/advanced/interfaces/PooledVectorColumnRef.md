@@ -6,7 +6,7 @@
 
 # Interface: PooledVectorColumnRef
 
-Defined in: [persistence/types.ts:109](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/types.ts#L109)
+Defined in: [persistence/types.ts:113](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/types.ts#L113)
 
 A vector column stored by pool reference instead of inline values.
 
@@ -21,7 +21,7 @@ once per snapshot.
 
 > **\_poolRef**: `string`
 
-Defined in: [persistence/types.ts:114](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/types.ts#L114)
+Defined in: [persistence/types.ts:118](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/types.ts#L118)
 
 Key into SessionSnapshot.vectorValuePool
 
@@ -31,7 +31,7 @@ Key into SessionSnapshot.vectorValuePool
 
 > **kind**: `"vector"`
 
-Defined in: [persistence/types.ts:110](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/types.ts#L110)
+Defined in: [persistence/types.ts:114](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/types.ts#L114)
 
 ***
 
@@ -39,7 +39,7 @@ Defined in: [persistence/types.ts:110](https://github.com/jeyabbalas/data-table/
 
 > **name**: `string`
 
-Defined in: [persistence/types.ts:111](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/types.ts#L111)
+Defined in: [persistence/types.ts:115](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/types.ts#L115)
 
 ***
 
@@ -47,4 +47,4 @@ Defined in: [persistence/types.ts:111](https://github.com/jeyabbalas/data-table/
 
 > **vectorType**: [`VectorDataType`](../../index/type-aliases/VectorDataType.md)
 
-Defined in: [persistence/types.ts:112](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/types.ts#L112)
+Defined in: [persistence/types.ts:116](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/types.ts#L116)

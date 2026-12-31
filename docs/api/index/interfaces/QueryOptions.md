@@ -6,7 +6,7 @@
 
 # Interface: QueryOptions
 
-Defined in: [data/WorkerBridge.ts:54](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/data/WorkerBridge.ts#L54)
+Defined in: [data/WorkerBridge.ts:54](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/data/WorkerBridge.ts#L54)
 
 Options for [WorkerBridge.query](../classes/WorkerBridge.md#query).
 
@@ -16,7 +16,7 @@ Options for [WorkerBridge.query](../classes/WorkerBridge.md#query).
 
 > `optional` **cache?**: `boolean`
 
-Defined in: [data/WorkerBridge.ts:60](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/data/WorkerBridge.ts#L60)
+Defined in: [data/WorkerBridge.ts:60](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/data/WorkerBridge.ts#L60)
 
 Set `false` to bypass the SQL result cache — both the read (a cached
 result is ignored) and the write (the fresh result is not stored).
@@ -28,7 +28,7 @@ Default: SELECT queries are cached.
 
 > `optional` **priority?**: `"high"` \| `"elevated"` \| `"normal"`
 
-Defined in: [data/WorkerBridge.ts:78](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/data/WorkerBridge.ts#L78)
+Defined in: [data/WorkerBridge.ts:78](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/data/WorkerBridge.ts#L78)
 
 Where the query goes in the worker's serial dispatch queue, which runs
 one query at a time, the queued `'high'` ones first, then the

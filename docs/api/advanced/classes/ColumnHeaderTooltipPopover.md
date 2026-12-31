@@ -6,7 +6,7 @@
 
 # Class: ColumnHeaderTooltipPopover
 
-Defined in: [table/ColumnHeaderTooltipPopover.ts:133](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeaderTooltipPopover.ts#L133)
+Defined in: [table/ColumnHeaderTooltipPopover.ts:137](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeaderTooltipPopover.ts#L137)
 
 Shared, body-portalled popover singleton that renders the structured
 column-header tooltip set via `actions.setColumnHeaderTooltip`. Anchored
@@ -20,7 +20,7 @@ collide.
 
 > **new ColumnHeaderTooltipPopover**(`options?`): `ColumnHeaderTooltipPopover`
 
-Defined in: [table/ColumnHeaderTooltipPopover.ts:150](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeaderTooltipPopover.ts#L150)
+Defined in: [table/ColumnHeaderTooltipPopover.ts:154](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeaderTooltipPopover.ts#L154)
 
 #### Parameters
 
@@ -38,7 +38,7 @@ Defined in: [table/ColumnHeaderTooltipPopover.ts:150](https://github.com/jeyabba
 
 > **cancelGraceHide**(): `void`
 
-Defined in: [table/ColumnHeaderTooltipPopover.ts:291](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeaderTooltipPopover.ts#L291)
+Defined in: [table/ColumnHeaderTooltipPopover.ts:295](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeaderTooltipPopover.ts#L295)
 
 Cancel a pending grace-period hide (user moved pointer back in time).
 
@@ -52,7 +52,7 @@ Cancel a pending grace-period hide (user moved pointer back in time).
 
 > **destroy**(): `void`
 
-Defined in: [table/ColumnHeaderTooltipPopover.ts:299](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeaderTooltipPopover.ts#L299)
+Defined in: [table/ColumnHeaderTooltipPopover.ts:303](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeaderTooltipPopover.ts#L303)
 
 Tear down the popover and remove its element from the DOM.
 
@@ -66,7 +66,7 @@ Tear down the popover and remove its element from the DOM.
 
 > **getElement**(): `HTMLElement` \| `null`
 
-Defined in: [table/ColumnHeaderTooltipPopover.ts:183](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeaderTooltipPopover.ts#L183)
+Defined in: [table/ColumnHeaderTooltipPopover.ts:186](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeaderTooltipPopover.ts#L186)
 
 The popover's DOM element, or null until first [show](#show).
 
@@ -80,7 +80,7 @@ The popover's DOM element, or null until first [show](#show).
 
 > **getId**(): `string`
 
-Defined in: [table/ColumnHeaderTooltipPopover.ts:178](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeaderTooltipPopover.ts#L178)
+Defined in: [table/ColumnHeaderTooltipPopover.ts:181](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeaderTooltipPopover.ts#L181)
 
 Element id for the popover. Anchors write this into `aria-describedby`.
 
@@ -94,7 +94,7 @@ Element id for the popover. Anchors write this into `aria-describedby`.
 
 > **hide**(): `void`
 
-Defined in: [table/ColumnHeaderTooltipPopover.ts:258](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeaderTooltipPopover.ts#L258)
+Defined in: [table/ColumnHeaderTooltipPopover.ts:262](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeaderTooltipPopover.ts#L262)
 
 Dismiss the popover and detach all listeners. Idempotent.
 
@@ -108,7 +108,7 @@ Dismiss the popover and detach all listeners. Idempotent.
 
 > **isOpen**(): `boolean`
 
-Defined in: [table/ColumnHeaderTooltipPopover.ts:195](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeaderTooltipPopover.ts#L195)
+Defined in: [table/ColumnHeaderTooltipPopover.ts:198](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeaderTooltipPopover.ts#L198)
 
 `true` if the popover is open against any anchor.
 
@@ -122,7 +122,7 @@ Defined in: [table/ColumnHeaderTooltipPopover.ts:195](https://github.com/jeyabba
 
 > **isOpenFor**(`anchor`): `boolean`
 
-Defined in: [table/ColumnHeaderTooltipPopover.ts:188](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeaderTooltipPopover.ts#L188)
+Defined in: [table/ColumnHeaderTooltipPopover.ts:191](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeaderTooltipPopover.ts#L191)
 
 `true` if the popover is currently anchored to `anchor`.
 
@@ -142,7 +142,7 @@ Defined in: [table/ColumnHeaderTooltipPopover.ts:188](https://github.com/jeyabba
 
 > **refresh**(`anchor`, `content`): `void`
 
-Defined in: [table/ColumnHeaderTooltipPopover.ts:244](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeaderTooltipPopover.ts#L244)
+Defined in: [table/ColumnHeaderTooltipPopover.ts:248](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeaderTooltipPopover.ts#L248)
 
 Re-render the popover in place when content changes for the currently
 shown anchor. No-op when not currently shown for `anchor` (so callers
@@ -169,7 +169,7 @@ popover open).
 
 > **scheduleGraceHide**(): `void`
 
-Defined in: [table/ColumnHeaderTooltipPopover.ts:281](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeaderTooltipPopover.ts#L281)
+Defined in: [table/ColumnHeaderTooltipPopover.ts:285](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeaderTooltipPopover.ts#L285)
 
 Start a grace-period timer that hides the popover unless cancelled.
 
@@ -183,7 +183,7 @@ Start a grace-period timer that hides the popover unless cancelled.
 
 > **show**(`anchor`, `content`): `void`
 
-Defined in: [table/ColumnHeaderTooltipPopover.ts:203](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/table/ColumnHeaderTooltipPopover.ts#L203)
+Defined in: [table/ColumnHeaderTooltipPopover.ts:206](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnHeaderTooltipPopover.ts#L206)
 
 Display the popover anchored to `anchor` with the given content.
 Empty content (no title, description, or items) hides the popover.

@@ -6,7 +6,7 @@
 
 # Interface: AutoSaveOptions
 
-Defined in: [persistence/AutoSave.ts:42](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/AutoSave.ts#L42)
+Defined in: [persistence/AutoSave.ts:47](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/AutoSave.ts#L47)
 
 Construction options for [AutoSave](../classes/AutoSave.md). Most fields are optional and
 default to sensible values matching the facade's wiring.
@@ -17,7 +17,7 @@ default to sensible values matching the facade's wiring.
 
 > `optional` **annotationStore?**: [`AnnotationStore`](../classes/AnnotationStore.md)
 
-Defined in: [persistence/AutoSave.ts:46](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/AutoSave.ts#L46)
+Defined in: [persistence/AutoSave.ts:51](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/AutoSave.ts#L51)
 
 ***
 
@@ -25,7 +25,7 @@ Defined in: [persistence/AutoSave.ts:46](https://github.com/jeyabbalas/data-tabl
 
 > `optional` **debounceMs?**: `number`
 
-Defined in: [persistence/AutoSave.ts:43](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/AutoSave.ts#L43)
+Defined in: [persistence/AutoSave.ts:48](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/AutoSave.ts#L48)
 
 ***
 
@@ -33,16 +33,22 @@ Defined in: [persistence/AutoSave.ts:43](https://github.com/jeyabbalas/data-tabl
 
 > `optional` **onError?**: (`error`) => `void`
 
-Defined in: [persistence/AutoSave.ts:57](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/AutoSave.ts#L57)
+Defined in: [persistence/AutoSave.ts:68](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/AutoSave.ts#L68)
 
 Invoked when a snapshot save fails (e.g., IndexedDB quota exceeded,
 transaction aborted). If omitted, save failures are swallowed —
 the facade wires this to emit an `error` event with `source: 'persistence'`.
 
-A quota error stops the saves until the next `enable()`. One on the
-table's annotations record alone (`details.record: 'annotations'`), or
-a second failed write of that record in a row, is reported once and
-stops only the annotations: the session keeps saving without them.
+A quota error stops the saves until the next `enable()`. A session record
+past the size the browser takes in one value (133,169,152 bytes in
+Chromium), as a vector column of some ten million values makes it, is
+reported once too, and tried again once the derived columns have changed
+or the undo steps were cleared.
+
+A quota error on the table's annotations record alone
+(`details.record: 'annotations'`), or a second failed write of that
+record in a row, is reported once and stops only the annotations: the
+session keeps saving without them.
 
 #### Parameters
 
@@ -60,7 +66,7 @@ stops only the annotations: the session keeps saving without them.
 
 > `optional` **presetManager?**: [`FilterPresetManager`](../../index/classes/FilterPresetManager.md)
 
-Defined in: [persistence/AutoSave.ts:45](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/AutoSave.ts#L45)
+Defined in: [persistence/AutoSave.ts:50](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/AutoSave.ts#L50)
 
 ***
 
@@ -68,4 +74,4 @@ Defined in: [persistence/AutoSave.ts:45](https://github.com/jeyabbalas/data-tabl
 
 > `optional` **undoManager?**: [`UndoManager`](../classes/UndoManager.md)
 
-Defined in: [persistence/AutoSave.ts:44](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/AutoSave.ts#L44)
+Defined in: [persistence/AutoSave.ts:49](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/AutoSave.ts#L49)

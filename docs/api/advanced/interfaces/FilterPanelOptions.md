@@ -6,7 +6,7 @@
 
 # Interface: FilterPanelOptions
 
-Defined in: [filters/FilterPanel.ts:45](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterPanel.ts#L45)
+Defined in: [filters/FilterPanel.ts:46](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterPanel.ts#L46)
 
 Options for FilterPanel
 
@@ -16,7 +16,7 @@ Options for FilterPanel
 
 > `optional` **classPrefix?**: `string`
 
-Defined in: [filters/FilterPanel.ts:47](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterPanel.ts#L47)
+Defined in: [filters/FilterPanel.ts:48](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterPanel.ts#L48)
 
 CSS class prefix (default: 'dt')
 
@@ -26,7 +26,7 @@ CSS class prefix (default: 'dt')
 
 > `optional` **colorSchemeSource?**: `HTMLElement`
 
-Defined in: [filters/FilterPanel.ts:61](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterPanel.ts#L61)
+Defined in: [filters/FilterPanel.ts:62](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterPanel.ts#L62)
 
 Element to mirror `data-dt-color-scheme` from (typically the owning
 table's `.dt-root`). Keeps the panel's theming in sync when the table's
@@ -39,7 +39,7 @@ facade).
 
 > `optional` **instanceId?**: `string`
 
-Defined in: [filters/FilterPanel.ts:54](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterPanel.ts#L54)
+Defined in: [filters/FilterPanel.ts:55](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterPanel.ts#L55)
 
 Unique per-instance identifier mixed into the title's id, which names
 the panel, so two tables on the same page don't share it. Normally
@@ -52,6 +52,6 @@ generates its own.
 
 > `optional` **messages?**: [`Strings`](../../index/interfaces/Strings.md)
 
-Defined in: [filters/FilterPanel.ts:63](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/filters/FilterPanel.ts#L63)
+Defined in: [filters/FilterPanel.ts:64](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterPanel.ts#L64)
 
 Resolved i18n strings. Defaults to English.

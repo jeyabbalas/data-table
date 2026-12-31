@@ -6,7 +6,7 @@
 
 # Interface: LoadJSONOptions
 
-Defined in: [annotations/AnnotationStore.ts:123](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/annotations/AnnotationStore.ts#L123)
+Defined in: [annotations/AnnotationStore.ts:123](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/AnnotationStore.ts#L123)
 
 Options bag for [AnnotationStore.loadJSON](../classes/AnnotationStore.md#loadjson).
 
@@ -16,7 +16,7 @@ Options bag for [AnnotationStore.loadJSON](../classes/AnnotationStore.md#loadjso
 
 > `optional` **mode?**: `"replace"` \| `"merge"`
 
-Defined in: [annotations/AnnotationStore.ts:124](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/annotations/AnnotationStore.ts#L124)
+Defined in: [annotations/AnnotationStore.ts:124](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/AnnotationStore.ts#L124)
 
 ***
 
@@ -24,7 +24,7 @@ Defined in: [annotations/AnnotationStore.ts:124](https://github.com/jeyabbalas/d
 
 > `optional` **validateTableName?**: `boolean`
 
-Defined in: [annotations/AnnotationStore.ts:130](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/annotations/AnnotationStore.ts#L130)
+Defined in: [annotations/AnnotationStore.ts:130](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/AnnotationStore.ts#L130)
 
 When `true`, reject the load if `file.tableName` and the store's resolved
 table name are both non-null and unequal. Throws

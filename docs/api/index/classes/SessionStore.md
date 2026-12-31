@@ -6,7 +6,7 @@
 
 # Class: SessionStore
 
-Defined in: [persistence/SessionStore.ts:981](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/SessionStore.ts#L981)
+Defined in: [persistence/SessionStore.ts:1119](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/SessionStore.ts#L1119)
 
 IndexedDB-backed persistence store for `SessionSnapshot` records, keyed by
 `tableName` — the loader-assigned DuckDB table name unless a `tableName` was
@@ -70,7 +70,7 @@ const snapshot = await store.load('set_a');
 
 > **new SessionStore**(`options?`): `SessionStore`
 
-Defined in: [persistence/SessionStore.ts:1004](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/SessionStore.ts#L1004)
+Defined in: [persistence/SessionStore.ts:1142](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/SessionStore.ts#L1142)
 
 #### Parameters
 
@@ -88,7 +88,7 @@ Defined in: [persistence/SessionStore.ts:1004](https://github.com/jeyabbalas/dat
 
 > **close**(): `void`
 
-Defined in: [persistence/SessionStore.ts:1712](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/SessionStore.ts#L1712)
+Defined in: [persistence/SessionStore.ts:1864](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/SessionStore.ts#L1864)
 
 Close both database connections and reset state, once the operations
 asked for before have ended, those asked for in the same task included:
@@ -108,7 +108,7 @@ open, and still waiting for them, does nothing.
 
 > **delete**(`tableName`): `Promise`\<`void`\>
 
-Defined in: [persistence/SessionStore.ts:1649](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/SessionStore.ts#L1649)
+Defined in: [persistence/SessionStore.ts:1801](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/SessionStore.ts#L1801)
 
 Delete a snapshot by table name, and its annotations record, head and
 chunks, once the table's operations asked for before have ended; a save
@@ -131,7 +131,7 @@ more. No-op if db unavailable.
 
 > **list**(): `Promise`\<`string`[]\>
 
-Defined in: [persistence/SessionStore.ts:1687](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/SessionStore.ts#L1687)
+Defined in: [persistence/SessionStore.ts:1839](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/SessionStore.ts#L1839)
 
 List all stored table names. Returns [] if db unavailable.
 
@@ -145,7 +145,7 @@ List all stored table names. Returns [] if db unavailable.
 
 > **load**(`tableName`): `Promise`\<[`SessionSnapshot`](../../advanced/interfaces/SessionSnapshot.md) \| `null`\>
 
-Defined in: [persistence/SessionStore.ts:1548](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/SessionStore.ts#L1548)
+Defined in: [persistence/SessionStore.ts:1700](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/SessionStore.ts#L1700)
 
 Load a snapshot by table name. Returns `null` if not found, if IDB is
 unavailable, or if the stored value fails a structural shape check (a
@@ -180,13 +180,17 @@ closed store lets end lands first.
 
 > **open**(): `Promise`\<`boolean`\>
 
-Defined in: [persistence/SessionStore.ts:1015](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/SessionStore.ts#L1015)
+Defined in: [persistence/SessionStore.ts:1157](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/SessionStore.ts#L1157)
 
 Open the IndexedDB databases: `dt-sessions`, and `dt-annotations` for the
 tables' annotations, in parallel. Returns true on success, false if
 unavailable. When only `dt-annotations` cannot be opened, or lacks the
 stores this version writes, sessions save their annotations in the
 session record.
+
+The first open of a page load then deletes, on its own time, the sessions
+earlier versions stored under generated table names, which no visit can
+ask for again.
 
 #### Returns
 
@@ -198,7 +202,7 @@ session record.
 
 > **save**(`snapshot`): `Promise`\<`void`\>
 
-Defined in: [persistence/SessionStore.ts:1202](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/SessionStore.ts#L1202)
+Defined in: [persistence/SessionStore.ts:1348](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/SessionStore.ts#L1348)
 
 Store a snapshot. No-op if `tableName` is null or IDB is unavailable
 (private browsing, opt-out, no-IDB environment).
@@ -244,24 +248,30 @@ fallback; quota and abort errors must reach the consumer.
 
 > **saveSync**(`snapshot`): `void`
 
-Defined in: [persistence/SessionStore.ts:1409](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/SessionStore.ts#L1409)
+Defined in: [persistence/SessionStore.ts:1561](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/SessionStore.ts#L1561)
 
 Synchronous save — enqueues the IDB puts (the session record's, and the
-annotations record's chunks and head when they changed) without yielding
-to the microtask queue. Use this in page lifecycle handlers
-(beforeunload, visibilitychange) where an async await could be skipped
-by the browser during page teardown.
+annotations record's chunks and head when they changed) and commits them
+without yielding to the microtask queue. Use this in page lifecycle
+handlers (beforeunload, visibilitychange) where an async await could be
+skipped by the browser during page teardown, and where it aborts the
+transactions not committed yet.
 
 Both go at once: the session record names the new annotations with the
 record it named before as their fallback, and their write keeps every
 record the head describes, so a page that goes before they land
-restores that one. When another tab has written the table's annotations
-since, the session record, which reads the stored one first, takes that
-tab's record as the fallback instead. When the asynchronous write of the
-same annotations is under way, the session record names it instead of
-writing them again; an asynchronous save this overtakes writes nothing
-more. When the stored session record names annotations this store does
-not know of, the annotations go in the session record itself.
+restores that one. When the session record stored before names a record
+another tab has written since, a second transaction makes that one the
+fallback instead. When the asynchronous write of the same annotations is
+under way, the session record names it instead of writing them again; an
+asynchronous save this overtakes writes nothing more. When the stored
+session record names annotations this store does not know of, the
+annotations go in the session record itself.
+
+One save cannot be committed at once: that of a session without
+annotations to write, while the stored record names some this store
+could not attach. It keeps them, so it has to read that record first,
+and a page that goes meanwhile takes it with it.
 
 No-op if the database hasn't been opened yet or `tableName` is null.
 Re-throws synchronously if `transaction()` / `put()` throws — typically

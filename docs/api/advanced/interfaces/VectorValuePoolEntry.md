@@ -6,7 +6,7 @@
 
 # Interface: VectorValuePoolEntry
 
-Defined in: [persistence/types.ts:133](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/types.ts#L133)
+Defined in: [persistence/types.ts:141](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/types.ts#L141)
 
 Entry in the vector value pool.
 
@@ -23,13 +23,17 @@ vector, so reference identity covers the common case.
 Consumers building their own undo stacks via the `/advanced` entry get
 dedup only when they share array references explicitly.
 
+A column of the snapshot's `derivedColumns` with the same array holds this
+very `values`, which a structured clone, and so IndexedDB, stores once. A
+restore gives equal arrays one copy, however the record held them.
+
 ## Properties
 
 ### values
 
 > **values**: `unknown`[]
 
-Defined in: [persistence/types.ts:135](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/types.ts#L135)
+Defined in: [persistence/types.ts:143](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/types.ts#L143)
 
 ***
 
@@ -37,4 +41,4 @@ Defined in: [persistence/types.ts:135](https://github.com/jeyabbalas/data-table/
 
 > **vectorType**: `string`
 
-Defined in: [persistence/types.ts:134](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/persistence/types.ts#L134)
+Defined in: [persistence/types.ts:142](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/types.ts#L142)

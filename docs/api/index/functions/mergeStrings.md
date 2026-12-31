@@ -8,7 +8,7 @@
 
 > **mergeStrings**(`base`, `overrides?`): [`Strings`](../interfaces/Strings.md)
 
-Defined in: [core/Strings.ts:1253](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/Strings.ts#L1253)
+Defined in: [core/Strings.ts:1254](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Strings.ts#L1254)
 
 Deep-merge `overrides` into a copy of `base`. Missing keys inherit from
 `base`; functions in `overrides` replace `base` functions wholesale; nested
@@ -632,6 +632,8 @@ Modal: "New Derived Column".
 #### export.copyFailedFallback?
 
 `string`
+
+A copy failed: in the dialog when there is no better reason, and announced for `Ctrl/Cmd+C`.
 
 #### export.csv?
 
@@ -1674,8 +1676,8 @@ The extract panel's text when the column's type could not be read, so has no par
 
 `string`
 
-Live-region text when the value inspector or the extract panel, which
-load on first use, could not be downloaded.
+Live-region text when a panel or dialog that loads on first use, such
+as the value inspector or the preset panel, could not be downloaded.
 
 #### values.positionInvalid?
 

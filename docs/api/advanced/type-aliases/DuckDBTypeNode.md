@@ -8,7 +8,7 @@
 
 > **DuckDBTypeNode** = [`DuckDBScalarTypeNode`](../interfaces/DuckDBScalarTypeNode.md) \| [`DuckDBJsonTypeNode`](../interfaces/DuckDBJsonTypeNode.md) \| [`DuckDBVariantTypeNode`](../interfaces/DuckDBVariantTypeNode.md) \| [`DuckDBListTypeNode`](../interfaces/DuckDBListTypeNode.md) \| [`DuckDBArrayTypeNode`](../interfaces/DuckDBArrayTypeNode.md) \| [`DuckDBStructTypeNode`](../interfaces/DuckDBStructTypeNode.md) \| [`DuckDBMapTypeNode`](../interfaces/DuckDBMapTypeNode.md) \| [`DuckDBUnionTypeNode`](../interfaces/DuckDBUnionTypeNode.md) \| [`DuckDBUnknownTypeNode`](../interfaces/DuckDBUnknownTypeNode.md)
 
-Defined in: [core/duckdbType.ts:247](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/core/duckdbType.ts#L247)
+Defined in: [core/duckdbType.ts:247](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/duckdbType.ts#L247)
 
 A DuckDB type, as a tree. Every node keeps the text of its own type in
 `sqlType`.

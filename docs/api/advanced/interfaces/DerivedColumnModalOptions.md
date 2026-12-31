@@ -6,7 +6,7 @@
 
 # Interface: DerivedColumnModalOptions
 
-Defined in: [derived/DerivedColumnModal.ts:26](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/derived/DerivedColumnModal.ts#L26)
+Defined in: [derived/DerivedColumnModal.ts:29](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/derived/DerivedColumnModal.ts#L29)
 
 Construction options for [DerivedColumnModal](../classes/DerivedColumnModal.md).
 
@@ -16,7 +16,7 @@ Construction options for [DerivedColumnModal](../classes/DerivedColumnModal.md).
 
 > `optional` **classPrefix?**: `string`
 
-Defined in: [derived/DerivedColumnModal.ts:27](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/derived/DerivedColumnModal.ts#L27)
+Defined in: [derived/DerivedColumnModal.ts:30](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/derived/DerivedColumnModal.ts#L30)
 
 ***
 
@@ -24,7 +24,7 @@ Defined in: [derived/DerivedColumnModal.ts:27](https://github.com/jeyabbalas/dat
 
 > `optional` **colorSchemeSource?**: `HTMLElement`
 
-Defined in: [derived/DerivedColumnModal.ts:45](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/derived/DerivedColumnModal.ts#L45)
+Defined in: [derived/DerivedColumnModal.ts:48](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/derived/DerivedColumnModal.ts#L48)
 
 Element to mirror `data-dt-color-scheme` from. The modal backdrop
 portals to `<body>` so it doesn't inherit from `.dt-root` via the DOM —
@@ -36,7 +36,7 @@ pass the `.dt-root` element here to keep it theme-synced.
 
 > `optional` **editorFactory?**: [`ExpressionEditorFactory`](../../index/type-aliases/ExpressionEditorFactory.md)
 
-Defined in: [derived/DerivedColumnModal.ts:37](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/derived/DerivedColumnModal.ts#L37)
+Defined in: [derived/DerivedColumnModal.ts:40](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/derived/DerivedColumnModal.ts#L40)
 
 Custom editor factory. If omitted, uses CodeMirrorExpressionEditor.
 
@@ -46,7 +46,7 @@ Custom editor factory. If omitted, uses CodeMirrorExpressionEditor.
 
 > `optional` **instanceId?**: `string`
 
-Defined in: [derived/DerivedColumnModal.ts:35](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/derived/DerivedColumnModal.ts#L35)
+Defined in: [derived/DerivedColumnModal.ts:38](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/derived/DerivedColumnModal.ts#L38)
 
 Unique per-instance identifier mixed into element IDs and the radio
 group name, so two tables on the same page don't collide on
@@ -60,7 +60,7 @@ one generates its own.
 
 > `optional` **messages?**: [`Strings`](../../index/interfaces/Strings.md)
 
-Defined in: [derived/DerivedColumnModal.ts:47](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/derived/DerivedColumnModal.ts#L47)
+Defined in: [derived/DerivedColumnModal.ts:50](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/derived/DerivedColumnModal.ts#L50)
 
 Resolved i18n strings. Defaults to English.
 
@@ -70,7 +70,7 @@ Resolved i18n strings. Defaults to English.
 
 > `optional` **onCreated?**: () => `void`
 
-Defined in: [derived/DerivedColumnModal.ts:39](https://github.com/jeyabbalas/data-table/blob/d8e5fda03e76c63be5aaf6d416d280949ef049d8/src/derived/DerivedColumnModal.ts#L39)
+Defined in: [derived/DerivedColumnModal.ts:42](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/derived/DerivedColumnModal.ts#L42)
 
 Called after a derived column is successfully created.
 

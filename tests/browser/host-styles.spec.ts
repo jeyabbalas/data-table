@@ -169,3 +169,185 @@ test('text styles the page gives its own text stop at the table', async ({ page 
   });
   expect(await textStyles()).toEqual(before);
 });
+
+/** Close a panel or dialog with Escape, once it has taken the focus. */
+async function closeLayer(page: Page, selector: string): Promise<void> {
+  const layer = page.locator(selector);
+  await expect.poll(() => layer.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(layer).toBeHidden();
+}
+
+/** Leave the library's stylesheet alone: the demo page the table is in declares a scheme. */
+const dropPageStyles = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    document.querySelector('meta[name="color-scheme"]')?.remove();
+    for (const sheet of document.querySelectorAll('style, link[rel="stylesheet"]')) {
+      if (!sheet.textContent.includes('--dt-stylesheet-loaded')) sheet.remove();
+    }
+  });
+
+/** The `color-scheme` in force on the first element `selector` finds. */
+const schemeOf = (page: Page, selector: string): Promise<string> =>
+  page
+    .locator(selector)
+    .first()
+    .evaluate((el) => getComputedStyle(el).colorScheme);
+
+test.describe('color-scheme', () => {
+  for (const system of ['light', 'dark'] as const) {
+    test(`the page keeps its own on a ${system} system`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: system });
+      await mountIn(page, 'page');
+      await setScheme(page, system === 'dark' ? 'light' : 'dark');
+      await dropPageStyles(page);
+      expect(await schemeOf(page, '.dt-root')).not.toBe('normal');
+      expect(await schemeOf(page, 'html')).toBe('normal');
+      expect(await schemeOf(page, 'body')).toBe('normal');
+
+      // Declared ahead of the library's stylesheet, which weighs the same.
+      for (const own of ['light', 'dark']) {
+        await page.evaluate((own) => {
+          document.getElementById('own-scheme')?.remove();
+          const style = document.createElement('style');
+          style.id = 'own-scheme';
+          style.textContent = `:root { color-scheme: ${own}; }`;
+          document.head.prepend(style);
+        }, own);
+        expect(await schemeOf(page, 'html')).toBe(own);
+      }
+    });
+  }
+
+  for (const { system, forced } of [
+    ...SCHEMES,
+    { system: 'light', forced: 'auto' },
+    { system: 'dark', forced: 'auto' },
+  ] as const) {
+    test(`the table and its layers have the table's: ${forced} on a ${system} system`, async ({
+      page,
+    }) => {
+      const expected = forced === 'auto' ? system : forced;
+      await page.emulateMedia({ colorScheme: system });
+      await mountIn(page, 'page');
+      await dropPageStyles(page);
+      // The other one on the page, for nothing to come from there.
+      await page.addStyleTag({
+        content: `:root { color-scheme: ${expected === 'dark' ? 'light' : 'dark'}; }`,
+      });
+      await setScheme(page, forced);
+      await page.evaluate(() => {
+        const { __dt: table } = window as unknown as HostWindow;
+        table.actions.setColumnHeaderTooltip('grp', 'A group');
+        table.annotations.add({
+          scope: 'cell',
+          rowId: 0,
+          column: 'grp',
+          severity: 'error',
+          message: 'wrong',
+        });
+      });
+      const schemes: Record<string, string> = {};
+      const read = async (selector: string) => {
+        await expect(page.locator(selector).first()).toBeVisible();
+        schemes[selector] = await schemeOf(page, selector);
+      };
+
+      await read('.dt-root');
+      await read('.dt-body-scroll');
+      await read('.dt-add-column-btn');
+
+      await page.locator('.dt-col-header[data-column="val"]').hover();
+      await page.locator('.dt-col-header[data-column="val"] .dt-col-filter-btn').click();
+      await read('.dt-filter-panel input');
+      await closeLayer(page, '.dt-filter-panel');
+
+      await page.locator('.dt-col-header[data-column="grp"] .dt-col-name').hover();
+      await read('.dt-col-tooltip');
+      await page.locator('.dt-row[data-row-index="0"] .dt-cell[data-column="grp"]').hover();
+      await read('.dt-annotation-popover');
+      await page.mouse.move(5, 5);
+
+      await page.locator('.dt-filter-expression-btn').click();
+      await read('.dt-sql-filter-modal-dialog .dt-cm-expr-editor');
+      await closeLayer(page, '.dt-sql-filter-modal-dialog');
+      await page.locator('.dt-add-column-btn').click();
+      await read('.dt-derived-modal-dialog input');
+      await closeLayer(page, '.dt-derived-modal-dialog');
+      await page.evaluate(() => (window as unknown as HostWindow).__dt.openExportDialog());
+      await read('.dt-export-dialog select, .dt-export-dialog input');
+
+      expect(schemes).toEqual(
+        Object.fromEntries(Object.keys(schemes).map((selector) => [selector, expected])),
+      );
+    });
+  }
+
+  test('a part of the page marked dark gives its scheme, as its colors, to a table in it', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await mountIn(page, 'page');
+    await setScheme(page, 'auto');
+    const background = () =>
+      page.locator('.dt-root').evaluate((el) => getComputedStyle(el).backgroundColor);
+    const light = await background();
+    await page
+      .locator('.dt-root')
+      .evaluate((el) =>
+        el.parentElement!.parentElement!.setAttribute('data-dt-color-scheme', 'dark'),
+      );
+    expect(await background()).not.toBe(light);
+    expect(await schemeOf(page, '.dt-root')).toBe('dark');
+  });
+});
+
+test('the filled buttons stay filled under a reset that empties [type=button]', async ({
+  page,
+}) => {
+  await mountIn(page, 'page', { presets: true });
+  // Tailwind's preflight up to 3.4.1, loaded after the library's stylesheet.
+  await page.addStyleTag({
+    content: `button, [type='button'], [type='reset'], [type='submit'] {
+      -webkit-appearance: button; background-color: transparent; background-image: none;
+    }`,
+  });
+  const fills: Record<string, string> = {};
+  const read = async (selector: string) => {
+    const button = page.locator(selector).first();
+    await expect(button).toBeVisible();
+    fills[selector] = await button.evaluate((el) => {
+      el.style.transition = 'none';
+      return getComputedStyle(el).backgroundColor;
+    });
+  };
+  const primary = 'rgb(37, 99, 235)';
+
+  await page.locator('.dt-col-header[data-column="val"]').hover();
+  await page.locator('.dt-col-header[data-column="val"] .dt-col-filter-btn').click();
+  await read('.dt-filter-field-apply');
+  await closeLayer(page, '.dt-filter-panel');
+  await page.locator('.dt-filter-presets-btn').click();
+  await read('.dt-filter-preset-save-btn');
+  await closeLayer(page, '.dt-filter-preset-panel');
+  await page.locator('.dt-filter-expression-btn').click();
+  await read('.dt-sql-filter-modal-apply');
+  await closeLayer(page, '.dt-sql-filter-modal-dialog');
+  await page.locator('.dt-add-column-btn').click();
+  await read('.dt-derived-modal-create');
+  await closeLayer(page, '.dt-derived-modal-dialog');
+  await page.evaluate(() => (window as unknown as HostWindow).__dt.openExportDialog());
+  await read('.dt-export-btn');
+  expect(Object.keys(fills)).toHaveLength(5);
+  expect(fills).toEqual(
+    Object.fromEntries(Object.keys(fills).map((selector) => [selector, primary])),
+  );
+
+  // While an export runs, the button shows that it is busy, not its fill.
+  await page
+    .locator('.dt-export-btn')
+    .first()
+    .evaluate((el) => el.classList.add('dt-export-btn--loading'));
+  await read('.dt-export-btn');
+  expect(fills['.dt-export-btn']).toBe('rgb(243, 244, 246)');
+});

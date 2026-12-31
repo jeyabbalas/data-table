@@ -8,7 +8,7 @@
 
 > **formatStatValue**(`value`): `string`
 
-Defined in: [statistics/StatsFormatters.ts:27](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/StatsFormatters.ts#L27)
+Defined in: [statistics/StatsFormatters.ts:27](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/statistics/StatsFormatters.ts#L27)
 
 Format a data value for display in the stats panel.
 

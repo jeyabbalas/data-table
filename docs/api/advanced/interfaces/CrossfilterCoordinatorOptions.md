@@ -6,7 +6,7 @@
 
 # Interface: CrossfilterCoordinatorOptions
 
-Defined in: [visualizations/CrossfilterCoordinator.ts:43](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/CrossfilterCoordinator.ts#L43)
+Defined in: [visualizations/CrossfilterCoordinator.ts:43](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/CrossfilterCoordinator.ts#L43)
 
 Optional hooks the facade can pass into the coordinator. `onFilterCycleComplete`
 fires for a filter cycle as soon as its async row-count query has settled,
@@ -21,7 +21,7 @@ count and can take seconds longer on a large table.
 
 > `optional` **onFilterCycleComplete?**: (`filters`) => `void`
 
-Defined in: [visualizations/CrossfilterCoordinator.ts:44](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/CrossfilterCoordinator.ts#L44)
+Defined in: [visualizations/CrossfilterCoordinator.ts:44](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/CrossfilterCoordinator.ts#L44)
 
 #### Parameters
 

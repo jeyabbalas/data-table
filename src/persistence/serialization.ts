@@ -9,6 +9,7 @@ import type { AnnotationStore } from '../annotations/AnnotationStore';
 import { normalizeColumnHeaderTooltip } from '../core/columnHeaderTooltip';
 import { DataTableError } from '../core/errors';
 import { batch } from '../core/Signal';
+import { readableSort } from '../core/sortDirection';
 import {
   type TableState,
   type HiddenColumnInfo,
@@ -97,7 +98,8 @@ export function serializeStateSnapshot(snap: StateSnapshot): SerializedStateSnap
  * Convert a SerializedStateSnapshot back to a runtime StateSnapshot.
  *
  * Validates all fields against validColumns — stale column references
- * are silently dropped, matching restoreStateFromSnapshot behavior.
+ * are silently dropped, as is a sort whose direction is not one, matching
+ * restoreStateFromSnapshot behavior.
  * Derived column names from the entry itself are added to the valid set
  * so that references to derived columns aren't stripped as stale.
  */
@@ -120,7 +122,7 @@ export function deserializeStateSnapshot(
         (f.type === 'raw-sql' || f.type === 'annotated' || effectiveValid.has(f.column)),
     );
 
-  const sortColumns = s.sortColumns.filter((sc) => effectiveValid.has(sc.column));
+  const sortColumns = readableSort(s.sortColumns).filter((sc) => effectiveValid.has(sc.column));
 
   let savedVisible = s.visibleColumns.filter((c) => effectiveValid.has(c));
   if (savedVisible.length === 0) {
@@ -376,8 +378,10 @@ export function snapshotFromState(
  * Restore TableState from a SessionSnapshot.
  *
  * Validates all snapshot data against the current schema — columns that no
- * longer exist are silently dropped. The filters, and those of the undo and
- * redo entries, get the `valueType` they need on this table
+ * longer exist are silently dropped, and so is a sort, here, in the undo and
+ * redo entries or in a preset, whose direction is neither `'asc'` nor
+ * `'desc'`: any other text would go into the queries. The filters, and those
+ * of the undo and redo entries, get the `valueType` they need on this table
  * ({@link normalizeRestoredFilters}): a point, set or not-set filter on a
  * JSON column without one compares text, since one saved before 0.9 would
  * otherwise fail every query on text that is not JSON; a range filter on a
@@ -443,8 +447,8 @@ export function restoreStateFromSnapshot(
     baseTable,
   );
 
-  // Sort: drop stale column references
-  const sortColumns = snapshot.sortColumns.filter((s) => validColumns.has(s.column));
+  // Sort: drop stale column references, and directions that are not one
+  const sortColumns = readableSort(snapshot.sortColumns).filter((s) => validColumns.has(s.column));
 
   // The snapshot's own columns first. A session saved before the column
   // actions kept pinned columns first, and visible columns in `columnOrder`,
@@ -566,8 +570,13 @@ export function restoreStateFromSnapshot(
 
   // Restore filter presets if present
   if (presetManager && snapshot.filterPresets && snapshot.filterPresets.length > 0) {
-    if (sharedPresets) mergePresets(presetManager, snapshot.filterPresets);
-    else presetManager.loadPresets(snapshot.filterPresets);
+    const presets = snapshot.filterPresets.map((preset) =>
+      Array.isArray(preset.sortColumns)
+        ? { ...preset, sortColumns: readableSort(preset.sortColumns) }
+        : preset,
+    );
+    if (sharedPresets) mergePresets(presetManager, presets);
+    else presetManager.loadPresets(presets);
   }
 
   // Annotations the session store could not attach to the snapshot, which

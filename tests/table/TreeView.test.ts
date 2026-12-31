@@ -524,6 +524,16 @@ describe('TreeView — APG keys', () => {
     expectInvariants(tree);
   });
 
+  it('leaves the keys of a word being composed alone', () => {
+    const tree = mount(food().roots);
+    tree.focus();
+    // The second is Safari's Enter, which comes after the composition has ended.
+    for (const init of [{ isComposing: true }, { keyCode: 229 }]) {
+      expect(press('Enter', init).defaultPrevented).toBe(false);
+      expect(itemFor(tree, 'fruits').getAttribute('aria-expanded')).toBe('false');
+    }
+  });
+
   it('leaves Enter on an end node to the host, and claims Space there only to stop a page scroll', () => {
     const onHostKey = vi.fn();
     document.addEventListener('keydown', onHostKey);

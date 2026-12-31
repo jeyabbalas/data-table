@@ -5,6 +5,7 @@
  * `TableBody.fetchBlock` sends.
  */
 
+import { sortDirectionSQL } from '../core/sortDirection';
 import { ROWID_COLUMN, type ColumnSchema, type Filter, type SortColumn } from '../core/types';
 import { gridValueSQL } from '../data/valueSql';
 import { filtersToWhereClause, quoteIdentifier } from '../filters/FilterSQL';
@@ -133,7 +134,7 @@ export function buildRowQuery(query: RowQuery): string {
   // redundant tail clause).
   const order = sortColumns.map((s) => ({
     column: quoteIdentifier(s.column),
-    direction: s.direction.toUpperCase(),
+    direction: sortDirectionSQL(s.direction),
   }));
   if (!sortColumns.some((s) => s.column === ROWID_COLUMN)) {
     order.push({ column: rowid, direction: 'ASC' });

@@ -6,7 +6,7 @@
 
 # Interface: CategoricalColumnStats
 
-Defined in: [statistics/ColumnStatsTypes.ts:65](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L65)
+Defined in: [statistics/ColumnStatsTypes.ts:65](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/statistics/ColumnStatsTypes.ts#L65)
 
 Stats for categorical columns (string, boolean, uuid).
 Line 2 varies by DataType:
@@ -26,7 +26,7 @@ A percentage is 0% or 100% only when it is exact.
 
 > **distinctCount**: `number`
 
-Defined in: [statistics/ColumnStatsTypes.ts:67](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L67)
+Defined in: [statistics/ColumnStatsTypes.ts:67](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/statistics/ColumnStatsTypes.ts#L67)
 
 ***
 
@@ -34,7 +34,7 @@ Defined in: [statistics/ColumnStatsTypes.ts:67](https://github.com/jeyabbalas/da
 
 > **filteredTotalRows**: `number` \| `null`
 
-Defined in: [statistics/ColumnStatsTypes.ts:26](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L26)
+Defined in: [statistics/ColumnStatsTypes.ts:26](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/statistics/ColumnStatsTypes.ts#L26)
 
 Total rows in filtered view, or null if no filter is active
 
@@ -48,7 +48,7 @@ Total rows in filtered view, or null if no filter is active
 
 > **kind**: `"categorical"`
 
-Defined in: [statistics/ColumnStatsTypes.ts:66](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L66)
+Defined in: [statistics/ColumnStatsTypes.ts:66](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/statistics/ColumnStatsTypes.ts#L66)
 
 ***
 
@@ -56,7 +56,7 @@ Defined in: [statistics/ColumnStatsTypes.ts:66](https://github.com/jeyabbalas/da
 
 > **nonNullCount**: `number`
 
-Defined in: [statistics/ColumnStatsTypes.ts:22](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L22)
+Defined in: [statistics/ColumnStatsTypes.ts:22](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/statistics/ColumnStatsTypes.ts#L22)
 
 Count of non-null values in the (possibly filtered) column
 
@@ -70,7 +70,7 @@ Count of non-null values in the (possibly filtered) column
 
 > **nullCount**: `number`
 
-Defined in: [statistics/ColumnStatsTypes.ts:24](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L24)
+Defined in: [statistics/ColumnStatsTypes.ts:24](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/statistics/ColumnStatsTypes.ts#L24)
 
 Count of null values in the (possibly filtered) column
 
@@ -84,7 +84,7 @@ Count of null values in the (possibly filtered) column
 
 > **totalRows**: `number`
 
-Defined in: [statistics/ColumnStatsTypes.ts:20](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L20)
+Defined in: [statistics/ColumnStatsTypes.ts:20](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/statistics/ColumnStatsTypes.ts#L20)
 
 Total row count (unfiltered when filteredTotalRows is set, otherwise current)
 
@@ -98,6 +98,6 @@ Total row count (unfiltered when filteredTotalRows is set, otherwise current)
 
 > `optional` **trueCount?**: `number`
 
-Defined in: [statistics/ColumnStatsTypes.ts:69](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/statistics/ColumnStatsTypes.ts#L69)
+Defined in: [statistics/ColumnStatsTypes.ts:69](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/statistics/ColumnStatsTypes.ts#L69)
 
 Count of true values (boolean columns only)

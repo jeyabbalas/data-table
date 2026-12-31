@@ -159,6 +159,7 @@ export interface Strings {
     validation: {
       regexTooLong: string;
       regexUnsupported: string;
+      /** Followed by `: ` and DuckDB's reason, which is in English. */
       regexInvalid: string;
       uuidInvalid: string;
     };
@@ -232,6 +233,15 @@ export interface Strings {
     importSuccess: (count: number) => string;
     importEmpty: string;
     importFailed: string;
+    /**
+     * Said beneath the counts when presets that hold raw SQL were refused on
+     * import, as the `presets: { allowRawSQL }` option is off.
+     */
+    importRawSQLRefused: (refused: number) => string;
+    /** Said when a preset is saved under a name another one has. */
+    duplicateName: (name: string) => string;
+    /** Said of a preset in the list that holds a raw SQL filter. */
+    holdsRawSQL: string;
   };
 
   // =========================================
@@ -916,6 +926,12 @@ export const defaultStrings: Strings = {
     importSuccess: (count) => `Imported ${count} preset(s)`,
     importEmpty: 'No presets found in file',
     importFailed: 'Failed to read file',
+    importRawSQLRefused: (refused) =>
+      refused === 1
+        ? 'Not imported: 1 preset that holds an SQL expression, which this app does not allow'
+        : `Not imported: ${refused} presets that hold an SQL expression, which this app does not allow`,
+    duplicateName: (name) => `A preset named "${name}" already exists`,
+    holdsRawSQL: 'Holds an SQL expression',
   },
 
   export: {

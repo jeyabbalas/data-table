@@ -97,13 +97,18 @@ manager.rename(preset.id, 'Weekend analysis');
 // Delete
 manager.delete(preset.id);
 
-// Replace all (rarely used; for session restore)
+// Replace all (rarely used; for session restore). Checks nothing: only for a
+// list you trust. Anything else goes through importFromJSON.
 manager.loadPresets(arrayOfPresets);
 ```
 
 A load applies via `actions.loadFilterPreset()`, which replaces the entire
 filter list (and optionally sort) inside a single undo step. Ctrl/Cmd-Z
 then restores the whole pre-load state, not filter by filter.
+
+Names are unique. `save` and `rename` throw a `ConfigurationError` coded
+`PRESET_DUPLICATE_NAME` for a name another preset has; the panel says so
+instead, and keeps what the user typed.
 
 ## Subscribing to changes
 
@@ -157,9 +162,11 @@ fileInput.addEventListener('change', async (e) => {
 });
 ```
 
-`importFromJSON` returns `{ imported: number, errors: string[] }`. Key
+`importFromJSON` returns `{ imported: number, errors: string[] }`, and
+`rawSQLRefused: number` beside them when it refused a preset for its SQL. Key
 behaviors:
 
+- **Raw SQL refused.** A preset that holds a `raw-sql` filter is not imported, unless you pass `{ allowRawSQL: true }`. Read [Presets from other people](#presets-from-other-people) before you do.
 - **Validation.** Rejects invalid JSON, missing `version`, non-array `presets`, malformed entries. Each problem surfaces in `errors` as a descriptive string.
 - **Per-filter validation.** Each filter's `type` must be one of the known discriminants; required fields are checked per type (e.g., `range` needs `min` and `max`, where `null` is an open end). A filter with a date that does not exist, such as `{ "__date__": "2024-13-45" }`, is skipped as invalid. An `annotated` filter needs the column `'__annotated__'`, severities this version knows (`'error'`, `'warning'`, `'info'`), and a `table` that is a string when it has one: a severity it does not know would keep rows by annotations the filter was not written for.
 - **New IDs assigned on import.** Imported presets get new UUIDs to avoid collisions with existing ones.
@@ -168,45 +175,68 @@ behaviors:
 
 ## Presets from other people
 
-> **Warning.** A preset can hold SQL, and loading the preset runs it. A
-> `raw-sql` filter can read every column, run several statements, and send
-> the table to another server. Its chip shows only the label its author
-> chose, and `expressionFilter: false` does not stop it. Import presets, from
-> a file or a link, only from people you trust, or refuse the ones that hold
-> SQL.
+**A preset with raw SQL is a program, not data.** Its `raw-sql` filter runs in
+the browser of whoever loads it, with the access the table has. It can:
 
-This manager refuses them. Pass it as `presets: { manager }`, and the preset
-panel's Import button refuses them too:
+- read every column of every table on the same bridge, hidden columns included;
+- run several statements, not just a condition;
+- send what it read to any address the page may reach.
+
+Nothing on the screen need show it. The chip reads as its author chose, such as
+"status is active".
+
+So an import refuses a preset that holds a raw SQL filter, by default, whether
+your code calls `importFromJSON` or the user clicks Import in the panel. The
+preset is refused as a whole, as without that filter it would show more rows
+than its author meant. The other presets of the file are imported. A file your
+user exported from this same table is no exception: nothing in a file proves
+who wrote it. `errors` has a line that names the preset, and `rawSQLRefused`
+counts them:
 
 ```ts
-import { FilterPresetManager } from '@jeyabbalas/data-table';
-
-/** Whether a preset file holds a raw SQL filter, or cannot be read. */
-function mayHoldSQL(json: string): boolean {
-  try {
-    // Look in the parsed presets: a search of the text for "raw-sql" misses
-    // the same word written with an escape, "raw\u002dsql".
-    const { presets } = JSON.parse(json) as { presets: { filters: { type: string }[] }[] };
-    return presets.some((preset) => preset.filters.some((filter) => filter.type === 'raw-sql'));
-  } catch {
-    return true;
-  }
-}
-
-class SafePresetManager extends FilterPresetManager {
-  override importFromJSON(json: string): { imported: number; errors: string[] } {
-    if (!mayHoldSQL(json)) return super.importFromJSON(json);
-    return { imported: 0, errors: ['Not a preset file, or one that holds SQL'] };
-  }
-}
-
-const manager = new SafePresetManager();
-const table = await createDataTable({ container, source, presets: { manager } });
+const { imported, errors, rawSQLRefused = 0 } = manager.importFromJSON(json);
+if (rawSQLRefused > 0) console.warn('Holds SQL, not imported:', errors);
 ```
 
-It refuses the whole file, since a preset without its SQL filter would show
-more rows than its author meant. `loadPresets()` checks nothing: give it only
-lists your own app wrote.
+The panel says so too, until the next import or save, or until it closes.
+
+### Allowing raw SQL
+
+> **Warning.** With `allowRawSQL: true`, whoever writes a preset file can run
+> code in your users' browsers: read the whole table, and send it to a server
+> of their own. Turn it on only for files that your own users or your own
+> server wrote. Never turn it on for a link, an upload or an attachment that
+> can come from someone else.
+
+There is one switch for your code and one for the panel's Import button. Both
+are off by default, and neither turns the other on:
+
+```ts
+// One call of your own:
+manager.importFromJSON(json, { allowRawSQL: true });
+
+// The Import button of this table's Presets panel:
+await createDataTable({ container, source, presets: { allowRawSQL: true } });
+```
+
+With it on, the list says "Holds an SQL expression" of such a preset, and the
+tooltip there and on the filter's chip shows the SQL.
+
+What the switch does not cover:
+
+- **`expressionFilter: false`** takes the Expression button away, no more. It
+  does not refuse a raw SQL filter, and leaving it `true` does not allow one
+  in an import.
+- **`loadPresets()`** checks nothing. Give it only a list your own app or
+  server wrote; anything else goes through `importFromJSON`.
+- **Presets already saved** with the table's session keep loading, raw SQL
+  included, and so do those a user saves from an expression filter of their
+  own. One imported before 0.11 is among them.
+- **A saved session** can hold raw SQL as well: see
+  [Session persistence](./session-persistence.md#snapshots-from-elsewhere).
+
+A Content Security Policy limits where such SQL can send data, whatever let it
+in: see [CSP and offline](./csp-and-offline.md#sql-from-someone-else).
 
 ## Presets across multiple tables
 
@@ -257,11 +287,11 @@ btn.addEventListener('click', () => {
 
 ### Share a preset link via URL
 
-> **Warning.** Anyone can write such a link, and a preset can hold SQL that
-> sends the table to another server. Read a link only with the
-> `SafePresetManager` of
-> [Presets from other people](#presets-from-other-people), which refuses SQL,
-> or, if your users share raw SQL filters, only from people you trust.
+> **Warning.** Anyone can write such a link and send it to your users. A
+> preset with raw SQL runs code: it can read the whole table and send it to
+> another server. `importFromJSON` refuses one by default. Do not pass
+> `{ allowRawSQL: true }` here: see
+> [Presets from other people](#presets-from-other-people).
 
 ```ts
 // Sharing:
@@ -274,7 +304,7 @@ await navigator.clipboard.writeText(url.href);
 // On the receiving page, once `createDataTable()` has resolved:
 const json = new URLSearchParams(location.search).get('preset');
 if (json) {
-  const incoming = new SafePresetManager();
+  const incoming = new FilterPresetManager();
   const { errors } = incoming.importFromJSON(json);
   const [shared] = incoming.getPresets();
   if (shared) incoming.load(shared.id, table.actions);
@@ -282,8 +312,10 @@ if (json) {
 }
 ```
 
-Each side uses a manager of its own, so a link does not add to the user's
-presets, and sharing or opening one twice does not meet a name that is taken.
+A view with an expression filter in it cannot be shared this way: the import
+refuses it, and the console says why. Each side uses a manager of its own, so a
+link does not add to the user's presets, and sharing or opening one twice does
+not meet a name that is taken.
 
 ### Build your own preset list UI
 

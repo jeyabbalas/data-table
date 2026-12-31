@@ -8,7 +8,7 @@
 
 > **parseDuckDBType**(`text`): [`DuckDBTypeNode`](../type-aliases/DuckDBTypeNode.md)
 
-Defined in: [core/duckdbType.ts:477](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/duckdbType.ts#L477)
+Defined in: [core/duckdbType.ts:477](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/duckdbType.ts#L477)
 
 Parse a DuckDB type name into a tree.
 

@@ -6,7 +6,7 @@
 
 # Interface: SessionStoreOptions
 
-Defined in: [persistence/SessionStore.ts:1022](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/SessionStore.ts#L1022)
+Defined in: [persistence/SessionStore.ts:1022](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/persistence/SessionStore.ts#L1022)
 
 Optional per-instance configuration for [SessionStore](../classes/SessionStore.md). When omitted,
 `SessionStore` is a pure read/write wrapper around IndexedDB; supplying
@@ -26,7 +26,7 @@ to route the warning through the same path.
 
 > `optional` **onLoadIssue**(`issue`): `void`
 
-Defined in: [persistence/SessionStore.ts:1049](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/SessionStore.ts#L1049)
+Defined in: [persistence/SessionStore.ts:1049](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/persistence/SessionStore.ts#L1049)
 
 Called when `load()` drops all or part of a stored session for a reason
 the consumer may want to surface as a warning. Switch on `issue.code`;

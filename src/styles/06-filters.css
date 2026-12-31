@@ -255,6 +255,17 @@
     border-color var(--dt-transition);
 }
 
+/* The fill of each filled button, once more and on `button`: a reset such as
+   Tailwind's up to 3.4.1 empties `[type='button']`, which weighs as much as
+   one class, so loaded after this stylesheet it left their ink on nothing. */
+button.dt-filter-field-apply,
+button.dt-filter-preset-save-btn,
+button.dt-sql-filter-modal-apply,
+button.dt-derived-modal-create,
+button.dt-export-btn {
+  background-color: var(--dt-primary);
+}
+
 .dt-filter-field-apply:hover {
   background: var(--dt-primary-hover);
   border-color: var(--dt-primary-hover);
@@ -500,7 +511,8 @@
   flex-shrink: 0;
 }
 
-.dt-filter-preset-item-desc {
+.dt-filter-preset-item-desc,
+.dt-filter-preset-item-sql {
   font-size: var(--dt-font-size-xs);
   color: var(--dt-text-secondary);
   margin-top: 0.125rem;
@@ -621,10 +633,12 @@
   outline-offset: 1px;
 }
 
-/* Import status feedback */
+/* Import status feedback. A refusal has a line of its own, and wraps; a
+   preset's name in it may have no space to wrap at. */
 .dt-filter-preset-import-status {
   font-size: var(--dt-font-size-xs);
-  white-space: nowrap;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .dt-filter-preset-import-status--success {

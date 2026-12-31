@@ -6,7 +6,7 @@
 
 # Class: InteractionManager
 
-Defined in: [visualizations/InteractionManager.ts:79](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/InteractionManager.ts#L79)
+Defined in: [visualizations/InteractionManager.ts:79](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/InteractionManager.ts#L79)
 
 LIFO interaction stack for per-column brush / selection state across all
 mounted visualizations. Listens on the document so pressing Escape clears
@@ -22,7 +22,7 @@ for it directly only when wiring custom visualization shells.
 
 > **new InteractionManager**(`root?`): `InteractionManager`
 
-Defined in: [visualizations/InteractionManager.ts:92](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/InteractionManager.ts#L92)
+Defined in: [visualizations/InteractionManager.ts:92](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/InteractionManager.ts#L92)
 
 #### Parameters
 
@@ -46,7 +46,7 @@ from others, and answers each Escape that no table with focus takes.
 
 > **get** **size**(): `number`
 
-Defined in: [visualizations/InteractionManager.ts:228](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/InteractionManager.ts#L228)
+Defined in: [visualizations/InteractionManager.ts:228](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/InteractionManager.ts#L228)
 
 Get the number of active interactions
 
@@ -60,7 +60,7 @@ Get the number of active interactions
 
 > **clear**(): `void`
 
-Defined in: [visualizations/InteractionManager.ts:233](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/InteractionManager.ts#L233)
+Defined in: [visualizations/InteractionManager.ts:233](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/InteractionManager.ts#L233)
 
 Clear all interactions from the stack (does not clear the visualizations)
 
@@ -74,7 +74,7 @@ Clear all interactions from the stack (does not clear the visualizations)
 
 > **clearColumn**(`columnName`): `void`
 
-Defined in: [visualizations/InteractionManager.ts:187](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/InteractionManager.ts#L187)
+Defined in: [visualizations/InteractionManager.ts:187](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/InteractionManager.ts#L187)
 
 Clear and remove all interactions for a given column.
 Unlike removeColumn(), this also calls clearBrush/clearSelection on the visualization.
@@ -95,7 +95,7 @@ Unlike removeColumn(), this also calls clearBrush/clearSelection on the visualiz
 
 > **clearLast**(): `boolean`
 
-Defined in: [visualizations/InteractionManager.ts:207](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/InteractionManager.ts#L207)
+Defined in: [visualizations/InteractionManager.ts:207](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/InteractionManager.ts#L207)
 
 Clear the most recent interaction (LIFO).
 Returns true if an interaction was cleared, false if the stack was empty.
@@ -110,7 +110,7 @@ Returns true if an interaction was cleared, false if the stack was empty.
 
 > **destroy**(): `void`
 
-Defined in: [visualizations/InteractionManager.ts:238](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/InteractionManager.ts#L238)
+Defined in: [visualizations/InteractionManager.ts:238](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/InteractionManager.ts#L238)
 
 Destroy the manager, removing the keyboard listener
 
@@ -124,7 +124,7 @@ Destroy the manager, removing the keyboard listener
 
 > **pushBrush**(`columnName`, `viz`): `void`
 
-Defined in: [visualizations/InteractionManager.ts:140](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/InteractionManager.ts#L140)
+Defined in: [visualizations/InteractionManager.ts:140](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/InteractionManager.ts#L140)
 
 Push a brush interaction onto the stack.
 Removes any existing interaction for the same column first.
@@ -149,7 +149,7 @@ Removes any existing interaction for the same column first.
 
 > **pushSelection**(`columnName`, `viz`): `void`
 
-Defined in: [visualizations/InteractionManager.ts:149](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/InteractionManager.ts#L149)
+Defined in: [visualizations/InteractionManager.ts:149](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/InteractionManager.ts#L149)
 
 Push a selection interaction onto the stack.
 Removes any existing interaction for the same column first.
@@ -174,7 +174,7 @@ Removes any existing interaction for the same column first.
 
 > **removeColumn**(`columnName`): `void`
 
-Defined in: [visualizations/InteractionManager.ts:161](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/InteractionManager.ts#L161)
+Defined in: [visualizations/InteractionManager.ts:161](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/InteractionManager.ts#L161)
 
 Remove all interactions for a given column (does not clear the visualizations).
 
@@ -194,7 +194,7 @@ Remove all interactions for a given column (does not clear the visualizations).
 
 > **replaceVisualization**(`columnName`, `viz`): `boolean`
 
-Defined in: [visualizations/InteractionManager.ts:173](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/visualizations/InteractionManager.ts#L173)
+Defined in: [visualizations/InteractionManager.ts:173](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/InteractionManager.ts#L173)
 
 Point a column's interactions at another visualization without moving
 them on the stack. The facade uses it when a column's chart is destroyed

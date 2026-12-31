@@ -518,6 +518,21 @@ describe('FilterChip', () => {
     chip.destroy();
   });
 
+  it('shows the SQL in the title of a raw-sql chip, whatever its label says', () => {
+    const sql = `"price" > (SELECT avg("price") FROM "orders" WHERE "region" = 'north')`;
+    const titleOf = (label?: string): string => {
+      const filter: Filter = { type: 'raw-sql', column: '__raw_sql_a__', id: 'a', sql, label };
+      const chip = new FilterChip(filter, () => {});
+      const { title } = chip.getElement();
+      chip.destroy();
+      return title;
+    };
+    expect(titleOf('Active customers')).toBe(`SQL Active customers\n${sql}`);
+    // Without a label the chip shows the SQL, cut short; the title has it whole.
+    expect(titleOf()).toBe(`SQL ${sql}`);
+    expect(titleOf('')).toBe(`SQL ${sql}`);
+  });
+
   it('should add code icon and SQL class to raw-sql chip', () => {
     const filter: Filter = {
       type: 'raw-sql',

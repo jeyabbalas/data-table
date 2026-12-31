@@ -419,6 +419,25 @@ describe('FilterPanelField', () => {
       originalType: 'VARCHAR',
     };
 
+    it('applies on Enter, but not on the one that accepts a composed word', () => {
+      const field = createField(strColumn, state, actions);
+      const input = field.getElement().querySelector<HTMLInputElement>('input[type="text"]')!;
+      input.value = '東京';
+      const enter = (init: KeyboardEventInit) => {
+        const event = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, ...init });
+        input.dispatchEvent(event);
+        return event;
+      };
+      expect(enter({ isComposing: true }).defaultPrevented).toBe(false);
+      // Safari's, which comes after the composition has ended.
+      expect(enter({ keyCode: 229 }).defaultPrevented).toBe(false);
+      expect(state.filters.get()).toEqual([]);
+
+      expect(enter({ keyCode: 13 }).defaultPrevented).toBe(true);
+      expect(state.filters.get()).toHaveLength(1);
+      field.destroy();
+    });
+
     it('should build pattern filter for "contains" mode', () => {
       const field = createField(strColumn, state, actions);
       const el = field.getElement();
@@ -482,95 +501,178 @@ describe('FilterPanelField', () => {
       field.destroy();
     });
 
-    it('should build pattern filter for "regex" mode with valid regex', () => {
-      const field = createField(strColumn, state, actions);
-      const el = field.getElement();
+    describe('regex', () => {
+      /** Each check DuckDB was asked for, to answer in any order: an error's text, or none. */
+      let checks: { sql: string; answer: (error?: string) => Promise<void> }[];
 
-      const select = el.querySelector('select') as HTMLSelectElement;
-      const input = el.querySelector('input[type="text"]') as HTMLInputElement;
-      select.value = 'regex';
-      input.value = '^test.*$';
+      beforeEach(() => {
+        checks = [];
+        mockBridge.query.mockImplementation(
+          (sql: string) =>
+            new Promise((resolve, reject) => {
+              const answer = async (error?: string) => {
+                if (error === undefined) resolve([{}]);
+                else reject(new Error(error));
+                await new Promise((done) => setTimeout(done));
+              };
+              checks.push({ sql, answer });
+            }),
+        );
+        return () => mockBridge.query.mockReset().mockResolvedValue([]);
+      });
 
-      field.applyFilter();
+      function regexField(pattern: string) {
+        const field = createField(strColumn, state, actions);
+        const select = field.getElement().querySelector('select')!;
+        const input = field.getElement().querySelector<HTMLInputElement>('input[type="text"]')!;
+        select.value = 'regex';
+        input.value = pattern;
+        const type = (text: string) => {
+          input.value = text;
+          input.dispatchEvent(new Event('input'));
+        };
+        return { field, select, input, type };
+      }
 
-      expect(state.filters.get()[0]).toEqual({
+      const regex = (pattern: string): Filter => ({
         type: 'pattern',
         column: 'name',
-        pattern: '^test.*$',
+        pattern,
         mode: 'regex',
       });
 
-      field.destroy();
-    });
+      it('applies once DuckDB has taken the pattern, which goes to it quoted', async () => {
+        const { field, input } = regexField("^(?i)o'brien$");
+        field.applyFilter();
+        expect(checks.map((check) => check.sql)).toEqual([
+          "SELECT regexp_matches('', '^(?i)o''brien$')",
+        ]);
+        expect(state.filters.get()).toEqual([]);
 
-    it('should reject invalid regex and not apply filter', () => {
-      const field = createField(strColumn, state, actions);
-      const el = field.getElement();
-
-      const select = el.querySelector('select') as HTMLSelectElement;
-      const input = el.querySelector('input[type="text"]') as HTMLInputElement;
-      select.value = 'regex';
-      input.value = '[invalid';
-
-      field.applyFilter();
-
-      expect(state.filters.get()).toHaveLength(0);
-
-      field.destroy();
-    });
-
-    it('should reject RE2-unsupported lookahead patterns', () => {
-      const field = createField(strColumn, state, actions);
-      const el = field.getElement();
-
-      const select = el.querySelector('select') as HTMLSelectElement;
-      const input = el.querySelector('input[type="text"]') as HTMLInputElement;
-      select.value = 'regex';
-      input.value = '(?<=test)foo';
-
-      field.applyFilter();
-
-      expect(state.filters.get()).toHaveLength(0);
-
-      field.destroy();
-    });
-
-    it('should reject RE2-unsupported backreference patterns', () => {
-      const field = createField(strColumn, state, actions);
-      const el = field.getElement();
-
-      const select = el.querySelector('select') as HTMLSelectElement;
-      const input = el.querySelector('input[type="text"]') as HTMLInputElement;
-      select.value = 'regex';
-      input.value = '(foo)\\1';
-
-      field.applyFilter();
-
-      expect(state.filters.get()).toHaveLength(0);
-
-      field.destroy();
-    });
-
-    it('should accept valid RE2-compatible regex patterns', () => {
-      const field = createField(strColumn, state, actions);
-      const el = field.getElement();
-
-      const select = el.querySelector('select') as HTMLSelectElement;
-      const input = el.querySelector('input[type="text"]') as HTMLInputElement;
-      select.value = 'regex';
-      input.value = '^test[0-9]+$';
-
-      field.applyFilter();
-
-      expect(state.filters.get()).toHaveLength(1);
-      expect(state.filters.get()[0]).toEqual({
-        type: 'pattern',
-        column: 'name',
-        pattern: '^test[0-9]+$',
-        mode: 'regex',
+        await checks[0]!.answer();
+        expect(state.filters.get()).toEqual([regex("^(?i)o'brien$")]);
+        expect(input.validationMessage).toBe('');
+        // The controls show the filter in force: Apply again asks nothing.
+        field.applyFilter();
+        expect(checks).toHaveLength(1);
+        field.destroy();
       });
 
-      field.destroy();
+      it.each([
+        ['(abc', 'missing ): (abc', 'Invalid regular expression: missing ): (abc'],
+        ['a**', 'bad repetition operator: **', /: bad repetition operator: \*\*$/],
+        // A named group in JavaScript's spelling is no lookbehind.
+        ['(?<n>a)', 'invalid perl operator: (?<', /: invalid perl operator: \(\?<$/],
+        ['a(?=b)', 'invalid perl operator: (?=', /^Lookahead, lookbehind/],
+        ['a(?!b)', 'invalid perl operator: (?!', /^Lookahead, lookbehind/],
+        ['(?<=a)b', 'invalid perl operator: (?<', /^Lookahead, lookbehind/],
+        ['(?<!a)b', 'invalid perl operator: (?<', /^Lookahead, lookbehind/],
+        ['(a)\\1', 'invalid escape sequence: \\1', /^Lookahead, lookbehind/],
+      ])('says at the box why DuckDB refuses %s', async (pattern, reason, message) => {
+        const { field, input } = regexField(pattern);
+        field.applyFilter();
+        await checks[0]!.answer(`Invalid Input Error: ${reason}`);
+        expect(state.filters.get()).toEqual([]);
+        expect(input.validationMessage).toEqual(
+          typeof message === 'string' ? message : expect.stringMatching(message),
+        );
+        field.destroy();
+      });
+
+      it('cuts a reason that quotes a long pattern', async () => {
+        const pattern = `(${'a'.repeat(900)}`;
+        const { field, input } = regexField(pattern);
+        field.applyFilter();
+        await checks[0]!.answer(`Invalid Input Error: missing ): ${pattern}`);
+        expect(input.validationMessage).toMatch(
+          /^Invalid regular expression: missing \): \(a{50,120}…$/,
+        );
+        field.destroy();
+      });
+
+      it('says what went wrong when DuckDB could not read the pattern at all', async () => {
+        const { field, input } = regexField('a');
+        field.applyFilter();
+        await checks[0]!.answer('Worker is not initialized');
+        expect(state.filters.get()).toEqual([]);
+        expect(input.validationMessage).toBe('Worker is not initialized');
+        field.destroy();
+      });
+
+      it('asks nothing for a pattern that is too long', () => {
+        const { field, input } = regexField('a'.repeat(1001));
+        field.applyFilter();
+        expect(checks).toEqual([]);
+        expect(input.validationMessage).toMatch(/too long/);
+        field.destroy();
+      });
+
+      it.each([undefined, 'Invalid Input Error: missing ): (a'])(
+        'ignores an answer that comes after the text, the operator or the filter changed (%s)',
+        async (error) => {
+          for (const change of ['text', 'operator', 'filter', 'table'] as const) {
+            checks = [];
+            state.filters.set([]);
+            const { field, select, input, type } = regexField('(a');
+            field.applyFilter();
+            const other: Filter = { type: 'point', column: 'name', value: 'x' };
+            if (change === 'text') type('(ab');
+            else if (change === 'operator') select.value = 'contains';
+            else if (change === 'filter') actions.addFilter(other);
+            else state.tableName.set('another');
+
+            await checks[0]!.answer(error);
+            expect(state.filters.get(), change).toEqual(change === 'filter' ? [other] : []);
+            expect(input.validationMessage, change).toBe('');
+            field.destroy();
+          }
+        },
+      );
+
+      it('applies the last text when the answers come in the wrong order', async () => {
+        const { field, type } = regexField('a');
+        field.applyFilter();
+        type('ab');
+        field.applyFilter();
+        await checks[1]!.answer();
+        await checks[0]!.answer();
+        expect(state.filters.get()).toEqual([regex('ab')]);
+        field.destroy();
+      });
+
+      it('applies it once for two presses of Enter, as one undo step', async () => {
+        const { field } = regexField('a');
+        const added = vi.spyOn(actions, 'addFilter');
+        field.applyFilter();
+        field.applyFilter();
+        for (const check of checks) await check.answer();
+        expect(added).toHaveBeenCalledOnce();
+        field.destroy();
+      });
+
+      it('still applies it when the panel went on to another column first', async () => {
+        const { field } = regexField('a');
+        field.applyFilter();
+        field.destroy();
+        await checks[0]!.answer();
+        expect(state.filters.get()).toEqual([regex('a')]);
+      });
+
+      it('does nothing once the table is destroyed', async () => {
+        for (const error of [undefined, 'Worker terminated']) {
+          checks = [];
+          const table = createTableState();
+          const own = new StateActions(table, mockBridge);
+          const field = createField(strColumn, table, own);
+          field.getElement().querySelector('select')!.value = 'regex';
+          field.getElement().querySelector<HTMLInputElement>('input[type="text"]')!.value = 'a';
+          field.applyFilter();
+          field.destroy();
+          own.markDestroyed();
+          await checks[0]!.answer(error);
+          expect(table.filters.get()).toEqual([]);
+        }
+      });
     });
 
     it('should build point filter for "exact" mode', () => {
@@ -1682,7 +1784,8 @@ describe('FilterPanelField', () => {
   // =========================================
 
   describe('clearControls resets custom validity', () => {
-    it('should clear custom validity on text inputs after regex validation failure', () => {
+    it('should clear custom validity on text inputs after regex validation failure', async () => {
+      mockBridge.query.mockRejectedValueOnce(new Error('Invalid Input Error: missing ]: ['));
       const col: ColumnSchema = {
         name: 'name',
         type: 'string',
@@ -1699,6 +1802,7 @@ describe('FilterPanelField', () => {
       select.value = 'regex';
       input.value = '(invalid[';
       field.applyFilter();
+      await vi.waitFor(() => expect(input.validationMessage).not.toBe(''));
 
       // Custom validity should be set (validation error)
       expect(input.validity.valid).toBe(false);

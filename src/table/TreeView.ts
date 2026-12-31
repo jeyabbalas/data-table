@@ -37,6 +37,7 @@
  */
 
 import { activeElementOf } from '../core/activeElement';
+import { isCompositionKey } from '../core/composition';
 
 /**
  * A pause this long, in milliseconds, ends a type-ahead word: the next
@@ -483,7 +484,7 @@ export class TreeView<T = unknown> {
   // =========================================
 
   private handleKeyDown(e: KeyboardEvent): void {
-    if (this.destroyed || e.defaultPrevented || e.isComposing) return;
+    if (this.destroyed || e.defaultPrevented || isCompositionKey(e)) return;
     // A text field rendered inside a row owns its keys.
     if (isEditable(e.target)) return;
     const row = this.rowAt(e.target);

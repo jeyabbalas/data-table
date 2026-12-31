@@ -6,7 +6,7 @@
 
 # Interface: AutoSaveOptions
 
-Defined in: [persistence/AutoSave.ts:47](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/AutoSave.ts#L47)
+Defined in: [persistence/AutoSave.ts:47](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/persistence/AutoSave.ts#L47)
 
 Construction options for [AutoSave](../classes/AutoSave.md). Most fields are optional and
 default to sensible values matching the facade's wiring.
@@ -17,7 +17,7 @@ default to sensible values matching the facade's wiring.
 
 > `optional` **annotationStore?**: [`AnnotationStore`](../classes/AnnotationStore.md)
 
-Defined in: [persistence/AutoSave.ts:51](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/AutoSave.ts#L51)
+Defined in: [persistence/AutoSave.ts:51](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/persistence/AutoSave.ts#L51)
 
 ***
 
@@ -25,7 +25,7 @@ Defined in: [persistence/AutoSave.ts:51](https://github.com/jeyabbalas/data-tabl
 
 > `optional` **debounceMs?**: `number`
 
-Defined in: [persistence/AutoSave.ts:48](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/AutoSave.ts#L48)
+Defined in: [persistence/AutoSave.ts:48](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/persistence/AutoSave.ts#L48)
 
 ***
 
@@ -33,7 +33,7 @@ Defined in: [persistence/AutoSave.ts:48](https://github.com/jeyabbalas/data-tabl
 
 > `optional` **onError?**: (`error`) => `void`
 
-Defined in: [persistence/AutoSave.ts:68](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/AutoSave.ts#L68)
+Defined in: [persistence/AutoSave.ts:68](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/persistence/AutoSave.ts#L68)
 
 Invoked when a snapshot save fails (e.g., IndexedDB quota exceeded,
 transaction aborted). If omitted, save failures are swallowed —
@@ -66,7 +66,7 @@ session keeps saving without them.
 
 > `optional` **presetManager?**: [`FilterPresetManager`](../../index/classes/FilterPresetManager.md)
 
-Defined in: [persistence/AutoSave.ts:50](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/AutoSave.ts#L50)
+Defined in: [persistence/AutoSave.ts:50](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/persistence/AutoSave.ts#L50)
 
 ***
 
@@ -74,4 +74,4 @@ Defined in: [persistence/AutoSave.ts:50](https://github.com/jeyabbalas/data-tabl
 
 > `optional` **undoManager?**: [`UndoManager`](../classes/UndoManager.md)
 
-Defined in: [persistence/AutoSave.ts:49](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/persistence/AutoSave.ts#L49)
+Defined in: [persistence/AutoSave.ts:49](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/persistence/AutoSave.ts#L49)

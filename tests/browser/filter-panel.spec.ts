@@ -100,16 +100,18 @@ test('an incomplete box keeps the filter in force, and the browser says what is 
   expect(await filters(page)).toEqual([days]);
   await page.keyboard.press('Escape');
 
-  // A regular expression that does not read as one.
+  // A regular expression that does not read as one: DuckDB says so.
   const paris: Filter = { type: 'pattern', column: 'city', pattern: 'Par', mode: 'contains' };
   await setFilter(page, paris);
   await openPanel(page, 'city');
   await panel(page).locator('select').selectOption('regex');
   await boxes(page).first().fill('Par(');
   await apply(page);
-  expect(await message(page, 0)).toBe('Invalid regular expression');
+  await expect.poll(() => message(page, 0)).toBe('Invalid regular expression: missing ): Par(');
+  await expect(boxes(page).first()).toBeFocused();
   expect(await filters(page)).toEqual([paris]);
-  await boxes(page).first().fill('Par|Os');
+  // Inline flags are DuckDB's, not JavaScript's.
+  await boxes(page).first().fill('(?i)par|os');
   expect(await message(page, 0)).toBe('');
   await apply(page);
   await expectRows(page, ROWS / 2);

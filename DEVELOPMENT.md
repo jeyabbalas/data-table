@@ -178,7 +178,7 @@ on top of the existing snapshot without replacing it.
 npm run build
 ```
 
-Runs five steps in order:
+Runs six steps in order:
 
 1. **`check:css-vars`** — runs `scripts/check-css-vars.mjs`, which verifies that the `--dt-*` variable table in `docs/guides/theming.md` is in sync with the CSS sources under `src/styles/`. If it fails, the error message tells you exactly which variables are missing or extra.
 2. **`tsc --noEmit`** — full type-check using `tsconfig.json`.
@@ -190,8 +190,9 @@ Runs five steps in order:
    A plugin in `vite.config.ts` (`bundler-forms`) then puts the worker's address in the form that Next.js, Nuxt and the other bundlers of the apps that install the library read, and fails the build when it cannot, or when the output has a `{ X } = await import(…)`, which Vite 6 and older misread.
 
 4. **`tsc -p tsconfig.build.json`** — emits declaration files:
-   - `dist/index.d.ts`, `dist/advanced.d.ts`, and subtree `.d.ts` files.
-5. **`check:dts`** — runs `scripts/check-dts.mjs`, which type-checks every emitted `.d.ts`. Step 2 checks `src/`, not what ships: the emit uses `stripInternal`, which drops whatever an `@internal` tag is attached to, and a tag in a file's opening comment (even mentioned in prose) is attached to the file's first statement, usually an import.
+   - `dist/index.d.ts`, `dist/advanced.d.ts`, and subtree `.d.ts` files. No `.d.ts.map` files: they would point at `src/`, which the package does not have.
+5. **`scripts/dts-extensions.mjs`** — writes the extension into each relative import of the declarations: `from './core/types'` becomes `from './core/types.js'`. An app under TypeScript's `node16` or `nodenext` resolution finds no import without one, and every type it names is `any` there. Imports in `src/` go without.
+6. **`check:dts`** — runs `scripts/check-dts.mjs`, which type-checks every emitted `.d.ts`, resolved as a bundler does and as `nodenext` does, together with a small file of an app's (`CONSUMER_SOURCE` in the script), whose wrong calls must not compile. Step 2 checks `src/`, not what ships: the emit uses `stripInternal`, which drops whatever an `@internal` tag is attached to, and a tag in a file's opening comment (even mentioned in prose) is attached to the file's first statement, usually an import.
 
 Only the `dist/` directory ships to npm (`files: ["dist"]` in `package.json`).
 
@@ -453,6 +454,7 @@ runs no scripts when it publishes a tarball, as the workflow does, whose
 
 - **`check:css-vars` fails after editing `src/styles/*`.** The script prints the exact list of missing or extra variables. Update the `--dt-*` reference table in `docs/guides/theming.md` to match, then re-run `npm run check:css-vars`.
 - **`check:dts` fails with `Cannot find name` in a `dist/` file.** An `@internal` tag stripped something a declaration still uses. If the file's opening comment has the tag, or mentions it, move it onto the declaration it describes or reword the comment.
+- **`check:dts` fails with `Relative import paths need explicit file extensions`, or `Unused '@ts-expect-error' directive`.** A declaration has a relative import without its extension, so under `nodenext` its types are `any` and a wrong call compiles. Run the whole `npm run build`, whose `scripts/dts-extensions.mjs` writes them.
 - **`tsc --noEmit` fails on CodeMirror or DuckDB imports.** Peer-dependency `devDependencies` weren't installed. Re-run `npm install`.
 - **Tests hang or fail on IndexedDB.** Import `fake-indexeddb/auto` _before_ the module under test; the library checks for `globalThis.indexedDB` at module load time.
 - **Demo server shows a 404 at `/`.** The base path is `/data-table/`, not `/`. Open `http://localhost:5173/data-table/`.

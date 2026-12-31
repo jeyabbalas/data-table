@@ -6,7 +6,7 @@
 
 # Class: AnnotationStore
 
-Defined in: [annotations/AnnotationStore.ts:384](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/AnnotationStore.ts#L384)
+Defined in: [annotations/AnnotationStore.ts:384](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/AnnotationStore.ts#L384)
 
 In-memory store + index for row / column / cell annotations. Exposed on the
 facade as `table.annotations`. Provides CRUD, lookups (`getByRow` /
@@ -53,7 +53,7 @@ Limits and contracts:
 
 > **new AnnotationStore**(`options?`): `AnnotationStore`
 
-Defined in: [annotations/AnnotationStore.ts:423](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/AnnotationStore.ts#L423)
+Defined in: [annotations/AnnotationStore.ts:423](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/AnnotationStore.ts#L423)
 
 #### Parameters
 
@@ -71,7 +71,7 @@ Defined in: [annotations/AnnotationStore.ts:423](https://github.com/jeyabbalas/d
 
 > **add**(`ann`): [`Annotation`](../../index/type-aliases/Annotation.md)
 
-Defined in: [annotations/AnnotationStore.ts:473](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/AnnotationStore.ts#L473)
+Defined in: [annotations/AnnotationStore.ts:473](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/AnnotationStore.ts#L473)
 
 Add a single annotation. Generates `id` and `createdAt` if missing.
 
@@ -91,7 +91,7 @@ Add a single annotation. Generates `id` and `createdAt` if missing.
 
 > **addMany**(`anns`): [`Annotation`](../../index/type-aliases/Annotation.md)[]
 
-Defined in: [annotations/AnnotationStore.ts:492](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/AnnotationStore.ts#L492)
+Defined in: [annotations/AnnotationStore.ts:492](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/AnnotationStore.ts#L492)
 
 Add many annotations atomically: all of them, or none. Every entry is
 validated first, so a malformed one throws `ANNOTATION_INVALID_SHAPE`
@@ -118,7 +118,7 @@ Entries without `createdAt` share one timestamp, taken once per call.
 
 > **clear**(`scope?`): `number`
 
-Defined in: [annotations/AnnotationStore.ts:647](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/AnnotationStore.ts#L647)
+Defined in: [annotations/AnnotationStore.ts:647](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/AnnotationStore.ts#L647)
 
 Clear by scope (default `'all'`). Emits a single `change` event with
 `kind: 'cleared'` and the removed ids, in insertion order, when it
@@ -141,7 +141,7 @@ removed any. `'all'` also forgets the file-level fields an earlier
 
 > **count**(): `number`
 
-Defined in: [annotations/AnnotationStore.ts:667](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/AnnotationStore.ts#L667)
+Defined in: [annotations/AnnotationStore.ts:667](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/AnnotationStore.ts#L667)
 
 Number of annotations currently in the store.
 
@@ -155,7 +155,7 @@ Number of annotations currently in the store.
 
 > **destroy**(): `void`
 
-Defined in: [annotations/AnnotationStore.ts:1139](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/AnnotationStore.ts#L1139)
+Defined in: [annotations/AnnotationStore.ts:1139](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/AnnotationStore.ts#L1139)
 
 Clear all listeners. Called from `DataTable.destroy`.
 
@@ -169,7 +169,7 @@ Clear all listeners. Called from `DataTable.destroy`.
 
 > **get**(`id`): [`Annotation`](../../index/type-aliases/Annotation.md) \| `null`
 
-Defined in: [annotations/AnnotationStore.ts:497](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/AnnotationStore.ts#L497)
+Defined in: [annotations/AnnotationStore.ts:497](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/AnnotationStore.ts#L497)
 
 Lookup by id. Returns `null` when not present.
 
@@ -189,7 +189,7 @@ Lookup by id. Returns `null` when not present.
 
 > **getAll**(): [`Annotation`](../../index/type-aliases/Annotation.md)[]
 
-Defined in: [annotations/AnnotationStore.ts:502](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/AnnotationStore.ts#L502)
+Defined in: [annotations/AnnotationStore.ts:502](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/AnnotationStore.ts#L502)
 
 All annotations in insertion order.
 
@@ -203,7 +203,7 @@ All annotations in insertion order.
 
 > **getByCell**(`rowId`, `column`): [`Annotation`](../../index/type-aliases/Annotation.md)[]
 
-Defined in: [annotations/AnnotationStore.ts:716](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/AnnotationStore.ts#L716)
+Defined in: [annotations/AnnotationStore.ts:716](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/AnnotationStore.ts#L716)
 
 The annotations that apply to the cell `(rowId, column)`: row-scope
 annotations at `rowId`, column-scope annotations at `column`, and
@@ -231,7 +231,7 @@ last), then by insertion order.
 
 > **getByColumn**(`column`): [`Annotation`](../../index/type-aliases/Annotation.md)[]
 
-Defined in: [annotations/AnnotationStore.ts:699](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/AnnotationStore.ts#L699)
+Defined in: [annotations/AnnotationStore.ts:699](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/AnnotationStore.ts#L699)
 
 Annotations on column `column`: its column-scope annotations and its
 cells' cell-scope annotations, in insertion order.
@@ -252,7 +252,7 @@ cells' cell-scope annotations, in insertion order.
 
 > **getByRow**(`rowId`): [`Annotation`](../../index/type-aliases/Annotation.md)[]
 
-Defined in: [annotations/AnnotationStore.ts:688](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/AnnotationStore.ts#L688)
+Defined in: [annotations/AnnotationStore.ts:688](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/AnnotationStore.ts#L688)
 
 Annotations on row `rowId`: its row-scope annotations and its cells'
 cell-scope annotations, in insertion order.
@@ -273,7 +273,7 @@ cell-scope annotations, in insertion order.
 
 > **getSeverityFilter**(): [`SeverityFilter`](../../index/interfaces/SeverityFilter.md)
 
-Defined in: [annotations/AnnotationStore.ts:933](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/AnnotationStore.ts#L933)
+Defined in: [annotations/AnnotationStore.ts:933](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/AnnotationStore.ts#L933)
 
 Snapshot of the current severity-filter flags. Returns a fresh copy.
 
@@ -287,7 +287,7 @@ Snapshot of the current severity-filter flags. Returns a fresh copy.
 
 > **loadJSON**(`file`, `modeOrOptions?`): `object`
 
-Defined in: [annotations/AnnotationStore.ts:992](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/AnnotationStore.ts#L992)
+Defined in: [annotations/AnnotationStore.ts:992](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/AnnotationStore.ts#L992)
 
 Load annotations from an [AnnotationFile](../../index/interfaces/AnnotationFile.md). Every entry is validated
 before the store changes, so a rejected file leaves it as it was.
@@ -341,7 +341,7 @@ case visible even when callers do not opt into the throw.
 
 > **on**(`event`, `handler`): () => `void`
 
-Defined in: [annotations/AnnotationStore.ts:1122](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/AnnotationStore.ts#L1122)
+Defined in: [annotations/AnnotationStore.ts:1122](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/AnnotationStore.ts#L1122)
 
 Subscribe to store mutations. Returns an unsubscribe function.
 Handlers that throw are caught and logged; other handlers still fire.
@@ -366,7 +366,7 @@ Handlers that throw are caught and logged; other handlers still fire.
 
 > **remove**(`id`): `boolean`
 
-Defined in: [annotations/AnnotationStore.ts:605](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/AnnotationStore.ts#L605)
+Defined in: [annotations/AnnotationStore.ts:605](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/AnnotationStore.ts#L605)
 
 Remove by id. Returns `true` if something was removed.
 
@@ -386,7 +386,7 @@ Remove by id. Returns `true` if something was removed.
 
 > **removeMany**(`ids`): `number`
 
-Defined in: [annotations/AnnotationStore.ts:622](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/AnnotationStore.ts#L622)
+Defined in: [annotations/AnnotationStore.ts:622](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/AnnotationStore.ts#L622)
 
 Remove many ids in a batch. Unknown ids are silently skipped.
 Returns the count of ids actually removed. Emits a single `change`
@@ -408,7 +408,7 @@ event when at least one was removed.
 
 > **setSeverityFilter**(`patch`): `void`
 
-Defined in: [annotations/AnnotationStore.ts:917](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/AnnotationStore.ts#L917)
+Defined in: [annotations/AnnotationStore.ts:917](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/AnnotationStore.ts#L917)
 
 Toggle one or more severities on or off for visual rendering.
 
@@ -448,7 +448,7 @@ them.
 
 > **toJSON**(): [`AnnotationFile`](../../index/interfaces/AnnotationFile.md)
 
-Defined in: [annotations/AnnotationStore.ts:946](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/AnnotationStore.ts#L946)
+Defined in: [annotations/AnnotationStore.ts:946](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/AnnotationStore.ts#L946)
 
 Serialize the store to a JSON-safe [AnnotationFile](../../index/interfaces/AnnotationFile.md). Unknown
 top-level keys and unknown per-annotation keys captured by an earlier
@@ -464,7 +464,7 @@ top-level keys and unknown per-annotation keys captured by an earlier
 
 > **update**(`id`, `patch`): [`Annotation`](../../index/type-aliases/Annotation.md)
 
-Defined in: [annotations/AnnotationStore.ts:515](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/AnnotationStore.ts#L515)
+Defined in: [annotations/AnnotationStore.ts:515](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/AnnotationStore.ts#L515)
 
 Apply a partial update. Rejects any patch that would change `id`,
 `scope`, `rowId`, or `column` — those are immutable after creation.

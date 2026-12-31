@@ -8,6 +8,6 @@
 
 > **DerivedColumnKind** = `"expression"` \| `"vector"`
 
-Defined in: [derived/types.ts:11](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/derived/types.ts#L11)
+Defined in: [derived/types.ts:11](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/derived/types.ts#L11)
 
 Discriminant for derived column kind

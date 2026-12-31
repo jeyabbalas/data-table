@@ -113,6 +113,12 @@ export interface TableContainerOptions {
   /** FilterPresetManager instance — enables the Presets button and preset panel */
   presetManager?: FilterPresetManager | undefined;
   /**
+   * Let the preset panel's Import button take presets that hold raw SQL
+   * (default: false). The facade ties it to `presets: { allowRawSQL }`, whose
+   * description says what such a preset can do.
+   */
+  allowRawSQLPresets?: boolean | undefined;
+  /**
    * Where to mount fixed-position modals (derived column editor, SQL filter
    * modal). Defaults to the page's modal `<dialog>` around the table if there
    * is one, or else `document.body`. Pass your app's modal root container
@@ -536,6 +542,7 @@ export class TableContainer {
       extractColumns: true,
       showExpressionFilter: true,
       presetManager: undefined as unknown as FilterPresetManager,
+      allowRawSQLPresets: false,
       portalTarget: undefined as unknown as HTMLElement,
       colorScheme: 'auto',
       messages: defaultStrings,
@@ -2729,6 +2736,7 @@ export class TableContainer {
           instanceId: this.resolvedOptions.instanceId,
           colorSchemeSource: this.element,
           messages: this.messages,
+          allowRawSQL: this.resolvedOptions.allowRawSQLPresets,
         },
       );
       this.element.appendChild(this.presetPanel.getElement());

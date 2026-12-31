@@ -205,7 +205,10 @@ committed detail — their columns keep the default summary, while line 1
 and the funnel indicator still reflect them:
 
 - **pattern** filters (contains/starts/ends/regex) and **raw-SQL**
-  filters, which have no chart representation at all;
+  filters, which have no chart representation at all. A categorical chart
+  does underline the segments a contains, starts-with or ends-with filter
+  keeps, ignoring case as the filter does, and none for a regex, which only
+  DuckDB runs;
 - on a categorical column, any filter naming a value that has been folded
   into the **Other** segment. A stacked bar keeps only the top categories
   as their own segment and rolls the rest into Other, whose total it knows

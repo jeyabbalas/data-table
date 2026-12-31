@@ -2,7 +2,8 @@
  * @vitest-environment jsdom
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { FilterPresetPanel } from '@/filters/FilterPresetPanel';
+import { defaultStrings } from '@/core/Strings';
+import { FilterPresetPanel, type FilterPresetPanelOptions } from '@/filters/FilterPresetPanel';
 import { FilterPresetManager } from '@/filters/FilterPresets';
 import { createTableState } from '@/core/State';
 import type { TableState } from '@/core/State';
@@ -361,6 +362,195 @@ describe('FilterPresetPanel', () => {
         .getElement()
         .querySelectorAll('[class$="filter-preset-io-btn"]')[0] as HTMLButtonElement;
       expect(exportBtn?.disabled).toBe(false);
+    });
+  });
+
+  // ==========================================
+  // Saving: a name that is taken, and words being composed
+  // ==========================================
+
+  describe('saving', () => {
+    const query = <T extends HTMLElement>(selector: string): T =>
+      panel.getElement().querySelector<T>(selector)!;
+    const status = () => query('.dt-filter-preset-import-status');
+    const saveButton = () => query<HTMLButtonElement>('.dt-filter-preset-save-btn');
+    const inputs = () => [
+      ...panel
+        .getElement()
+        .querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+          '.dt-filter-preset-save-section :is(input, textarea)',
+        ),
+    ];
+
+    function type(name: string, description = ''): void {
+      inputs()[0]!.value = name;
+      inputs()[1]!.value = description;
+      inputs()[0]!.dispatchEvent(new Event('input'));
+    }
+
+    const enter = (init: KeyboardEventInit = {}): void => {
+      inputs()[0]!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init }),
+      );
+    };
+
+    beforeEach(() => {
+      state.filters.set([rangeFilter()]);
+      panel.open(anchor);
+    });
+
+    it('says that the name is taken, and keeps what was typed', () => {
+      manager.save('Cheap', [rangeFilter()]);
+      type('Cheap', 'under 100');
+      saveButton().click();
+
+      expect(status().textContent).toBe('A preset named "Cheap" already exists');
+      expect(status().className).toContain('--warning');
+      expect(manager.getPresets()).toHaveLength(1);
+      expect(inputs().map((input) => input.value)).toEqual(['Cheap', 'under 100']);
+
+      // Under another name it saves.
+      type('Cheaper', 'under 100');
+      saveButton().click();
+      expect(manager.getPresets().map((preset) => preset.name)).toEqual(['Cheap', 'Cheaper']);
+      expect(status().textContent).toBe('');
+      expect(inputs().map((input) => input.value)).toEqual(['', '']);
+    });
+
+    it('says why, in the words of the error, when the manager refuses otherwise', () => {
+      vi.spyOn(manager, 'save').mockImplementation(() => {
+        throw new Error('Presets are read-only here');
+      });
+      type('Cheap');
+      enter();
+      expect(status().textContent).toBe('Presets are read-only here');
+      expect(inputs()[0]!.value).toBe('Cheap');
+    });
+
+    it('saves on Enter, but not on the one that accepts a composed word', () => {
+      type('売上');
+      enter({ isComposing: true });
+      // Safari's, which comes after the composition has ended.
+      enter({ keyCode: 229 });
+      expect(manager.getPresets()).toEqual([]);
+      expect(inputs()[0]!.value).toBe('売上');
+
+      enter({ keyCode: 13 });
+      expect(manager.getPresets().map((preset) => preset.name)).toEqual(['売上']);
+    });
+  });
+
+  // ==========================================
+  // Import, and what the panel says of it
+  // ==========================================
+
+  describe('import', () => {
+    const SQL_FILTER = { type: 'raw-sql', column: '__raw_sql_a__', id: 'a', sql: 'x > 1' };
+
+    function open(options?: FilterPresetPanelOptions): HTMLElement {
+      if (options) {
+        const parent = panel.getElement().parentElement!;
+        panel.destroy();
+        panel = new FilterPresetPanel(manager, state, actions, options);
+        parent.appendChild(panel.getElement());
+      }
+      panel.open(anchor);
+      return panel.getElement();
+    }
+
+    function status(): HTMLElement {
+      return panel.getElement().querySelector<HTMLElement>('.dt-filter-preset-import-status')!;
+    }
+
+    /** Pick a preset file in the panel's file input, and wait until it is read. */
+    async function pick(...presets: { name: string; filters: unknown[] }[]): Promise<void> {
+      const input = panel.getElement().querySelector<HTMLInputElement>('input[type="file"]')!;
+      const text = JSON.stringify({ version: 1, presets });
+      Object.defineProperty(input, 'files', {
+        configurable: true,
+        value: [new File([text], 'presets.json')],
+      });
+      const read = vi.spyOn(manager, 'importFromJSON');
+      input.dispatchEvent(new Event('change'));
+      await vi.waitFor(() => expect(read).toHaveBeenCalled());
+      read.mockRestore();
+    }
+
+    afterEach(() => vi.useRealTimers());
+
+    it('says that a preset holds an SQL expression, which the app does not allow', async () => {
+      open();
+      await pick({ name: 'Active customers', filters: [SQL_FILTER] });
+
+      expect(manager.getPresets()).toEqual([]);
+      expect(status().textContent).toBe(defaultStrings.presets.importRawSQLRefused(1));
+      expect(status().textContent).toMatch(/SQL expression.*does not allow/);
+      expect(status().className).toContain('--warning');
+    });
+
+    it('says what became of the other presets of the file above it', async () => {
+      open();
+      const refusal = defaultStrings.presets.importRawSQLRefused(2);
+      const sql = [
+        { name: 'S1', filters: [SQL_FILTER] },
+        { name: 'S2', filters: [SQL_FILTER] },
+      ];
+      await pick(...sql, { name: 'A', filters: [rangeFilter()] });
+      expect(status().textContent).toBe(`Imported 1 preset(s)\n${refusal}`);
+
+      // `A` is there now, which is an error of its own.
+      await pick(...sql, { name: 'A', filters: [rangeFilter()] });
+      expect(status().textContent).toBe(`Imported 0, 1 error(s)\n${refusal}`);
+    });
+
+    it('keeps saying it until the next import or until it closes', async () => {
+      open();
+      // A status with a timer first: it must not take the refusal away.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      await pick({ name: 'A', filters: [rangeFilter()] });
+      expect(status().textContent).toBe('Imported 1 preset(s)');
+      vi.advanceTimersByTime(3000);
+      await pick({ name: 'S', filters: [SQL_FILTER] });
+      vi.advanceTimersByTime(60_000);
+      expect(status().textContent).toBe(defaultStrings.presets.importRawSQLRefused(1));
+
+      await pick({ name: 'B', filters: [rangeFilter()] });
+      expect(status().textContent).toBe('Imported 1 preset(s)');
+      vi.advanceTimersByTime(4000);
+      expect(status().textContent).toBe('');
+
+      await pick({ name: 'S', filters: [SQL_FILTER] });
+      panel.close();
+      panel.open(anchor);
+      expect(status().textContent).toBe('');
+    });
+
+    it('is a live region, there before it has a text', () => {
+      open();
+      expect(status().getAttribute('role')).toBe('status');
+      expect(status().textContent).toBe('');
+    });
+
+    it('imports it with allowRawSQL, and says in the list that it holds SQL', async () => {
+      open({ allowRawSQL: true });
+      await pick(
+        { name: 'With', filters: [rangeFilter(), SQL_FILTER, { ...SQL_FILTER, sql: 'y < 2' }] },
+        { name: 'Without', filters: [rangeFilter()] },
+      );
+
+      expect(status().textContent).toBe('Imported 2 preset(s)');
+      const [withSQL, without] = panel.getElement().querySelectorAll('.dt-filter-preset-item');
+      const note = withSQL!.querySelector<HTMLElement>('.dt-filter-preset-item-sql')!;
+      expect(note.textContent).toBe(defaultStrings.presets.holdsRawSQL);
+      expect(note.title).toBe('x > 1\ny < 2');
+      expect(without!.querySelector('.dt-filter-preset-item-sql')).toBeNull();
+    });
+
+    it("counts errors as before for a manager with an import of the app's own", async () => {
+      open();
+      manager.importFromJSON = () => ({ imported: 0, errors: ['Holds SQL'] });
+      await pick({ name: 'S', filters: [SQL_FILTER] });
+      expect(status().textContent).toBe('Imported 0, 1 error(s)');
     });
   });
 

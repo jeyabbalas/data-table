@@ -8,7 +8,7 @@
 
 > **derivedColumnsEqual**(`a`, `b`): `boolean`
 
-Defined in: [core/UndoManager.ts:165](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/UndoManager.ts#L165)
+Defined in: [core/UndoManager.ts:165](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L165)
 
 Shallow equality check for derived column lists.
 Compares by name, kind, expression (for expression cols), and

@@ -123,6 +123,16 @@ const ALL_UNIQUE_VALUE_KEY = 'All unique';
 // Utility Functions
 // =========================================
 
+/**
+ * `text` in lower case as DuckDB's `ILIKE` compares it: each code point by
+ * itself, to one code point. JavaScript lowers a whole string by its context,
+ * so that a sigma at the end of a word becomes another letter, and makes two
+ * code points of `İ`.
+ */
+function lowerAsDuckDB(text: string): string {
+  return Array.from(text, (point) => (point === 'İ' ? 'i' : point.toLowerCase())).join('');
+}
+
 // =========================================
 // Extended Segment Interface
 // =========================================
@@ -689,7 +699,7 @@ export class ValueCounts extends BaseVisualization {
   /**
    * Sync segment selection from the current column's filter.
    *
-   * Maps PointFilter, SetFilter, PatternFilter, and NullFilter to
+   * Maps PointFilter, SetFilter, PatternFilter (but for a regex), and NullFilter to
    * highlighted segments so the visualization reflects panel-created filters.
    */
   private syncVisualStateFromFilter(): void {
@@ -765,22 +775,20 @@ export class ValueCounts extends BaseVisualization {
   }
 
   /**
-   * Test if a string value matches a pattern filter mode.
+   * Whether a pattern filter keeps `value`, ignoring case as its SQL does.
+   * Never for a regex: DuckDB runs it, in linear time and by rules of its
+   * own, while a `RegExp` here could freeze the page.
    */
   private matchesPattern(value: string, pattern: string, mode: string): boolean {
+    const text = lowerAsDuckDB(value);
+    const part = lowerAsDuckDB(pattern);
     switch (mode) {
       case 'contains':
-        return value.includes(pattern);
+        return text.includes(part);
       case 'starts':
-        return value.startsWith(pattern);
+        return text.startsWith(part);
       case 'ends':
-        return value.endsWith(pattern);
-      case 'regex':
-        try {
-          return new RegExp(pattern).test(value);
-        } catch {
-          return false;
-        }
+        return text.endsWith(part);
       default:
         return false;
     }

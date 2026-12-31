@@ -842,10 +842,13 @@ describe('ExtractColumnPanel', () => {
       key(q('.dt-extract-panel__button'), 'Enter', { metaKey: true });
       expect(onSubmit).toHaveBeenCalledTimes(5);
       await landed();
-      // Shift and Alt are left alone.
+      // Shift and Alt are left alone, and so is the Enter that accepts a
+      // composed word: in Safari it comes after the composition has ended.
       panel.open('point', anchor);
       key(nameInput(), 'Enter', { shiftKey: true });
       key(nameInput(), 'Enter', { altKey: true });
+      key(nameInput(), 'Enter', { isComposing: true });
+      key(nameInput(), 'Enter', { keyCode: 229 });
       expect(onSubmit).toHaveBeenCalledTimes(5);
     });
 

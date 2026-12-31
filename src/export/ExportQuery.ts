@@ -13,6 +13,7 @@
  */
 
 import { dataTypeOf, holdsVariant, parseDuckDBType, type DuckDBTypeNode } from '../core/duckdbType';
+import { sortDirectionSQL } from '../core/sortDirection';
 import { ROWID_COLUMN, type ColumnSchema, type Filter, type SortColumn } from '../core/types';
 import { jsonValueSQL } from '../data/valueSql';
 import type { WorkerBridge } from '../data/WorkerBridge';
@@ -336,7 +337,7 @@ function orderByList(
   const table = quoteIdentifier(tableName);
   const parts = sortColumns.map((s) => {
     const column = `${table}.${quoteIdentifier(s.column)}`;
-    const direction = s.direction.toUpperCase();
+    const direction = sortDirectionSQL(s.direction);
     // NULLS LAST is DuckDB's default order for both directions, as the
     // grid's plain ORDER BY gets it.
     return sortKeyColumns?.has(s.column)

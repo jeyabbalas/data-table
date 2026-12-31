@@ -6,7 +6,7 @@
 
 # Class: UndoManager
 
-Defined in: [core/UndoManager.ts:427](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/UndoManager.ts#L427)
+Defined in: [core/UndoManager.ts:427](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L427)
 
 Manages undo/redo history as two stacks of StateSnapshot objects.
 
@@ -35,7 +35,7 @@ if (previous) applySnapshot(table.state, previous);
 
 > **new UndoManager**(`maxDepth?`): `UndoManager`
 
-Defined in: [core/UndoManager.ts:437](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/UndoManager.ts#L437)
+Defined in: [core/UndoManager.ts:437](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L437)
 
 #### Parameters
 
@@ -53,7 +53,7 @@ Defined in: [core/UndoManager.ts:437](https://github.com/jeyabbalas/data-table/b
 
 > `readonly` **canRedoSignal**: `Signal`\<`boolean`\>
 
-Defined in: [core/UndoManager.ts:435](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/UndoManager.ts#L435)
+Defined in: [core/UndoManager.ts:435](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L435)
 
 Reactive signal: true when redo is available
 
@@ -63,7 +63,7 @@ Reactive signal: true when redo is available
 
 > `readonly` **canUndoSignal**: `Signal`\<`boolean`\>
 
-Defined in: [core/UndoManager.ts:433](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/UndoManager.ts#L433)
+Defined in: [core/UndoManager.ts:433](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L433)
 
 Reactive signal: true when undo is available
 
@@ -75,7 +75,7 @@ Reactive signal: true when undo is available
 
 > **get** **canRedo**(): `boolean`
 
-Defined in: [core/UndoManager.ts:449](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/UndoManager.ts#L449)
+Defined in: [core/UndoManager.ts:449](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L449)
 
 Whether the redo stack has entries
 
@@ -91,7 +91,7 @@ Whether the redo stack has entries
 
 > **get** **canUndo**(): `boolean`
 
-Defined in: [core/UndoManager.ts:444](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/UndoManager.ts#L444)
+Defined in: [core/UndoManager.ts:444](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L444)
 
 Whether the undo stack has entries
 
@@ -107,7 +107,7 @@ Whether the undo stack has entries
 
 > **get** **redoDepth**(): `number`
 
-Defined in: [core/UndoManager.ts:459](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/UndoManager.ts#L459)
+Defined in: [core/UndoManager.ts:459](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L459)
 
 Current depth of the redo stack
 
@@ -123,7 +123,7 @@ Current depth of the redo stack
 
 > **get** **undoDepth**(): `number`
 
-Defined in: [core/UndoManager.ts:454](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/UndoManager.ts#L454)
+Defined in: [core/UndoManager.ts:454](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L454)
 
 Current depth of the undo stack
 
@@ -137,7 +137,7 @@ Current depth of the undo stack
 
 > **clear**(): `void`
 
-Defined in: [core/UndoManager.ts:502](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/UndoManager.ts#L502)
+Defined in: [core/UndoManager.ts:502](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L502)
 
 Clear both stacks (e.g., when loading new data)
 
@@ -151,7 +151,7 @@ Clear both stacks (e.g., when loading new data)
 
 > **getStacks**(): `object`
 
-Defined in: [core/UndoManager.ts:509](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/UndoManager.ts#L509)
+Defined in: [core/UndoManager.ts:509](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L509)
 
 Return shallow copies of both stacks (for serialization).
 
@@ -173,7 +173,7 @@ Return shallow copies of both stacks (for serialization).
 
 > **loadStacks**(`undoStack`, `redoStack`): `void`
 
-Defined in: [core/UndoManager.ts:517](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/UndoManager.ts#L517)
+Defined in: [core/UndoManager.ts:517](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L517)
 
 Replace both stacks with deserialized data. Enforces maxDepth.
 
@@ -197,7 +197,7 @@ Replace both stacks with deserialized data. Enforces maxDepth.
 
 > **push**(`snapshot`): `void`
 
-Defined in: [core/UndoManager.ts:468](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/UndoManager.ts#L468)
+Defined in: [core/UndoManager.ts:468](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L468)
 
 Push a snapshot onto the undo stack (state BEFORE a mutation).
 Clears the redo stack (new action invalidates redo history).
@@ -219,7 +219,7 @@ Enforces maxDepth by removing the oldest entry if needed.
 
 > **redo**(`currentSnapshot`): [`StateSnapshot`](../interfaces/StateSnapshot.md) \| `null`
 
-Defined in: [core/UndoManager.ts:493](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/UndoManager.ts#L493)
+Defined in: [core/UndoManager.ts:493](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L493)
 
 Redo: pops from redo stack, pushes currentSnapshot to undo stack.
 Returns the snapshot to restore, or null if nothing to redo.
@@ -240,7 +240,7 @@ Returns the snapshot to restore, or null if nothing to redo.
 
 > **undo**(`currentSnapshot`): [`StateSnapshot`](../interfaces/StateSnapshot.md) \| `null`
 
-Defined in: [core/UndoManager.ts:481](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/UndoManager.ts#L481)
+Defined in: [core/UndoManager.ts:481](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L481)
 
 Undo: pops from undo stack, pushes currentSnapshot to redo stack.
 Returns the snapshot to restore, or null if nothing to undo.

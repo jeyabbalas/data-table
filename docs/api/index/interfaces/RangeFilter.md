@@ -6,7 +6,7 @@
 
 # Interface: RangeFilter
 
-Defined in: [filters/FilterTypes.ts:19](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L19)
+Defined in: [filters/FilterTypes.ts:19](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterTypes.ts#L19)
 
 Range (`min` ≤ x ≤ `max` by default) filter on a numeric, date, time or
 interval column. Bounds may be widened to strict comparisons via `maxInclusive` /
@@ -22,7 +22,7 @@ JavaScript number holds as text: see [PointFilter.value](PointFilter.md#value).
 
 > **column**: `string`
 
-Defined in: [filters/FilterTypes.ts:21](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L21)
+Defined in: [filters/FilterTypes.ts:21](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterTypes.ts#L21)
 
 ***
 
@@ -30,7 +30,7 @@ Defined in: [filters/FilterTypes.ts:21](https://github.com/jeyabbalas/data-table
 
 > **max**: `string` \| `number` \| `Date`
 
-Defined in: [filters/FilterTypes.ts:23](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L23)
+Defined in: [filters/FilterTypes.ts:23](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterTypes.ts#L23)
 
 ***
 
@@ -38,7 +38,7 @@ Defined in: [filters/FilterTypes.ts:23](https://github.com/jeyabbalas/data-table
 
 > `optional` **maxInclusive?**: `boolean`
 
-Defined in: [filters/FilterTypes.ts:25](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L25)
+Defined in: [filters/FilterTypes.ts:25](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterTypes.ts#L25)
 
 When true, upper bound uses <= instead of <. Used for last histogram bin.
 
@@ -48,7 +48,7 @@ When true, upper bound uses <= instead of <. Used for last histogram bin.
 
 > **min**: `string` \| `number` \| `Date`
 
-Defined in: [filters/FilterTypes.ts:22](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L22)
+Defined in: [filters/FilterTypes.ts:22](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterTypes.ts#L22)
 
 ***
 
@@ -56,7 +56,7 @@ Defined in: [filters/FilterTypes.ts:22](https://github.com/jeyabbalas/data-table
 
 > `optional` **minExclusive?**: `boolean`
 
-Defined in: [filters/FilterTypes.ts:27](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L27)
+Defined in: [filters/FilterTypes.ts:27](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterTypes.ts#L27)
 
 When true, lower bound uses > instead of >=. Used for strict greater-than filters.
 
@@ -66,7 +66,7 @@ When true, lower bound uses > instead of >=. Used for strict greater-than filter
 
 > **type**: `"range"`
 
-Defined in: [filters/FilterTypes.ts:20](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L20)
+Defined in: [filters/FilterTypes.ts:20](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterTypes.ts#L20)
 
 ***
 
@@ -74,7 +74,7 @@ Defined in: [filters/FilterTypes.ts:20](https://github.com/jeyabbalas/data-table
 
 > `optional` **valueType?**: `"time"` \| `"interval"`
 
-Defined in: [filters/FilterTypes.ts:54](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L54)
+Defined in: [filters/FilterTypes.ts:54](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterTypes.ts#L54)
 
 How the bounds are compared. Left out, they are compared with the
 column's value: `"col" >= '…'`.

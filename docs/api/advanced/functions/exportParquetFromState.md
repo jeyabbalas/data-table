@@ -8,7 +8,7 @@
 
 > **exportParquetFromState**(`state`, `bridge`, `options?`, `signal?`): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
-Defined in: [export/ParquetExport.ts:148](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/export/ParquetExport.ts#L148)
+Defined in: [export/ParquetExport.ts:148](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/export/ParquetExport.ts#L148)
 
 Convenience wrapper that reads Signals from a TableState and delegates
 to `exportToParquet`.

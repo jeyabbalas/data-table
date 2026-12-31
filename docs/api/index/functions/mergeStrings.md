@@ -8,7 +8,7 @@
 
 > **mergeStrings**(`base`, `overrides?`): [`Strings`](../interfaces/Strings.md)
 
-Defined in: [core/Strings.ts:1254](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/Strings.ts#L1254)
+Defined in: [core/Strings.ts:1270](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/Strings.ts#L1270)
 
 Deep-merge `overrides` into a copy of `base`. Missing keys inherit from
 `base`; functions in `overrides` replace `base` functions wholesale; nested
@@ -1206,6 +1206,8 @@ Inline regex/UUID validation messages.
 
 `string`
 
+Followed by `: ` and DuckDB's reason, which is in English.
+
 #### filters.validation.regexTooLong?
 
 `string`
@@ -1220,7 +1222,7 @@ Inline regex/UUID validation messages.
 
 #### presets?
 
-\{ `closeLabel?`: `string`; `deleteButton?`: `string`; `deleteConfirmText?`: `string`; `descriptionPlaceholder?`: `string`; `emptyState?`: `string`; `exportButton?`: `string`; `importButton?`: `string`; `importEmpty?`: `string`; `importFailed?`: `string`; `importPartial?`: (`imported`, `errors`) => `string`; `importSuccess?`: (`count`) => `string`; `loadButton?`: `string`; `meta?`: (`filterCount`, `dateStr`) => `string`; `namePlaceholder?`: `string`; `saveButton?`: `string`; `title?`: `string`; \}
+\{ `closeLabel?`: `string`; `deleteButton?`: `string`; `deleteConfirmText?`: `string`; `descriptionPlaceholder?`: `string`; `duplicateName?`: (`name`) => `string`; `emptyState?`: `string`; `exportButton?`: `string`; `holdsRawSQL?`: `string`; `importButton?`: `string`; `importEmpty?`: `string`; `importFailed?`: `string`; `importPartial?`: (`imported`, `errors`) => `string`; `importRawSQLRefused?`: (`refused`) => `string`; `importSuccess?`: (`count`) => `string`; `loadButton?`: `string`; `meta?`: (`filterCount`, `dateStr`) => `string`; `namePlaceholder?`: `string`; `saveButton?`: `string`; `title?`: `string`; \}
 
 #### presets.closeLabel?
 
@@ -1238,6 +1240,12 @@ Inline regex/UUID validation messages.
 
 `string`
 
+#### presets.duplicateName?
+
+(`name`) => `string`
+
+Said when a preset is saved under a name another one has.
+
 #### presets.emptyState?
 
 `string`
@@ -1245,6 +1253,12 @@ Inline regex/UUID validation messages.
 #### presets.exportButton?
 
 `string`
+
+#### presets.holdsRawSQL?
+
+`string`
+
+Said of a preset in the list that holds a raw SQL filter.
 
 #### presets.importButton?
 
@@ -1261,6 +1275,13 @@ Inline regex/UUID validation messages.
 #### presets.importPartial?
 
 (`imported`, `errors`) => `string`
+
+#### presets.importRawSQLRefused?
+
+(`refused`) => `string`
+
+Said beneath the counts when presets that hold raw SQL were refused on
+import, as the `presets: { allowRawSQL }` option is off.
 
 #### presets.importSuccess?
 

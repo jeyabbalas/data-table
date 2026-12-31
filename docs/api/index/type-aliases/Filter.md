@@ -8,7 +8,7 @@
 
 > **Filter** = [`RangeFilter`](../interfaces/RangeFilter.md) \| [`PointFilter`](../interfaces/PointFilter.md) \| [`SetFilter`](../interfaces/SetFilter.md) \| [`NotSetFilter`](../interfaces/NotSetFilter.md) \| [`NullFilter`](../interfaces/NullFilter.md) \| [`PatternFilter`](../interfaces/PatternFilter.md) \| [`RawSQLFilter`](../interfaces/RawSQLFilter.md) \| [`AnnotatedFilter`](../interfaces/AnnotatedFilter.md)
 
-Defined in: [filters/FilterTypes.ts:258](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L258)
+Defined in: [filters/FilterTypes.ts:260](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterTypes.ts#L260)
 
 Discriminated union of every filter shape understood by the library.
 `actions.addFilter`, `state.filters`, the export pipeline, and

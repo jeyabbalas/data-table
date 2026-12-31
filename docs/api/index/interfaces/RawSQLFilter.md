@@ -6,7 +6,7 @@
 
 # Interface: RawSQLFilter
 
-Defined in: [filters/FilterTypes.ts:184](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L184)
+Defined in: [filters/FilterTypes.ts:186](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterTypes.ts#L186)
 
 Raw-SQL `WHERE`-clause fragment filter. Spliced verbatim into the active
 query — see the trust-boundary note on [RawSQLFilter.sql](#sql).
@@ -17,7 +17,7 @@ query — see the trust-boundary note on [RawSQLFilter.sql](#sql).
 
 > **column**: `string`
 
-Defined in: [filters/FilterTypes.ts:186](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L186)
+Defined in: [filters/FilterTypes.ts:188](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterTypes.ts#L188)
 
 ***
 
@@ -25,7 +25,7 @@ Defined in: [filters/FilterTypes.ts:186](https://github.com/jeyabbalas/data-tabl
 
 > **id**: `string`
 
-Defined in: [filters/FilterTypes.ts:204](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L204)
+Defined in: [filters/FilterTypes.ts:206](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterTypes.ts#L206)
 
 ***
 
@@ -33,7 +33,7 @@ Defined in: [filters/FilterTypes.ts:204](https://github.com/jeyabbalas/data-tabl
 
 > `optional` **label?**: `string`
 
-Defined in: [filters/FilterTypes.ts:203](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L203)
+Defined in: [filters/FilterTypes.ts:205](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterTypes.ts#L205)
 
 Human-readable label for the filter chip. Widened to allow explicit
 `undefined` so call sites that pass through an optional caller-supplied
@@ -45,7 +45,7 @@ label don't have to conditionally spread.
 
 > **sql**: `string`
 
-Defined in: [filters/FilterTypes.ts:197](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L197)
+Defined in: [filters/FilterTypes.ts:199](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterTypes.ts#L199)
 
 SQL WHERE-clause fragment (no `WHERE` keyword).
 
@@ -62,4 +62,4 @@ at the host application layer if end users author the SQL.
 
 > **type**: `"raw-sql"`
 
-Defined in: [filters/FilterTypes.ts:185](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterTypes.ts#L185)
+Defined in: [filters/FilterTypes.ts:187](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterTypes.ts#L187)

@@ -6,7 +6,7 @@
 
 # Interface: DuckDBUnionMember
 
-Defined in: [core/duckdbType.ts:193](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/duckdbType.ts#L193)
+Defined in: [core/duckdbType.ts:193](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/duckdbType.ts#L193)
 
 One member of a UNION.
 
@@ -25,7 +25,7 @@ if (node.kind === 'union') node.members.map((m) => m.tag); // ['num', 'my tag']
 
 > `readonly` **tag**: `string`
 
-Defined in: [core/duckdbType.ts:194](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/duckdbType.ts#L194)
+Defined in: [core/duckdbType.ts:194](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/duckdbType.ts#L194)
 
 ***
 
@@ -33,4 +33,4 @@ Defined in: [core/duckdbType.ts:194](https://github.com/jeyabbalas/data-table/bl
 
 > `readonly` **type**: [`DuckDBTypeNode`](../type-aliases/DuckDBTypeNode.md)
 
-Defined in: [core/duckdbType.ts:195](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/duckdbType.ts#L195)
+Defined in: [core/duckdbType.ts:195](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/duckdbType.ts#L195)

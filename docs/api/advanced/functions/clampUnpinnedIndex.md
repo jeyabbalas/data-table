@@ -8,7 +8,7 @@
 
 > **clampUnpinnedIndex**(`index`, `columns`, `pinnedColumns`): `number`
 
-Defined in: [table/ColumnReorder.ts:80](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/ColumnReorder.ts#L80)
+Defined in: [table/ColumnReorder.ts:80](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/ColumnReorder.ts#L80)
 
 Clamp an insertion index so an unpinned column cannot land inside the
 pinned block.

@@ -6,7 +6,7 @@
 
 # Class: AnnotationPopover
 
-Defined in: [table/AnnotationPopover.ts:183](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/AnnotationPopover.ts#L183)
+Defined in: [table/AnnotationPopover.ts:183](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/AnnotationPopover.ts#L183)
 
 Shared, body-portalled popover singleton that renders the intersection of
 row, column, and cell annotations on hover / focus of an annotated grid
@@ -19,7 +19,7 @@ one and threads it to every renderer that emits annotation tints.
 
 > **new AnnotationPopover**(`options?`): `AnnotationPopover`
 
-Defined in: [table/AnnotationPopover.ts:207](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/AnnotationPopover.ts#L207)
+Defined in: [table/AnnotationPopover.ts:207](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/AnnotationPopover.ts#L207)
 
 #### Parameters
 
@@ -37,7 +37,7 @@ Defined in: [table/AnnotationPopover.ts:207](https://github.com/jeyabbalas/data-
 
 > **cancelGraceHide**(): `void`
 
-Defined in: [table/AnnotationPopover.ts:415](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/AnnotationPopover.ts#L415)
+Defined in: [table/AnnotationPopover.ts:415](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/AnnotationPopover.ts#L415)
 
 Cancel a pending grace-period hide (user moved pointer back in time).
 
@@ -51,7 +51,7 @@ Cancel a pending grace-period hide (user moved pointer back in time).
 
 > **destroy**(): `void`
 
-Defined in: [table/AnnotationPopover.ts:423](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/AnnotationPopover.ts#L423)
+Defined in: [table/AnnotationPopover.ts:423](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/AnnotationPopover.ts#L423)
 
 Tear down the popover and remove its element from the DOM.
 
@@ -65,7 +65,7 @@ Tear down the popover and remove its element from the DOM.
 
 > **getId**(): `string`
 
-Defined in: [table/AnnotationPopover.ts:255](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/AnnotationPopover.ts#L255)
+Defined in: [table/AnnotationPopover.ts:255](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/AnnotationPopover.ts#L255)
 
 Element id for the popover. Anchors write this into `aria-describedby`.
 
@@ -79,7 +79,7 @@ Element id for the popover. Anchors write this into `aria-describedby`.
 
 > **hide**(): `void`
 
-Defined in: [table/AnnotationPopover.ts:380](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/AnnotationPopover.ts#L380)
+Defined in: [table/AnnotationPopover.ts:380](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/AnnotationPopover.ts#L380)
 
 Dismiss the popover and detach all listeners. Idempotent.
 
@@ -93,7 +93,7 @@ Dismiss the popover and detach all listeners. Idempotent.
 
 > **isOpen**(): `boolean`
 
-Defined in: [table/AnnotationPopover.ts:267](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/AnnotationPopover.ts#L267)
+Defined in: [table/AnnotationPopover.ts:267](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/AnnotationPopover.ts#L267)
 
 `true` if the popover is open against any anchor.
 
@@ -107,7 +107,7 @@ Defined in: [table/AnnotationPopover.ts:267](https://github.com/jeyabbalas/data-
 
 > **isOpenFor**(`anchor`): `boolean`
 
-Defined in: [table/AnnotationPopover.ts:260](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/AnnotationPopover.ts#L260)
+Defined in: [table/AnnotationPopover.ts:260](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/AnnotationPopover.ts#L260)
 
 `true` if the popover is currently anchored to `anchor`.
 
@@ -127,7 +127,7 @@ Defined in: [table/AnnotationPopover.ts:260](https://github.com/jeyabbalas/data-
 
 > **scheduleGraceHide**(): `void`
 
-Defined in: [table/AnnotationPopover.ts:405](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/AnnotationPopover.ts#L405)
+Defined in: [table/AnnotationPopover.ts:405](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/AnnotationPopover.ts#L405)
 
 Start a grace-period timer that hides the popover unless cancelled.
 
@@ -141,7 +141,7 @@ Start a grace-period timer that hides the popover unless cancelled.
 
 > **show**(`anchor`, `annotations`): `void`
 
-Defined in: [table/AnnotationPopover.ts:288](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/AnnotationPopover.ts#L288)
+Defined in: [table/AnnotationPopover.ts:288](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/AnnotationPopover.ts#L288)
 
 Display the popover anchored to `anchor`, listing `annotations` by scope
 (row, then column, then cell), each scope in the order given, five at

@@ -8,7 +8,7 @@
 
 > **ScrollCallback** = (`range`) => `void`
 
-Defined in: [table/VirtualScroller.ts:65](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/table/VirtualScroller.ts#L65)
+Defined in: [table/VirtualScroller.ts:65](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/VirtualScroller.ts#L65)
 
 Callback type for scroll events
 

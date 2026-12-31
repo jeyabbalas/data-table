@@ -8,6 +8,6 @@
 
 > **TableErrorSource** = `"load"` \| `"query"` \| `"export"` \| `"persistence"` \| `"visualization"` \| `"stats-panel"` \| `"sql-validation"` \| `"derived-column"` \| `"listener"` \| `"unknown"`
 
-Defined in: [core/TableEvents.ts:18](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/core/TableEvents.ts#L18)
+Defined in: [core/TableEvents.ts:18](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/TableEvents.ts#L18)
 
 Origin of an `error` event — which subsystem surfaced the failure.

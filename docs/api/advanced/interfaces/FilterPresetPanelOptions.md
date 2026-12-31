@@ -6,17 +6,29 @@
 
 # Interface: FilterPresetPanelOptions
 
-Defined in: [filters/FilterPresetPanel.ts:17](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterPresetPanel.ts#L17)
+Defined in: [filters/FilterPresetPanel.ts:19](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresetPanel.ts#L19)
 
 Construction options for [FilterPresetPanel](../classes/FilterPresetPanel.md).
 
 ## Properties
 
+### allowRawSQL?
+
+> `optional` **allowRawSQL?**: `boolean`
+
+Defined in: [filters/FilterPresetPanel.ts:37](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresetPanel.ts#L37)
+
+Let the Import button take presets that hold raw SQL. Default: `false`.
+Such a preset is a program: it can send the table to another server. See
+[FilterPresetManager.importFromJSON](../../index/classes/FilterPresetManager.md#importfromjson) before turning it on.
+
+***
+
 ### classPrefix?
 
 > `optional` **classPrefix?**: `string`
 
-Defined in: [filters/FilterPresetPanel.ts:18](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterPresetPanel.ts#L18)
+Defined in: [filters/FilterPresetPanel.ts:20](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresetPanel.ts#L20)
 
 ***
 
@@ -24,7 +36,7 @@ Defined in: [filters/FilterPresetPanel.ts:18](https://github.com/jeyabbalas/data
 
 > `optional` **colorSchemeSource?**: `HTMLElement`
 
-Defined in: [filters/FilterPresetPanel.ts:27](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterPresetPanel.ts#L27)
+Defined in: [filters/FilterPresetPanel.ts:29](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresetPanel.ts#L29)
 
 Element to mirror `data-dt-color-scheme` from (typically `.dt-root`).
 
@@ -34,7 +46,7 @@ Element to mirror `data-dt-color-scheme` from (typically `.dt-root`).
 
 > `optional` **instanceId?**: `string`
 
-Defined in: [filters/FilterPresetPanel.ts:25](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterPresetPanel.ts#L25)
+Defined in: [filters/FilterPresetPanel.ts:27](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresetPanel.ts#L27)
 
 Unique per-instance identifier mixed into the title's id, which names
 the panel, so two tables on the same page don't share it. Normally
@@ -47,6 +59,6 @@ generates its own.
 
 > `optional` **messages?**: [`Strings`](../../index/interfaces/Strings.md)
 
-Defined in: [filters/FilterPresetPanel.ts:29](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/filters/FilterPresetPanel.ts#L29)
+Defined in: [filters/FilterPresetPanel.ts:31](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresetPanel.ts#L31)
 
 Resolved i18n strings. Defaults to English.

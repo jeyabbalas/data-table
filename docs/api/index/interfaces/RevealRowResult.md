@@ -6,7 +6,7 @@
 
 # Interface: RevealRowResult
 
-Defined in: [annotations/navigationTypes.ts:101](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/navigationTypes.ts#L101)
+Defined in: [annotations/navigationTypes.ts:101](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/navigationTypes.ts#L101)
 
 Where `actions.revealRow` showed a row.
 
@@ -23,7 +23,7 @@ if (shown === null) console.log('The filters hide that row');
 
 > **column**: `string`
 
-Defined in: [annotations/navigationTypes.ts:105](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/navigationTypes.ts#L105)
+Defined in: [annotations/navigationTypes.ts:105](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/navigationTypes.ts#L105)
 
 The column brought into view, where the cursor is when it moved.
 
@@ -33,6 +33,6 @@ The column brought into view, where the cursor is when it moved.
 
 > **row**: `number`
 
-Defined in: [annotations/navigationTypes.ts:103](https://github.com/jeyabbalas/data-table/blob/44bf706e0d82e55f8f89bb702adb212ac6cf2cfc/src/annotations/navigationTypes.ts#L103)
+Defined in: [annotations/navigationTypes.ts:103](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/navigationTypes.ts#L103)
 
 The row's 0-based position in the view, as filtered and sorted.

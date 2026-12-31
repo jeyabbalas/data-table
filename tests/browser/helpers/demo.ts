@@ -194,14 +194,26 @@ export async function installProbes(page: Page): Promise<void> {
 }
 
 /**
- * Navigate to the demo and wait for it to settle: the "Open file" button is
- * disabled while the demo restores a saved session.
+ * Navigate to the demo and wait for it to settle. The demo restores a saved
+ * session at startup, with its load controls disabled meanwhile, and drops a
+ * file picked then. "Open file" is enabled before that too, while the demo
+ * opens its storage, so this waits for it to have been disabled, and to be
+ * enabled again.
  */
 export async function openDemo(page: Page): Promise<void> {
   await installProbes(page);
+  await page.addInitScript(() => {
+    new MutationObserver((records) => {
+      if (records.some((r) => (r.target as Element).id === 'open-file-btn')) {
+        (window as unknown as { __dtStarted?: boolean }).__dtStarted = true;
+      }
+    }).observe(document, { attributes: true, attributeFilter: ['disabled'], subtree: true });
+  });
   await page.goto('./');
   await page.waitForFunction(
-    () => document.querySelector<HTMLButtonElement>('#open-file-btn')?.disabled === false,
+    () =>
+      (window as unknown as { __dtStarted?: boolean }).__dtStarted === true &&
+      document.querySelector<HTMLButtonElement>('#open-file-btn')?.disabled === false,
     undefined,
     { timeout: 90_000 },
   );

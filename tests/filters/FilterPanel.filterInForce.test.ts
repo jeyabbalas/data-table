@@ -14,8 +14,9 @@ import type { ColumnSchema, Filter } from '@/core/types';
 import { mapDuckDBType } from '@/data/SchemaDetector';
 import { FilterPanel } from '@/filters/FilterPanel';
 
+const query = vi.fn().mockResolvedValue([]);
 const bridge = {
-  query: vi.fn().mockResolvedValue([]),
+  query,
   initialize: vi.fn().mockResolvedValue(undefined),
   loadData: vi.fn(),
   destroy: vi.fn(),
@@ -444,14 +445,16 @@ describe('Apply on controls that make no filter, over a filter in force', () => 
     ['UUID', 'exact', '3f33', { type: 'point', column: c, value: UUIDS[0]! }],
   ] as [string, string, string, Filter][])(
     'keeps it over a %s that is no %s, %s',
-    (type, mode, typed, filter) => {
+    async (type, mode, typed, filter) => {
+      // DuckDB's answer on a regex; the UUID is checked in the panel.
+      query.mockRejectedValueOnce(new Error('Invalid Input Error: missing ]: [a'));
       open(type, filter);
       all<HTMLSelectElement>('select')[0]!.value = mode;
       const box = boxes()[0]!;
       box.value = typed;
       apply();
+      await vi.waitFor(() => expect(box.validationMessage).not.toBe(''));
       expect(state.filters.get()).toEqual([filter]);
-      expect(box.validationMessage).not.toBe('');
       // Typing takes the message away, and an empty box the filter.
       box.value = '';
       box.dispatchEvent(new Event('input'));

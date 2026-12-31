@@ -90,7 +90,7 @@ export const CHIP_VALUE_MAX_LENGTH = 60;
  * are graphemes where the runtime has `Intl.Segmenter`, so an emoji sequence
  * or a letter with its accent is never split, else code points.
  */
-function shortenText(text: string, max: number): string {
+export function shortenText(text: string, max: number): string {
   // A string's UTF-16 length is never below its count of characters.
   if (text.length <= max) return text;
   const segmenter = graphemeSegmenter();

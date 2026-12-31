@@ -14,8 +14,8 @@ import type { TableState } from '../core/State';
 import { type Strings, defaultStrings } from '../core/Strings';
 import type { ColumnSchema } from '../core/types';
 import { outlinedColumnType } from '../nested/typeOutline';
-import { CHIP_VALUE_MAX_LENGTH, formatFilter } from './FilterChip';
-import type { Filter } from './FilterTypes';
+import { CHIP_VALUE_MAX_LENGTH, formatFilter, shortenText } from './FilterChip';
+import type { Filter, PatternFilter } from './FilterTypes';
 import { readTypedNumber } from './typedNumbers';
 
 /**
@@ -34,6 +34,9 @@ export interface FilterPanelFieldOptions {
  * column's values.
  */
 type ControlsFilter = Filter | null | 'incomplete';
+
+/** How much of DuckDB's reason for refusing a regex the browser's bubble shows. */
+const REASON_MAX_LENGTH = 120;
 
 /** Whether a range's bound is an open end, `±Infinity`. */
 function isOpen(bound: unknown): boolean {
@@ -483,11 +486,50 @@ export class FilterPanelField {
     // Build type-specific filter
     const filter = this.buildTypeFilter();
     if (filter === 'incomplete') return;
-    if (filter) {
+    if (filter?.type === 'pattern' && filter.mode === 'regex') {
+      void this.applyRegex(filter);
+    } else if (filter) {
       this.setFilter(filter);
     } else {
       this.removeFilter();
     }
+  }
+
+  /**
+   * Apply a regex filter once DuckDB, which runs it, has read its pattern, or
+   * say at the box what DuckDB says is wrong with it. An answer that comes
+   * after the user changed a control, or after the column's filter or the
+   * table changed, is no answer to what is there now, and does nothing. One
+   * that comes after the panel closed or went on to another column still
+   * applies the filter the user asked for.
+   */
+  private async applyRegex(filter: PatternFilter): Promise<void> {
+    const table = () => this.state.baseTableName.get() ?? this.state.tableName.get();
+    const asked = [this.controlsState(), this.filterInForce(), table()];
+    const error = await this.actions.regexError(filter.pattern);
+
+    const now = [this.controlsState(), this.filterInForce(), table()];
+    if (this.actions.isDestroyed() || asked.some((was, i) => was !== now[i])) return;
+    if (error === null) this.setFilter(filter);
+    else if (!this.destroyed) {
+      this.refuseInput(this.boxes()[0], this.regexMessage(filter.pattern, error));
+    }
+  }
+
+  /** What to say of `pattern`, which DuckDB refused with `error`. */
+  private regexMessage(pattern: string, error: string): string {
+    const v = this.messages.filters.validation;
+    const reason = /^Invalid Input Error: (.*)/.exec(error)?.[1];
+    // Not about the pattern: DuckDB did not get to read it.
+    if (reason === undefined) return error;
+    // RE2 has none of these. Its words for them, "invalid perl operator: (?=",
+    // say less, and "(?<" may also open a named group.
+    const isUnsupported =
+      /^invalid (?:perl operator: \(\?[=!]|escape sequence: \\[1-9])/.test(reason) ||
+      (reason === 'invalid perl operator: (?<' && /\(\?<[=!]/.test(pattern));
+    if (isUnsupported) return v.regexUnsupported;
+    // Some reasons quote the whole pattern.
+    return `${v.regexInvalid}: ${shortenText(reason, REASON_MAX_LENGTH)}`;
   }
 
   private setFilter(filter: Filter): void {
@@ -608,22 +650,10 @@ export class FilterPanelField {
 
     if (!value) return null;
 
-    // Validate regex before sending to DuckDB
-    if (mode === 'regex') {
-      const v = this.messages.filters.validation;
-      // Defense-in-depth: cap regex length to prevent expensive compilation
-      if (value.length > 1000) {
-        return this.refuseInput(input, v.regexTooLong);
-      }
-      // Block RE2-unsupported features (DuckDB uses RE2, not JavaScript RegExp)
-      if (/\(\?[=!<]|\\[1-9]/.test(value)) {
-        return this.refuseInput(input, v.regexUnsupported);
-      }
-      try {
-        new RegExp(value);
-      } catch {
-        return this.refuseInput(input, v.regexInvalid);
-      }
+    // Only the length is checked here, to spare DuckDB an expensive pattern:
+    // what reads as a regex is for DuckDB to say, in applyRegex().
+    if (mode === 'regex' && value.length > 1000) {
+      return this.refuseInput(input, this.messages.filters.validation.regexTooLong);
     }
 
     const col = this.column.name;

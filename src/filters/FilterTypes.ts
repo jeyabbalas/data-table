@@ -167,8 +167,10 @@ export interface NullFilter {
  * String-pattern filter on a categorical column. The {@link mode} value picks
  * the comparison: `contains` / `starts` / `ends` use case-insensitive
  * substring matching; `regex` runs the pattern through DuckDB's RE2 engine
- * (linear-time, ReDoS-resistant). The `pattern` field is a literal user
- * string; SQL escaping is handled internally.
+ * (linear-time, ReDoS-resistant), and nowhere else: the page never runs it.
+ * The `pattern` field is a literal user string; SQL escaping is handled
+ * internally. The filter panel has DuckDB check a pattern before it applies
+ * it; one added in code that DuckDB cannot read fails the table's queries.
  */
 export interface PatternFilter {
   type: 'pattern';

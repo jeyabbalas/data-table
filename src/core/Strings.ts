@@ -159,6 +159,7 @@ export interface Strings {
     validation: {
       regexTooLong: string;
       regexUnsupported: string;
+      /** Followed by `: ` and DuckDB's reason, which is in English. */
       regexInvalid: string;
       uuidInvalid: string;
     };

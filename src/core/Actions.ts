@@ -32,7 +32,7 @@ import {
   isAnnotationSeverity,
 } from '../filters/annotatedFilters';
 import type { FilterPresetManager } from '../filters/FilterPresets';
-import { filtersToWhereClause, quoteIdentifier } from '../filters/FilterSQL';
+import { filtersToWhereClause, formatSQLValue, quoteIdentifier } from '../filters/FilterSQL';
 import { normalizeRestoredFilters } from '../filters/restoredFilters';
 import { numbersThatFit } from '../filters/typedNumbers';
 import { restoreStateFromSnapshot } from '../persistence/serialization';
@@ -1816,6 +1816,23 @@ export class StateActions {
    */
   getRawSQLFilters(): RawSQLFilter[] {
     return this.state.filters.get().filter((f): f is RawSQLFilter => f.type === 'raw-sql');
+  }
+
+  /**
+   * What DuckDB says is wrong with `pattern` as a regular expression, or
+   * `null` when it takes it. DuckDB reads one by RE2's rules, which are not
+   * JavaScript's. It only compiles the pattern here, and reads no table.
+   *
+   * @internal
+   */
+  async regexError(pattern: string): Promise<string | null> {
+    this.throwIfDestroyed('regexError');
+    try {
+      await this.bridge.query(`SELECT regexp_matches('', ${formatSQLValue(pattern)})`);
+      return null;
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
   }
 
   /**

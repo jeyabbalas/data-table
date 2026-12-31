@@ -110,7 +110,8 @@ Every filter has a `type` discriminator and a `column` field; the rest varies.
 ```
 
 - `contains` / `starts` / `ends` translate to `ILIKE` with escaped wildcards, so they ignore case.
-- `regex` runs DuckDB's `regexp_matches` — full POSIX syntax minus backreferences and lookarounds.
+- `regex` runs DuckDB's `regexp_matches`, whose syntax is [RE2's](https://github.com/google/re2/wiki/Syntax), not JavaScript's: `(?i)smith` and `[[:alpha:]]` work, backreferences and lookarounds do not. No pattern can freeze the page: only DuckDB runs it, in its worker, in linear time.
+- The filter panel has DuckDB read a regex before it applies it, and shows DuckDB's reason when it refuses one. `addFilter` checks nothing: a pattern DuckDB cannot read fails the table's queries until the filter goes.
 - Every mode matches the column's text, `CAST(col AS VARCHAR)`, so a pattern works on numbers, dates and nested columns too.
 
 ### 7. `raw-sql` — custom WHERE fragment

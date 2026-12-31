@@ -49,7 +49,9 @@ const errors = (page: Page) => page.evaluate(() => (window as unknown as SpecWin
 
 test('a session too large to store is reported once, and saved again once it can be', async ({
   page,
+  browserName,
 }) => {
+  test.skip(browserName !== 'chromium', 'Firefox and WebKit store a value of this size');
   await page.goto(PAGE);
   await mount(page);
   // One long text, which costs less here than ten million vector values.

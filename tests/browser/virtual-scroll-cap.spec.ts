@@ -138,7 +138,9 @@ test('height-capped scroller reaches the true last row of a 2M-row dataset', asy
   });
   expect(atBottom.end).toBe(TOTAL_ROWS);
   expect(atBottom.lastRowBottom).not.toBeNull();
-  expect(Math.abs(atBottom.lastRowBottom! - atBottom.containerBottom)).toBeLessThanOrEqual(1);
+  // Within a pixel, and in Firefox a little over: it lays out so tall an
+  // element to the nearest sixteenth of a pixel or so.
+  expect(Math.abs(atBottom.lastRowBottom! - atBottom.containerBottom)).toBeLessThan(1.1);
 
   // (3) scrollToRow lands exactly on an arbitrary deep index.
   await page.evaluate(() => {

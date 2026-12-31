@@ -220,8 +220,17 @@ async function readCacheRow(page: Page, tableName: string): Promise<CacheRow | n
   }, tableName);
 }
 
+/** Skip the rest of the test where the refresh cache cannot hold a file. */
+function skipWithoutBlobStorage(page: Page): void {
+  test.skip(
+    page.context().browser()?.browserType().name() === 'webkit',
+    'WebKit stores no Blob in the temporary profile Playwright gives it',
+  );
+}
+
 /** The refresh cache's row for `tableName`, once the demo has written it. */
 async function cacheRow(page: Page, tableName: string): Promise<CacheRow> {
+  skipWithoutBlobStorage(page);
   await expect.poll(() => readCacheRow(page, tableName), { timeout: 30_000 }).not.toBeNull();
   return (await readCacheRow(page, tableName))!;
 }
@@ -437,6 +446,7 @@ test('shows the loading file, not the last dataset, until the load ends', async 
 });
 
 test('offers to forget a cached dataset it cannot restore', async ({ page }) => {
+  skipWithoutBlobStorage(page);
   await watchInjection(page);
   await openDemo(page);
   const sourceName = '<img src="x" alt="">.parquet';

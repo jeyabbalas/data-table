@@ -602,7 +602,9 @@ function readClipboard(page: Page): Promise<string> {
 test('Copy JSON puts the whole value on the clipboard as standard JSON, and says so', async ({
   page,
   context,
+  browserName,
 }) => {
+  test.skip(browserName !== 'chromium', 'only Chromium lets a test read the clipboard');
   test.slow();
   const errors = watchConsoleErrors(page);
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);

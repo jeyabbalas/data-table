@@ -18,6 +18,11 @@ import { HOST_ID, type TestWindow, mountTable } from './helpers/table';
 
 const BEFORE = 'what was on the clipboard before';
 
+test.skip(
+  ({ browserName }) => browserName !== 'chromium',
+  'only Chromium has the permission that lets a test read the clipboard',
+);
+
 test.beforeEach(async ({ context, page }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await mountTable(page, { columns: 4, rows: 20 });

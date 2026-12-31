@@ -310,6 +310,47 @@ test('the keyboard sees each chip whole: Tab in, the arrows, and the wrap', asyn
   expect(row.left).toBe(0);
 });
 
+test('rows that scroll are no tab stops of their own', async ({ page }) => {
+  await mountTable(page, { columns: 300, width: 1000, height: 600 });
+  await page.evaluate((host) => {
+    const before = document.createElement('input');
+    before.id = 'before';
+    document.getElementById(host)!.before(before);
+  }, HOST_ID);
+  await hide(
+    page,
+    Array.from({ length: 50 }, (_, i) => col(i + 10)),
+  );
+  await page.evaluate(
+    (columns) => {
+      const { actions } = (window as unknown as TestWindow).__dt;
+      for (const column of columns) actions.addFilter({ type: 'not-null', column });
+    },
+    Array.from({ length: 14 }, (_, i) => col(i + 100)),
+  );
+  await settle(page);
+  expect((await strip(page, 'hidden')).max).toBeGreaterThan(0);
+  expect((await strip(page, 'filter')).max).toBeGreaterThan(0);
+
+  await page.locator('#before').focus();
+  const stops: string[] = [];
+  for (let i = 0; i < 9; i++) {
+    await page.keyboard.press('Tab');
+    const stop = await page.evaluate(
+      () => (document.activeElement?.closest('.dt-root') && document.activeElement.className) || '',
+    );
+    if (!stop) break;
+    stops.push(stop.split(' ')[0]!);
+  }
+  expect(stops).toEqual([
+    'dt-filter-expression-btn',
+    'dt-grid',
+    'dt-header-scroll',
+    'dt-body-scroll',
+    'dt-hidden-chip-restore',
+  ]);
+});
+
 test('the filter bar glides to a new filter, and stays put when one changes or goes', async ({
   page,
 }) => {

@@ -374,6 +374,16 @@ describe('HiddenColumnsGutter', () => {
       gutter.destroy();
     });
 
+    it('is not the row that scrolls, which Firefox would make a stop of its own', () => {
+      const gutter = mount();
+      const row = gutter.getElement().querySelector<HTMLElement>('.dt-hidden-scroll')!;
+      expect(row.getAttribute('tabindex')).toBe('-1');
+      actions.hideColumn('name');
+      actions.showColumn('name');
+      expect(row.getAttribute('tabindex')).toBe('-1');
+      gutter.destroy();
+    });
+
     it('keeps focus in the gutter in a shadow root when a chip restores itself away', () => {
       const gutter = mount();
       const shadow = intoShadowRoot(gutter.getElement());

@@ -542,6 +542,16 @@ describe('FilterBar', () => {
       bar.destroy();
     });
 
+    it('is not the row that scrolls, which Firefox would make a stop of its own', () => {
+      const bar = mount();
+      const row = bar.getElement().querySelector<HTMLElement>('.dt-filter-scroll')!;
+      expect(row.getAttribute('tabindex')).toBe('-1');
+      actions.addFilter({ type: 'point', column: 'color', value: 'blue' });
+      actions.removeFilter('color');
+      expect(row.getAttribute('tabindex')).toBe('-1');
+      bar.destroy();
+    });
+
     it('keeps focus in the bar in a shadow root when a chip removes itself', () => {
       const bar = mount();
       const shadow = intoShadowRoot(bar.getElement());

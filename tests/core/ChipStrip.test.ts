@@ -204,6 +204,26 @@ describe('ChipStrip', () => {
     });
   });
 
+  describe('keepScroll()', () => {
+    it('puts the row back where it was when the rebuild moved it', () => {
+      layout.scrollLeft = 150;
+      strip.keepScroll(() => {
+        // As WebKit does when it loses chips that hold an icon.
+        layout.scrollLeft = 0;
+      });
+      expect(layout.scrollLeft).toBe(150);
+    });
+
+    it('goes no further than the chips left', () => {
+      layout.scrollLeft = 150;
+      strip.keepScroll(() => {
+        scroller.querySelector('.row')!.replaceChildren();
+        layout.scrollLeft = 0;
+      });
+      expect(layout.scrollLeft).toBe(0);
+    });
+  });
+
   describe('focus', () => {
     it('reveals the chip of a control that takes keyboard focus', () => {
       const button = chips.get('c5')!.querySelector('button')!;

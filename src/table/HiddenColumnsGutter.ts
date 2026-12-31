@@ -75,6 +75,7 @@ export class HiddenColumnsGutter {
     // whole chip, name and all, clear of the sticky "Show all".
     this.roving = new RovingTabindex(this.element, {
       orientation: 'horizontal',
+      controlSelector: 'button',
       reveal: (control) => this.strip.reveal(control),
     });
 
@@ -107,6 +108,9 @@ export class HiddenColumnsGutter {
     // toolbar's one tab stop is always inside it (see ChipStrip).
     const scroll = document.createElement('div');
     scroll.className = `${this.prefix}-hidden-scroll`;
+    // A scroller that overflows is a tab stop of its own in Firefox, which
+    // `tabindex="-1"` prevents. The roving stop is told to pass over it.
+    scroll.tabIndex = -1;
 
     const chips = document.createElement('div');
     chips.className = `${this.prefix}-hidden-chips`;
@@ -144,7 +148,7 @@ export class HiddenColumnsGutter {
     const stopColumn = this.columnOf(this.roving.getActiveControl());
     const before = this.hidden;
 
-    this.render();
+    this.strip.keepScroll(() => this.render());
 
     const after = this.hidden ?? [];
     const afterSet = new Set(after);

@@ -120,6 +120,16 @@ export class ChipStrip {
   }
 
   /**
+   * Run `render`, which rebuilds the chips, and leave the row where it was:
+   * WebKit puts it back at its start when the chips it loses hold an icon.
+   */
+  keepScroll(render: () => void): void {
+    const left = this.scroller.scrollLeft;
+    render();
+    if (this.scroller.scrollLeft !== left) this.scroller.scrollLeft = left;
+  }
+
+  /**
    * Note the chips a render has just added. At the next frame the row
    * scrolls, smoothly, to show the last of them in it, the right-most on a
    * left-to-right page, and does not move when that chip is in view. The

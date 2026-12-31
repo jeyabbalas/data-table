@@ -54,6 +54,52 @@ export async function copyToClipboard(data: string, format: 'text' | 'html'): Pr
   }
 }
 
+/** How many copies {@link writeWhenRead} has started: the last is the one that counts. */
+let copiesStarted = 0;
+
+/**
+ * Write text that is still being read. Safari up to 26.4 allows a clipboard
+ * write only while the click or key press that asked is being handled, and
+ * Firefox and newer Safaris for about five seconds after it: a write after
+ * the read's await fails with `NotAllowedError`. A `ClipboardItem` given the
+ * promise starts the write now, and takes the text when it comes. Without
+ * `ClipboardItem`, or when that write fails (an engine that takes no
+ * promise in one), the text is written once it is read; a read that failed
+ * fails the copy with its own reason, and leaves the clipboard as it is.
+ *
+ * Call it before the first `await` of the click or key press.
+ *
+ * A copy still being read gives way to a newer one, and resolves without
+ * writing: Firefox and Safari cancel its write when the newer one starts,
+ * and to write it again would cancel the newer one in turn.
+ *
+ * @internal
+ */
+export function writeWhenRead(text: Promise<string>): Promise<void> {
+  const copy = ++copiesStarted;
+  const overtaken = (): boolean => copy !== copiesStarted;
+  const once = (): Promise<void> =>
+    text.then((value) => (overtaken() ? undefined : copyToClipboard(value, 'text')));
+  const clipboard = navigator.clipboard;
+  if (typeof ClipboardItem !== 'function' || typeof clipboard?.write !== 'function') return once();
+  const blob = text.then((value) => {
+    if (overtaken()) throw new Error('A newer copy has started');
+    return new Blob([value], { type: 'text/plain' });
+  });
+  // Seen here: a read that failed is told by `once`, never left unhandled.
+  blob.catch(() => undefined);
+  let written: Promise<void>;
+  try {
+    written = clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
+  } catch (err) {
+    written = Promise.reject(err);
+  }
+  return written.then(() => undefined, once);
+}
+
+/** Thrown inside a copy that has no row to write, so that it writes nothing. */
+class NothingToCopy extends Error {}
+
 /**
  * Copy specific rows from the table to the clipboard as TSV.
  *
@@ -69,6 +115,12 @@ export async function copyToClipboard(data: string, format: 'text' | 'html'): Pr
  * A DATE or TIMESTAMP is written in the form spreadsheets read, a space
  * between date and time (`2024-01-02 03:04:05`); a TIMESTAMP WITH TIME
  * ZONE keeps its `Z`, which some spreadsheets show as text.
+ *
+ * Call it while a click or a key press is being handled, before any `await`:
+ * Safari up to 26.4 takes no later write, and other browsers stop taking one
+ * after a few seconds. The time DuckDB needs to read the rows does not count.
+ * A call made before an earlier one has finished takes its place: the
+ * earlier one resolves without writing.
  *
  * @param rows   - 0-based row indices (into the sorted/filtered view) to
  *   copy; an index past the view's last row copies nothing
@@ -103,7 +155,8 @@ export async function copyRowsToClipboard(
   const columns = resolveColumns([...new Set(state.visibleColumns.get())], context);
   if (columns.length === 0) return;
 
-  const tsv = await exportToCSV(
+  // Not awaited: the write has to start first (see `writeWhenRead`).
+  const rowsRead = exportToCSV(
     tableName,
     {
       scope: 'selected',
@@ -113,11 +166,18 @@ export async function copyRowsToClipboard(
       nullValue: '',
     },
     context,
-  );
+  ).then((tsv) => {
+    // The header alone, as `exportToCSV` writes it: no row of the view among
+    // `rows`, which a filter change can leave a selection with.
+    if (tsv === columns.map((name) => escapeCSVField(name, '\t')).join('\t')) {
+      throw new NothingToCopy();
+    }
+    return tsv;
+  });
 
-  // The header alone, as `exportToCSV` writes it: no row of the view among
-  // `rows`, which a filter change can leave a selection with.
-  if (tsv === columns.map((name) => escapeCSVField(name, '\t')).join('\t')) return;
-
-  await copyToClipboard(tsv, 'text');
+  try {
+    await writeWhenRead(rowsRead);
+  } catch (error) {
+    if (!(error instanceof NothingToCopy)) throw error;
+  }
 }

@@ -34,7 +34,7 @@ import { type Strings, defaultStrings } from '../core/Strings';
 import type { ColumnSchema } from '../core/types';
 import { type CellJson, fetchCellJson } from '../data/cellValue';
 import type { WorkerBridge } from '../data/WorkerBridge';
-import { copyToClipboard } from '../export/Clipboard';
+import { copyToClipboard, writeWhenRead } from '../export/Clipboard';
 import {
   type JsonLeafKind,
   type NestedExtractKind,
@@ -971,31 +971,6 @@ export class ValueInspector {
 
 /** A copy that did not happen, for the reason its message tells the user. */
 class CopyFailure extends Error {}
-
-/**
- * Write text that is still being read. Safari allows a clipboard write only
- * while the click or key press that asked is being handled: a write after
- * the read's await fails with `NotAllowedError`. A `ClipboardItem` given the
- * promise starts the write now, and takes the text when it comes. Without
- * `ClipboardItem`, or when that write fails (an engine that takes no
- * promise in one), the text is written once it is read; a read that failed
- * fails the copy with its own reason.
- */
-function writeWhenRead(text: Promise<string>): Promise<void> {
-  const once = (): Promise<void> => text.then((value) => copyToClipboard(value, 'text'));
-  const clipboard = navigator.clipboard;
-  if (typeof ClipboardItem !== 'function' || typeof clipboard?.write !== 'function') return once();
-  const blob = text.then((value) => new Blob([value], { type: 'text/plain' }));
-  // Seen here: a read that failed is told by `once`, never left unhandled.
-  blob.catch(() => undefined);
-  let written: Promise<void>;
-  try {
-    written = clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
-  } catch (err) {
-    written = Promise.reject(err);
-  }
-  return written.then(() => undefined, once);
-}
 
 /**
  * The JSON nodes of a value cut short that the cut may run through: the

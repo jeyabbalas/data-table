@@ -292,7 +292,9 @@ test('the derived column edit panel shows why a name or an expression cannot be 
 test('the export dialog shows why a copy failed', async ({ page }) => {
   await mountTable(page, { columns: 6, rows: 5 });
   await page.evaluate(() => {
-    navigator.clipboard.writeText = () => Promise.reject(new Error('Clipboard blocked'));
+    const refuse = () => Promise.reject(new Error('Clipboard blocked'));
+    navigator.clipboard.write = refuse;
+    navigator.clipboard.writeText = refuse;
     (window as unknown as TestWindow).__dt.openExportDialog();
   });
   const dialog = page.locator('.dt-export-backdrop--open');

@@ -179,8 +179,8 @@
    with --dt-text-secondary / -tertiary left the white label at 1.47:1 and
    1.85:1 in dark. A surface plus its own ink is legible in both schemes, and
    hover repeats it so the button stops responding while the export runs. */
-.dt-export-btn--loading,
-.dt-export-btn--loading:hover {
+button.dt-export-btn--loading,
+button.dt-export-btn--loading:hover {
   background: var(--dt-bg-tertiary);
   border-color: var(--dt-border);
   color: var(--dt-text-secondary);

@@ -301,3 +301,53 @@ test.describe('color-scheme', () => {
     expect(await schemeOf(page, '.dt-root')).toBe('dark');
   });
 });
+
+test('the filled buttons stay filled under a reset that empties [type=button]', async ({
+  page,
+}) => {
+  await mountIn(page, 'page', { presets: true });
+  // Tailwind's preflight up to 3.4.1, loaded after the library's stylesheet.
+  await page.addStyleTag({
+    content: `button, [type='button'], [type='reset'], [type='submit'] {
+      -webkit-appearance: button; background-color: transparent; background-image: none;
+    }`,
+  });
+  const fills: Record<string, string> = {};
+  const read = async (selector: string) => {
+    const button = page.locator(selector).first();
+    await expect(button).toBeVisible();
+    fills[selector] = await button.evaluate((el) => {
+      el.style.transition = 'none';
+      return getComputedStyle(el).backgroundColor;
+    });
+  };
+  const primary = 'rgb(37, 99, 235)';
+
+  await page.locator('.dt-col-header[data-column="val"]').hover();
+  await page.locator('.dt-col-header[data-column="val"] .dt-col-filter-btn').click();
+  await read('.dt-filter-field-apply');
+  await closeLayer(page, '.dt-filter-panel');
+  await page.locator('.dt-filter-presets-btn').click();
+  await read('.dt-filter-preset-save-btn');
+  await closeLayer(page, '.dt-filter-preset-panel');
+  await page.locator('.dt-filter-expression-btn').click();
+  await read('.dt-sql-filter-modal-apply');
+  await closeLayer(page, '.dt-sql-filter-modal-dialog');
+  await page.locator('.dt-add-column-btn').click();
+  await read('.dt-derived-modal-create');
+  await closeLayer(page, '.dt-derived-modal-dialog');
+  await page.evaluate(() => (window as unknown as HostWindow).__dt.openExportDialog());
+  await read('.dt-export-btn');
+  expect(Object.keys(fills)).toHaveLength(5);
+  expect(fills).toEqual(
+    Object.fromEntries(Object.keys(fills).map((selector) => [selector, primary])),
+  );
+
+  // While an export runs, the button shows that it is busy, not its fill.
+  await page
+    .locator('.dt-export-btn')
+    .first()
+    .evaluate((el) => el.classList.add('dt-export-btn--loading'));
+  await read('.dt-export-btn');
+  expect(fills['.dt-export-btn']).toBe('rgb(243, 244, 246)');
+});

@@ -6,6 +6,8 @@
  */
 
 import type { StateActions } from '../core/Actions';
+import { isCompositionKey } from '../core/composition';
+import { ConfigurationError } from '../core/errors';
 import { nextInstanceId } from '../core/instanceId';
 import { ModalHost } from '../core/ModalHost';
 import type { TableState } from '../core/State';
@@ -141,7 +143,7 @@ export class FilterPresetPanel {
     this.nameInput.placeholder = this.messages.presets.namePlaceholder;
     this.nameInput.addEventListener('input', () => this.updateSaveButtonState());
     this.nameInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !this.saveBtn.disabled) {
+      if (e.key === 'Enter' && !isCompositionKey(e) && !this.saveBtn.disabled) {
         this.handleSave();
       }
     });
@@ -310,14 +312,29 @@ export class FilterPresetPanel {
     const description = this.descriptionInput.value.trim() || undefined;
     const sortColumns = this.state.sortColumns.get();
 
-    this.presetManager.save(
-      name,
-      filters,
-      sortColumns.length > 0 ? sortColumns : undefined,
-      description,
-    );
+    try {
+      this.presetManager.save(
+        name,
+        filters,
+        sortColumns.length > 0 ? sortColumns : undefined,
+        description,
+      );
+    } catch (error) {
+      // Most often the name is taken. What was typed stays, to be changed.
+      const isTaken = error instanceof ConfigurationError && error.code === 'PRESET_DUPLICATE_NAME';
+      this.showImportStatus(
+        isTaken
+          ? this.messages.presets.duplicateName(name)
+          : error instanceof Error
+            ? error.message
+            : String(error),
+        'warning',
+      );
+      return;
+    }
 
-    // Clear inputs after successful save
+    // Clear inputs after successful save, and what an earlier one was told
+    this.clearImportStatus();
     this.nameInput.value = '';
     this.descriptionInput.value = '';
     this.updateSaveButtonState();
@@ -392,9 +409,9 @@ export class FilterPresetPanel {
 
   /**
    * Say that `refused` presets hold raw SQL, beneath what became of the
-   * others, if any. It stays until the next status or until the panel closes:
-   * it takes longer to read than a count, and nothing in the list shows that
-   * a preset is missing.
+   * others, if any. It stays until the next status, a save, or until the
+   * panel closes: it takes longer to read than a count, and nothing in the
+   * list shows that a preset is missing.
    */
   private showRawSQLRefused(imported: number, otherErrors: number, refused: number): void {
     const m = this.messages.presets;

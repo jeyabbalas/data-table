@@ -238,6 +238,8 @@ export interface Strings {
      * import, as the `presets: { allowRawSQL }` option is off.
      */
     importRawSQLRefused: (refused: number) => string;
+    /** Said when a preset is saved under a name another one has. */
+    duplicateName: (name: string) => string;
     /** Said of a preset in the list that holds a raw SQL filter. */
     holdsRawSQL: string;
   };
@@ -928,6 +930,7 @@ export const defaultStrings: Strings = {
       refused === 1
         ? 'Not imported: 1 preset that holds an SQL expression, which this app does not allow'
         : `Not imported: ${refused} presets that hold an SQL expression, which this app does not allow`,
+    duplicateName: (name) => `A preset named "${name}" already exists`,
     holdsRawSQL: 'Holds an SQL expression',
   },
 

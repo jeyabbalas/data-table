@@ -180,6 +180,7 @@ export const frenchMessages: DeepPartial<Strings> = {
       refused === 1
         ? "Non importé : 1 préréglage contenant une expression SQL, que cette application n'autorise pas"
         : `Non importés : ${refused} préréglages contenant une expression SQL, que cette application n'autorise pas`,
+    duplicateName: (name) => `Un préréglage nommé « ${name} » existe déjà`,
     holdsRawSQL: 'Contient une expression SQL',
   },
 

@@ -106,6 +106,10 @@ A load applies via `actions.loadFilterPreset()`, which replaces the entire
 filter list (and optionally sort) inside a single undo step. Ctrl/Cmd-Z
 then restores the whole pre-load state, not filter by filter.
 
+Names are unique. `save` and `rename` throw a `ConfigurationError` coded
+`PRESET_DUPLICATE_NAME` for a name another preset has; the panel says so
+instead, and keeps what the user typed.
+
 ## Subscribing to changes
 
 `manager.presets` is a `Signal<FilterPreset[]>`. Subscribe for reactive
@@ -194,7 +198,7 @@ const { imported, errors, rawSQLRefused = 0 } = manager.importFromJSON(json);
 if (rawSQLRefused > 0) console.warn('Holds SQL, not imported:', errors);
 ```
 
-The panel says so too, until the next import or until it closes.
+The panel says so too, until the next import or save, or until it closes.
 
 ### Allowing raw SQL
 

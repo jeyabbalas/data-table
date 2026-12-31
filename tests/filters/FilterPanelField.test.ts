@@ -419,6 +419,25 @@ describe('FilterPanelField', () => {
       originalType: 'VARCHAR',
     };
 
+    it('applies on Enter, but not on the one that accepts a composed word', () => {
+      const field = createField(strColumn, state, actions);
+      const input = field.getElement().querySelector<HTMLInputElement>('input[type="text"]')!;
+      input.value = '東京';
+      const enter = (init: KeyboardEventInit) => {
+        const event = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, ...init });
+        input.dispatchEvent(event);
+        return event;
+      };
+      expect(enter({ isComposing: true }).defaultPrevented).toBe(false);
+      // Safari's, which comes after the composition has ended.
+      expect(enter({ keyCode: 229 }).defaultPrevented).toBe(false);
+      expect(state.filters.get()).toEqual([]);
+
+      expect(enter({ keyCode: 13 }).defaultPrevented).toBe(true);
+      expect(state.filters.get()).toHaveLength(1);
+      field.destroy();
+    });
+
     it('should build pattern filter for "contains" mode', () => {
       const field = createField(strColumn, state, actions);
       const el = field.getElement();

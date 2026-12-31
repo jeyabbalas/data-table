@@ -9,6 +9,7 @@
  */
 
 import type { StateActions } from '../core/Actions';
+import { isCompositionKey } from '../core/composition';
 import { isTimeWithTimeZone } from '../core/duckdbType';
 import type { TableState } from '../core/State';
 import { type Strings, defaultStrings } from '../core/Strings';
@@ -200,7 +201,7 @@ export class FilterPanelField {
   private wireInput(input: HTMLInputElement): void {
     input.addEventListener('input', () => this.acceptInput(input));
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' && !isCompositionKey(e)) {
         e.preventDefault();
         this.applyFilter();
       }

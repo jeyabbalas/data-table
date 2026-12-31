@@ -366,6 +366,81 @@ describe('FilterPresetPanel', () => {
   });
 
   // ==========================================
+  // Saving: a name that is taken, and words being composed
+  // ==========================================
+
+  describe('saving', () => {
+    const query = <T extends HTMLElement>(selector: string): T =>
+      panel.getElement().querySelector<T>(selector)!;
+    const status = () => query('.dt-filter-preset-import-status');
+    const saveButton = () => query<HTMLButtonElement>('.dt-filter-preset-save-btn');
+    const inputs = () => [
+      ...panel
+        .getElement()
+        .querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+          '.dt-filter-preset-save-section :is(input, textarea)',
+        ),
+    ];
+
+    function type(name: string, description = ''): void {
+      inputs()[0]!.value = name;
+      inputs()[1]!.value = description;
+      inputs()[0]!.dispatchEvent(new Event('input'));
+    }
+
+    const enter = (init: KeyboardEventInit = {}): void => {
+      inputs()[0]!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init }),
+      );
+    };
+
+    beforeEach(() => {
+      state.filters.set([rangeFilter()]);
+      panel.open(anchor);
+    });
+
+    it('says that the name is taken, and keeps what was typed', () => {
+      manager.save('Cheap', [rangeFilter()]);
+      type('Cheap', 'under 100');
+      saveButton().click();
+
+      expect(status().textContent).toBe('A preset named "Cheap" already exists');
+      expect(status().className).toContain('--warning');
+      expect(manager.getPresets()).toHaveLength(1);
+      expect(inputs().map((input) => input.value)).toEqual(['Cheap', 'under 100']);
+
+      // Under another name it saves.
+      type('Cheaper', 'under 100');
+      saveButton().click();
+      expect(manager.getPresets().map((preset) => preset.name)).toEqual(['Cheap', 'Cheaper']);
+      expect(status().textContent).toBe('');
+      expect(inputs().map((input) => input.value)).toEqual(['', '']);
+    });
+
+    it('says why, in the words of the error, when the manager refuses otherwise', () => {
+      vi.spyOn(manager, 'save').mockImplementation(() => {
+        throw new Error('Presets are read-only here');
+      });
+      type('Cheap');
+      enter();
+      expect(status().textContent).toBe('Presets are read-only here');
+      expect(inputs()[0]!.value).toBe('Cheap');
+    });
+
+    it('saves on Enter, but not on the one that accepts a composed word', () => {
+      type('売上');
+      enter({ isComposing: true });
+      // Safari's, which comes after the composition has ended.
+      enter({ keyCode: 229 });
+      expect(manager.getPresets()).toEqual([]);
+      expect(inputs()[0]!.value).toBe('売上');
+
+      enter({ keyCode: 13 });
+      expect(manager.getPresets().map((preset) => preset.name)).toEqual(['売上']);
+    });
+  });
+
+  // ==========================================
   // Import, and what the panel says of it
   // ==========================================
 

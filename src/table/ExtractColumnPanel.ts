@@ -35,6 +35,7 @@
  */
 
 import { takenColumnName } from '../core/columnNames';
+import { isCompositionKey } from '../core/composition';
 import { type DuckDBTypeNode, parseDuckDBType } from '../core/duckdbType';
 import { nextInstanceId } from '../core/instanceId';
 import { ModalHost } from '../core/ModalHost';
@@ -585,9 +586,8 @@ export class ExtractColumnPanel {
     // does Ctrl/Cmd+Enter anywhere. The tree claims Enter on a node that
     // expands, and buttons and the select keep their own.
     this.element.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing || e.altKey || e.shiftKey) {
-        return;
-      }
+      if (e.key !== 'Enter' || e.defaultPrevented || e.altKey || e.shiftKey) return;
+      if (isCompositionKey(e)) return;
       const target = e.target;
       const submits =
         e.ctrlKey ||

@@ -2388,7 +2388,7 @@ export class TableBody {
       // A click on a cell's inspect icon opens the value inspector instead.
       if (this.handleInspectIconClick(rowEl, index, event)) return;
 
-      this.handleRowClick(index, event);
+      this.handleRowClick(rowEl, index, event);
 
       // Set focused cell from clicked cell
       if (this.actions && !this.destroyed) {
@@ -2527,8 +2527,16 @@ export class TableBody {
   /**
    * Handle row click for selection
    */
-  private handleRowClick(index: number, event: MouseEvent): void {
+  private handleRowClick(rowEl: HTMLElement, index: number, event: MouseEvent): void {
     if (!this.actions || this.destroyed) return;
+
+    // The rows take no text selection (`user-select: none`), so a click on one
+    // leaves the text selected on the page as it is, and the copy key would
+    // copy that text. The click is the newer choice: drop the older one, as a
+    // click on ordinary text does. Text selected in this row stays: where an
+    // app's own style lets the rows take one, it is this gesture's.
+    const text = window.getSelection();
+    if (text && !text.isCollapsed && !rowEl.contains(text.anchorNode)) text.removeAllRanges();
 
     // Determine selection mode based on modifier keys
     let mode: 'replace' | 'toggle' | 'range' = 'replace';

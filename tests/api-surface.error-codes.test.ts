@@ -90,12 +90,7 @@ const ALLOWLISTED_LITERAL_CODES = new Set<string>([
 // when the wrapping is expected to land. Keep this list short — drift here
 // becomes consumer-visible promises that the library does not keep.
 // ---------------------------------------------------------------------------
-const ALLOWLISTED_DOCUMENTED_BUT_UNWRAPPED = new Set<string>([
-  // Phase 7 (export deep-dive) is expected to wrap navigator.clipboard
-  // failures with code: 'CLIPBOARD_UNAVAILABLE'. Today the rejection bubbles
-  // unwrapped from src/export/Clipboard.ts; the doc row is forward-looking.
-  'CLIPBOARD_UNAVAILABLE',
-]);
+const ALLOWLISTED_DOCUMENTED_BUT_UNWRAPPED = new Set<string>();
 
 // ---------------------------------------------------------------------------
 // Source walking & extraction.

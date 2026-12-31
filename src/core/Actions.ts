@@ -48,6 +48,7 @@ import {
   QueryError,
   SQLValidationError,
 } from './errors';
+import { randomId } from './randomId';
 import { batch } from './Signal';
 import type { TableState, HiddenColumnInfo } from './State';
 import {
@@ -1758,7 +1759,7 @@ export class StateActions {
         code: 'SQL_SYNTAX',
       });
     }
-    const id = crypto.randomUUID();
+    const id = randomId();
     const filter: RawSQLFilter = {
       type: 'raw-sql',
       column: `__raw_sql_${id}__`,

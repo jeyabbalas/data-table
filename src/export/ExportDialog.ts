@@ -18,12 +18,13 @@
  * dialog.open();
  */
 
+import { ExportError } from '../core/errors';
 import { nextInstanceId } from '../core/instanceId';
 import { ModalHost } from '../core/ModalHost';
 import { effectiveRowCount, type TableState } from '../core/State';
 import { type Strings, defaultStrings } from '../core/Strings';
 import type { WorkerBridge } from '../data/WorkerBridge';
-import { copyToClipboard } from './Clipboard';
+import { writeWhenRead } from './Clipboard';
 import { exportFromState } from './CSVExport';
 import { exportJSONFromState } from './JSONExport';
 import { exportParquetFromState } from './ParquetExport';
@@ -761,53 +762,65 @@ export class ExportDialog {
     this.setExportingState(true);
 
     try {
-      const signal = this.abortController.signal;
-      await this.prepareRows(scope, signal);
-      let result: string;
-
-      const columns = this.getColumnsForExport();
-
-      if (format === 'csv') {
-        result = await exportFromState(
-          this.state,
-          this.bridge,
-          {
-            scope,
-            columns,
-            delimiter: this.delimiterSelect.value,
-            includeHeaders: this.headersCheckbox.checked,
-            nullValue: this.nullValueInput.value,
-          },
-          signal,
-        );
-      } else {
-        result = await exportJSONFromState(
-          this.state,
-          this.bridge,
-          {
-            scope,
-            columns,
-            format: this.jsonFormatSelect.value as 'array' | 'ndjson',
-            pretty: this.jsonPrettyCheckbox.checked,
-          },
-          signal,
-        );
-      }
-
-      await copyToClipboard(result, 'text');
+      // The write starts now, while the click is being handled.
+      await writeWhenRead(this.readForCopy(format, scope, this.abortController.signal));
       this.showCopiedFeedback();
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
         // Silently reset on cancel
       } else {
+        // Without a cause, the page has no clipboard, and no browser's words
+        // for it that the user could read.
+        const noClipboard =
+          error instanceof ExportError &&
+          error.code === 'CLIPBOARD_UNAVAILABLE' &&
+          error.cause === undefined;
         this.showError(
-          error instanceof Error ? error.message : this.messages.export.copyFailedFallback,
+          error instanceof Error && !noClipboard
+            ? error.message
+            : this.messages.export.copyFailedFallback,
         );
       }
     } finally {
       this.abortController = null;
       this.setExportingState(false);
     }
+  }
+
+  /** The text the Copy button puts on the clipboard, by the options chosen. */
+  private async readForCopy(
+    format: 'csv' | 'json',
+    scope: ExportScope,
+    signal: AbortSignal,
+  ): Promise<string> {
+    await this.prepareRows(scope, signal);
+    const columns = this.getColumnsForExport();
+
+    if (format === 'csv') {
+      return exportFromState(
+        this.state,
+        this.bridge,
+        {
+          scope,
+          columns,
+          delimiter: this.delimiterSelect.value,
+          includeHeaders: this.headersCheckbox.checked,
+          nullValue: this.nullValueInput.value,
+        },
+        signal,
+      );
+    }
+    return exportJSONFromState(
+      this.state,
+      this.bridge,
+      {
+        scope,
+        columns,
+        format: this.jsonFormatSelect.value as 'array' | 'ndjson',
+        pretty: this.jsonPrettyCheckbox.checked,
+      },
+      signal,
+    );
   }
 
   /**

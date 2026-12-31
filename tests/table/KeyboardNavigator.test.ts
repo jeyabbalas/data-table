@@ -109,7 +109,7 @@ describe('KeyboardNavigator', () => {
 
   // ---- Copy ----
 
-  it('Ctrl+C logs why the selected rows could not be copied', async () => {
+  it('Ctrl+C logs why the selected rows could not be copied, and says that it failed', async () => {
     const state = createTableState();
     initializeColumnsFromSchema(state, schema);
     state.tableName.set('t');
@@ -119,6 +119,7 @@ describe('KeyboardNavigator', () => {
     const bridge = { query: vi.fn().mockRejectedValue(failure) } as unknown as WorkerBridge;
     const root = document.createElement('div');
     document.body.appendChild(root);
+    const announce = vi.fn();
     const nav = new KeyboardNavigator({
       rootElement: root,
       bodyScroll: document.createElement('div'),
@@ -126,6 +127,7 @@ describe('KeyboardNavigator', () => {
       actions: new StateActions(state, bridge),
       getTableBody: () => makeStubBody(),
       getBridge: () => bridge,
+      announce,
     });
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 
@@ -133,14 +135,17 @@ describe('KeyboardNavigator', () => {
     await vi.waitFor(() =>
       expect(logged).toHaveBeenCalledWith('Error copying the selected rows:', failure),
     );
+    expect(announce.mock.calls).toEqual([['Copy failed']]);
 
     // Not for a table taken off the page meanwhile, as its worker may be gone.
     logged.mockClear();
+    announce.mockClear();
     keydown(root, { key: 'c', ctrlKey: true });
     nav.destroy();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(bridge.query).toHaveBeenCalledTimes(2);
     expect(logged).not.toHaveBeenCalled();
+    expect(announce).not.toHaveBeenCalled();
     logged.mockRestore();
   });
 
@@ -546,6 +551,71 @@ describe('KeyboardNavigator', () => {
       expect(event.defaultPrevented).toBe(true);
       expect(getBridge).toHaveBeenCalled();
       nav.destroy();
+    });
+
+    describe('Ctrl/Cmd+C with text selected on the page', () => {
+      /** Select the text of `el`, press the copy key, and say whether the rows are copied. */
+      function copiesRowsWith(select: (root: HTMLElement) => void): boolean {
+        const { state, actions, root, nav: plain } = setup();
+        plain.destroy();
+        const getBridge = vi.fn(() => mockBridge);
+        const nav = new KeyboardNavigator({
+          rootElement: root,
+          bodyScroll: document.createElement('div'),
+          state,
+          actions,
+          getTableBody: () => makeStubBody(),
+          getBridge,
+        });
+        state.selectedRows.set(new Set([0]));
+        select(root);
+        const event = new KeyboardEvent('keydown', {
+          bubbles: true,
+          key: 'c',
+          ctrlKey: true,
+          cancelable: true,
+        });
+        root.dispatchEvent(event);
+        nav.destroy();
+        document.getSelection()!.removeAllRanges();
+        expect(getBridge).toHaveBeenCalledTimes(event.defaultPrevented ? 1 : 0);
+        return event.defaultPrevented;
+      }
+
+      /** An element with `text`, whose text is then selected. */
+      function selectNew(parent: Element, text: string): void {
+        const el = parent.appendChild(document.createElement('p'));
+        el.textContent = text;
+        document.getSelection()!.selectAllChildren(el);
+        expect(document.getSelection()!.toString()).toBe(text);
+      }
+
+      it('leaves it to the browser when the text is in the table', () => {
+        expect(copiesRowsWith((root) => selectNew(root, 'price'))).toBe(false);
+      });
+
+      it('leaves it to the browser when the text runs through the table', () => {
+        const page = document.createElement('main');
+        document.body.append(page);
+        const copiesRows = copiesRowsWith((root) => {
+          page.append('Before ', root, ' and after');
+          document.getSelection()!.selectAllChildren(page);
+        });
+        page.remove();
+        expect(copiesRows).toBe(false);
+      });
+
+      it('copies the rows when the text is elsewhere on the page', () => {
+        const page = document.createElement('main');
+        document.body.append(page);
+        const copiesRows = copiesRowsWith(() => selectNew(page, 'Quarterly'));
+        page.remove();
+        expect(copiesRows).toBe(true);
+      });
+
+      it('copies the rows when white space is all that is selected', () => {
+        expect(copiesRowsWith((root) => selectNew(root, '\n'))).toBe(true);
+      });
     });
 
     it('Ctrl/Cmd+C leaves the browser its copy when no selected row is in the view', () => {

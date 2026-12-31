@@ -1,8 +1,9 @@
 /**
  * @vitest-environment jsdom
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { copyToClipboard, copyRowsToClipboard } from '@/export/Clipboard';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ExportError, QueryError } from '@/core/errors';
+import { copyToClipboard, copyRowsToClipboard, writeWhenRead } from '@/export/Clipboard';
 import { createTableState, initializeColumnsFromSchema } from '@/core/State';
 import type { TableState } from '@/core/State';
 import type { ColumnSchema } from '@/core/types';
@@ -13,8 +14,8 @@ const mockWrite = vi.fn().mockResolvedValue(undefined);
 
 // Mock ClipboardItem as a class
 class MockClipboardItem {
-  items: Record<string, Blob>;
-  constructor(items: Record<string, Blob>) {
+  items: Record<string, Blob | Promise<Blob>>;
+  constructor(items: Record<string, Blob | Promise<Blob>>) {
     this.items = items;
   }
 }
@@ -74,6 +75,38 @@ describe('copyToClipboard', () => {
     await expect(copyToClipboard('<p>hi</p>', 'html')).rejects.toThrow('Clipboard API error');
   });
 
+  it('rejects with the documented code, the reason of the browser and its error', async () => {
+    // An `Error`, as a browser's `DOMException` is and jsdom's is not.
+    const refusal = Object.assign(new Error('The request is not allowed'), {
+      name: 'NotAllowedError',
+    });
+    for (const [format, method] of [
+      ['text', mockWriteText],
+      ['html', mockWrite],
+    ] as const) {
+      method.mockRejectedValueOnce(refusal);
+      const error = await copyToClipboard('data', format).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ExportError);
+      expect(error).toMatchObject({
+        code: 'CLIPBOARD_UNAVAILABLE',
+        message: 'The request is not allowed',
+        cause: refusal,
+      });
+    }
+  });
+
+  it('rejects with the documented code, and no cause, on a page without a clipboard', async () => {
+    // As on `http://`, away from localhost.
+    Object.assign(navigator, { clipboard: undefined });
+    for (const format of ['text', 'html'] as const) {
+      const error = await copyToClipboard('data', format).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ExportError);
+      expect(error).toMatchObject({ code: 'CLIPBOARD_UNAVAILABLE' });
+      expect((error as ExportError).message).toContain('HTTPS');
+      expect((error as ExportError).cause).toBeUndefined();
+    }
+  });
+
   // Phase 7: lock the plain-text fallback algorithm — consumers depending
   // on the regex-based tag strip need it to remain stable.
   it('html format produces plain-text fallback by stripping <...> tags', async () => {
@@ -105,17 +138,124 @@ describe('copyToClipboard', () => {
   });
 });
 
+/** A promise to settle from outside. */
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+/**
+ * Put a clipboard on the page as browsers have it: `write` takes the text
+ * when the promise in its `ClipboardItem` settles, and fails as that does.
+ * `held` is what a paste would give.
+ */
+function useClipboard(): { held: string } {
+  const clipboard = { held: 'before' };
+  mockWriteText.mockImplementation(async (text: string) => {
+    clipboard.held = text;
+  });
+  mockWrite.mockImplementation(async ([item]: MockClipboardItem[]) => {
+    clipboard.held = await (await item!.items['text/plain']!).text();
+  });
+  Object.assign(navigator, { clipboard: { writeText: mockWriteText, write: mockWrite } });
+  vi.stubGlobal('ClipboardItem', MockClipboardItem);
+  return clipboard;
+}
+
+function resetClipboard(): void {
+  vi.unstubAllGlobals();
+  mockWriteText.mockReset().mockResolvedValue(undefined);
+  mockWrite.mockReset().mockResolvedValue(undefined);
+}
+
+describe('writeWhenRead', () => {
+  let clipboard: { held: string };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clipboard = useClipboard();
+  });
+  afterEach(resetClipboard);
+
+  it('starts the write at once, and writes the text when it comes', async () => {
+    const text = deferred<string>();
+    const written = writeWhenRead(text.promise);
+    // Safari refuses a write that starts any later than this.
+    expect(mockWrite).toHaveBeenCalledTimes(1);
+    text.resolve('the text');
+    await written;
+    expect(clipboard.held).toBe('the text');
+    expect(mockWriteText).not.toHaveBeenCalled();
+  });
+
+  it('writes the text once it is read where a ClipboardItem takes no promise', async () => {
+    vi.stubGlobal('ClipboardItem', function refusePromises() {
+      throw new TypeError("Failed to convert value to 'Blob'");
+    });
+    await writeWhenRead(Promise.resolve('the text'));
+    expect(mockWrite).not.toHaveBeenCalled();
+    expect(clipboard.held).toBe('the text');
+  });
+
+  it('writes the text once it is read where there is no ClipboardItem', async () => {
+    vi.stubGlobal('ClipboardItem', undefined);
+    await writeWhenRead(Promise.resolve('the text'));
+    expect(clipboard.held).toBe('the text');
+  });
+
+  it("fails with the read's own reason, and leaves the clipboard as it is", async () => {
+    const text = deferred<string>();
+    const written = writeWhenRead(text.promise);
+    text.reject(new Error('DuckDB failed'));
+    await expect(written).rejects.toThrow('DuckDB failed');
+    expect(clipboard.held).toBe('before');
+    expect(mockWriteText).not.toHaveBeenCalled();
+  });
+
+  it('gives way to a newer copy that is read sooner', async () => {
+    const [older, newer] = [deferred<string>(), deferred<string>()];
+    const writes = [writeWhenRead(older.promise), writeWhenRead(newer.promise)];
+    newer.resolve('newer');
+    await writes[1];
+    older.resolve('older');
+    await writes[0];
+    expect(clipboard.held).toBe('newer');
+  });
+
+  it('gives way to a newer copy that is read later, where a second write cancels the first', async () => {
+    // As Firefox and Safari do. Writing the older text again would cancel the
+    // newer write in turn.
+    let cancel: ((reason: unknown) => void) | undefined;
+    const write = mockWrite.getMockImplementation()!;
+    mockWrite.mockImplementation((items: MockClipboardItem[]) => {
+      cancel?.(new DOMException('Cancelled', 'NotAllowedError'));
+      const cancelled = deferred<void>();
+      cancel = cancelled.reject;
+      return Promise.race([cancelled.promise, write(items)]);
+    });
+    const [older, newer] = [deferred<string>(), deferred<string>()];
+    const writes = [writeWhenRead(older.promise), writeWhenRead(newer.promise)];
+    older.resolve('older');
+    await writes[0];
+    expect(clipboard.held).toBe('before');
+    expect(mockWriteText).not.toHaveBeenCalled();
+    newer.resolve('newer');
+    await writes[1];
+    expect(clipboard.held).toBe('newer');
+  });
+});
+
 describe('copyRowsToClipboard', () => {
   let state: TableState;
+  let clipboard: { held: string };
 
   beforeEach(() => {
     vi.clearAllMocks();
-    Object.assign(navigator, {
-      clipboard: {
-        writeText: mockWriteText,
-        write: mockWrite,
-      },
-    });
+    clipboard = useClipboard();
 
     state = createTableState();
     initializeColumnsFromSchema(state, testSchema);
@@ -123,16 +263,49 @@ describe('copyRowsToClipboard', () => {
     state.totalRows.set(100);
     state.filteredRows.set(100);
   });
+  afterEach(resetClipboard);
+
+  it('starts the write before the rows are read', async () => {
+    const rows = deferred<Record<string, unknown>[]>();
+    mockBridge.query.mockReturnValueOnce(rows.promise);
+    const copied = copyRowsToClipboard([0], state, mockBridge);
+    expect(mockWrite).toHaveBeenCalledTimes(1);
+    rows.resolve([{ id: 1, name: 'Alice', price: 9.99 }]);
+    await copied;
+    expect(clipboard.held).toBe('id\tname\tprice\n1\tAlice\t9.99');
+  });
+
+  it("fails with DuckDB's reason, leaving the clipboard alone, when the rows cannot be read", async () => {
+    mockBridge.query.mockRejectedValueOnce(new Error('DuckDB failed'));
+    await expect(copyRowsToClipboard([0], state, mockBridge)).rejects.toThrow('DuckDB failed');
+    expect(clipboard.held).toBe('before');
+  });
 
   it('should return immediately for empty rows array', async () => {
     await copyRowsToClipboard([], state, mockBridge);
     expect(mockBridge.query).not.toHaveBeenCalled();
-    expect(mockWriteText).not.toHaveBeenCalled();
+    expect(mockWrite).not.toHaveBeenCalled();
+    expect(clipboard.held).toBe('before');
   });
 
   it('should throw when no table is loaded', async () => {
     state.tableName.set(null);
     await expect(copyRowsToClipboard([0], state, mockBridge)).rejects.toThrow('No table loaded');
+  });
+
+  it('tells a clipboard that refuses from rows that cannot be read', async () => {
+    const refusal = new DOMException('Not allowed', 'NotAllowedError');
+    mockWrite.mockRejectedValue(refusal);
+    mockWriteText.mockRejectedValue(refusal);
+    mockBridge.query.mockResolvedValueOnce([{ id: 1, name: 'Alice', price: 9.99 }]);
+    await expect(copyRowsToClipboard([0], state, mockBridge)).rejects.toMatchObject({
+      code: 'CLIPBOARD_UNAVAILABLE',
+      cause: refusal,
+    });
+
+    const failure = new QueryError('Out of Memory Error', { code: 'QUERY_RUNTIME' });
+    mockBridge.query.mockRejectedValueOnce(failure);
+    await expect(copyRowsToClipboard([0], state, mockBridge)).rejects.toBe(failure);
   });
 
   it('should produce TSV with headers and tab delimiter', async () => {
@@ -143,8 +316,8 @@ describe('copyRowsToClipboard', () => {
 
     await copyRowsToClipboard([0, 1], state, mockBridge);
 
-    expect(mockWriteText).toHaveBeenCalledTimes(1);
-    const tsv = mockWriteText.mock.calls[0][0] as string;
+    expect(mockWrite).toHaveBeenCalledTimes(1);
+    const tsv = clipboard.held;
 
     // Should have headers
     const lines = tsv.split('\n');
@@ -164,7 +337,7 @@ describe('copyRowsToClipboard', () => {
     const sql = mockBridge.query.mock.calls[0][0] as string;
     expect(sql).toContain('SELECT "price", "id" FROM');
     expect(sql).not.toContain('"name"');
-    const tsv = mockWriteText.mock.calls[0][0] as string;
+    const tsv = clipboard.held;
     expect(tsv.split('\n')).toEqual(['price\tid', '9.99\t1']);
   });
 
@@ -175,7 +348,8 @@ describe('copyRowsToClipboard', () => {
     await copyRowsToClipboard([0], state, mockBridge);
 
     expect(mockBridge.query).not.toHaveBeenCalled();
-    expect(mockWriteText).not.toHaveBeenCalled();
+    expect(mockWrite).not.toHaveBeenCalled();
+    expect(clipboard.held).toBe('before');
   });
 
   it('copies nothing when no visible name is one the schema has', async () => {
@@ -185,7 +359,8 @@ describe('copyRowsToClipboard', () => {
     await copyRowsToClipboard([0], state, mockBridge);
 
     expect(mockBridge.query).not.toHaveBeenCalled();
-    expect(mockWriteText).not.toHaveBeenCalled();
+    expect(mockWrite).not.toHaveBeenCalled();
+    expect(clipboard.held).toBe('before');
   });
 
   it('copies nothing, not the header alone, when no row named is in the view', async () => {
@@ -201,6 +376,7 @@ describe('copyRowsToClipboard', () => {
 
     expect(mockBridge.query).toHaveBeenCalledTimes(1);
     expect(mockWriteText).not.toHaveBeenCalled();
+    expect(clipboard.held).toBe('before');
   });
 
   it('copies __rowid__ when it is shown, and only then', async () => {
@@ -211,15 +387,12 @@ describe('copyRowsToClipboard', () => {
     initializeColumnsFromSchema(state, withRowId);
     mockBridge.query.mockResolvedValueOnce([{ id: 1, name: 'Alice', price: 9.99 }]);
     await copyRowsToClipboard([0], state, mockBridge);
-    expect((mockWriteText.mock.calls[0][0] as string).split('\n')[0]).toBe('id\tname\tprice');
+    expect(clipboard.held.split('\n')[0]).toBe('id\tname\tprice');
 
     state.visibleColumns.set(['__rowid__', 'id', 'name', 'price']);
     mockBridge.query.mockResolvedValueOnce([{ __rowid__: 0, id: 1, name: 'Alice', price: 9.99 }]);
     await copyRowsToClipboard([0], state, mockBridge);
-    expect((mockWriteText.mock.calls[1][0] as string).split('\n')).toEqual([
-      '__rowid__\tid\tname\tprice',
-      '0\t1\tAlice\t9.99',
-    ]);
+    expect(clipboard.held.split('\n')).toEqual(['__rowid__\tid\tname\tprice', '0\t1\tAlice\t9.99']);
   });
 
   it('should handle null values as empty strings', async () => {
@@ -227,7 +400,7 @@ describe('copyRowsToClipboard', () => {
 
     await copyRowsToClipboard([0], state, mockBridge);
 
-    const tsv = mockWriteText.mock.calls[0][0] as string;
+    const tsv = clipboard.held;
     const dataLine = tsv.split('\n')[1];
     expect(dataLine).toBe('1\t\t');
   });
@@ -251,8 +424,8 @@ describe('copyRowsToClipboard', () => {
 
     await copyRowsToClipboard([0, 3], state, mockBridge);
 
-    expect(mockWriteText).toHaveBeenCalledTimes(1);
-    const tsv = mockWriteText.mock.calls[0][0] as string;
+    expect(mockWrite).toHaveBeenCalledTimes(1);
+    const tsv = clipboard.held;
     expect(tsv.split('\n').length).toBe(3); // header + 2 rows
   });
 
@@ -261,7 +434,7 @@ describe('copyRowsToClipboard', () => {
 
     await copyRowsToClipboard([0], state, mockBridge);
 
-    const tsv = mockWriteText.mock.calls[0][0] as string;
+    const tsv = clipboard.held;
     // Field with tab should be wrapped in quotes
     expect(tsv).toContain('"has\ttab"');
   });
@@ -296,7 +469,7 @@ describe('copyRowsToClipboard', () => {
 
     const sql = mockBridge.query.mock.calls[0][0] as string;
     expect(sql).toContain('SELECT "id", CAST(to_json("tags") AS VARCHAR) AS "tags"');
-    const tsv = mockWriteText.mock.calls[0][0] as string;
+    const tsv = clipboard.held;
     expect(tsv.split('\n')).toEqual([
       'id\ttags\tpoint\tbig',
       '1\t"[""a\\tb"",""NaN""]"\t"{""x"":null,""tier"":""gold""}"\t[170141183460469231731687303715884105727]',
@@ -328,7 +501,7 @@ describe('copyRowsToClipboard', () => {
         'CASE WHEN isfinite("at") THEN CAST(make_timestamp(epoch_us("at")) AS VARCHAR) || \'Z\' ' +
         'ELSE CAST("at" AS VARCHAR) END AS "at" FROM "test_table" WHERE "test_table"."__rowid__" IN (',
     );
-    const tsv = mockWriteText.mock.calls[0][0] as string;
+    const tsv = clipboard.held;
     expect(tsv.split('\n')).toEqual([
       'id\tday\tts\tat',
       '1\t2024-01-02\t2024-01-02 03:04:05.123456\t2024-07-01 06:30:00Z',

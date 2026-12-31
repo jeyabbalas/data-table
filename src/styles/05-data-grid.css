@@ -184,6 +184,7 @@
   cursor: pointer;
   background: var(--dt-bg);
   transition: background 0.1s ease;
+  -webkit-user-select: none;
   user-select: none; /* Prevent text selection on Shift+click */
 }
 
@@ -317,6 +318,7 @@
 .dt-root.dt-column-potential-drag,
 .dt-root.dt-column-dragging {
   cursor: grabbing;
+  -webkit-user-select: none;
   user-select: none;
 }
 
@@ -332,6 +334,7 @@
 .dt-root.dt-resizing,
 .dt-root.dt-resizing * {
   cursor: col-resize !important;
+  -webkit-user-select: none;
   user-select: none;
 }
 

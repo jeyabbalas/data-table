@@ -378,6 +378,7 @@
   font-size: var(--dt-font-size-xs);
   color: var(--dt-text-tertiary);
   white-space: nowrap;
+  -webkit-user-select: none;
   user-select: none;
 }
 
@@ -505,6 +506,9 @@
   flex: 1;
   overflow: auto;
   min-height: 0;
+  /* The grid places its rows itself. Scroll anchoring took the rows it adds
+     above the view for content that had grown, and undid a scroll up. */
+  overflow-anchor: none;
 }
 
 .dt-body {

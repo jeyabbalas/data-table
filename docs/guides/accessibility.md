@@ -77,9 +77,11 @@ In layout mode the view follows the column as its width changes, as it moves,
 and back to its place on `Escape`. A column wider than the view is shown from
 its start.
 
-`Ctrl`/`Cmd` + `C` leaves the copy to the browser when text is selected, and
-when no selected row is in the current view: none is selected, or a filter has
-left every selected position past the view's end.
+`Ctrl`/`Cmd` + `C` leaves the copy to the browser when text is selected in the
+table, a column's name for example, and when no selected row is in the current
+view: none is selected, or a filter has left every selected position past the
+view's end. Text selected elsewhere on the page does not count, and a click on
+a row drops the page's text selection, as a click on ordinary text does.
 
 The `Escape` that clears a chart's brush or selection is the column charts'
 own, and it comes last: a dialog, controls mode, layout mode and the cursor
@@ -540,9 +542,11 @@ announces state changes to screen readers:
 The exact wording comes from `messages.a11y.*` — translate these carefully
 for non-English locales. The second, transient region speaks what a gesture
 did: column widths and moves, the value inspector's and the extract panel's
-outcomes, and where `F8` landed (see
-[Annotation navigation](#annotation-navigation-f8)), in
-`messages.a11y`, `messages.values` and `messages.annotations.navigation`.
+outcomes, where `F8` landed (see
+[Annotation navigation](#annotation-navigation-f8)), and "Copy failed" when
+`Ctrl`/`Cmd` + `C` could not copy the selected rows, in `messages.a11y`,
+`messages.values`, `messages.annotations.navigation` and
+`messages.export.copyFailedFallback`.
 
 ## Modal focus trap
 

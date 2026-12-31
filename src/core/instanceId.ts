@@ -14,11 +14,13 @@
  * - The 4-hex random suffix defends against the "two bundled copies of the
  *   library on the same page" case where each module's counter starts at 0.
  */
+import { randomId } from './randomId';
+
 let nextId = 0;
 
 /** The random half of an instance id — see the module doc for why it exists. */
 function randomSuffix(): string {
-  return crypto.randomUUID().slice(0, 4);
+  return randomId().slice(0, 4);
 }
 
 export function nextInstanceId(): string {

@@ -7,7 +7,7 @@
  * destroyed when the table tears down.
  *
  * The popover's DOM element is lazy-created on first {@link show} and
- * mounted to `portalTarget` (defaults to `document.body`). The same element
+ * mounted to `portalTarget` (see its option for the default). The same element
  * is reused for every subsequent show — never recreated per anchor.
  *
  * Visible lifecycle:
@@ -35,13 +35,17 @@
  */
 
 import { onAnyModalOpened } from '../core/ModalHost';
+import { mountOver } from '../core/portal';
 import type { ColumnHeaderTooltipContent, ColumnHeaderTooltipItem } from '../core/types';
 
 /** Options accepted by {@link ColumnHeaderTooltipPopover}. */
 export interface ColumnHeaderTooltipPopoverOptions {
   /** CSS class prefix (default: `'dt'`). */
   classPrefix?: string | undefined;
-  /** Where to mount the popover element. Defaults to `document.body`. */
+  /**
+   * Where to mount the popover element. Defaults to the page's modal
+   * `<dialog>` around the anchor if there is one, or else `document.body`.
+   */
   portalTarget?: HTMLElement | undefined;
 }
 
@@ -132,7 +136,7 @@ function hasRenderableContent(content: ColumnHeaderTooltipContent): boolean {
  */
 export class ColumnHeaderTooltipPopover {
   private readonly classPrefix: string;
-  private readonly portalTarget: HTMLElement | null;
+  private readonly portalTarget: HTMLElement | undefined;
   private readonly popoverId: string;
   private element: HTMLElement | null = null;
   private currentAnchor: HTMLElement | null = null;
@@ -149,8 +153,7 @@ export class ColumnHeaderTooltipPopover {
 
   constructor(options: ColumnHeaderTooltipPopoverOptions = {}) {
     this.classPrefix = options.classPrefix ?? 'dt';
-    this.portalTarget =
-      typeof document === 'undefined' ? null : (options.portalTarget ?? document.body);
+    this.portalTarget = options.portalTarget;
     this.popoverId = `${this.classPrefix}-col-tooltip-${++popoverInstanceCounter}`;
 
     this.onDocumentKeyDown = (e: KeyboardEvent) => {
@@ -201,13 +204,14 @@ export class ColumnHeaderTooltipPopover {
    * Empty content (no title, description, or items) hides the popover.
    */
   show(anchor: HTMLElement, content: ColumnHeaderTooltipContent): void {
-    if (this.destroyed || this.portalTarget === null) return;
+    if (this.destroyed || typeof document === 'undefined') return;
     if (!hasRenderableContent(content)) {
       this.hide();
       return;
     }
 
     const el = this.ensureElement();
+    mountOver(anchor, el, this.portalTarget);
     this.cancelGraceHide();
     populateInto(el, content, this.classPrefix);
 
@@ -316,9 +320,6 @@ export class ColumnHeaderTooltipPopover {
 
   private ensureElement(): HTMLElement {
     if (this.element) return this.element;
-    if (!this.portalTarget) {
-      throw new Error('ColumnHeaderTooltipPopover: no portal target available');
-    }
     const el = document.createElement('div');
     el.className = `${this.classPrefix}-col-tooltip`;
     el.id = this.popoverId;
@@ -329,7 +330,6 @@ export class ColumnHeaderTooltipPopover {
     el.style.position = 'fixed';
     el.addEventListener('pointerenter', this.onPopoverPointerEnter);
     el.addEventListener('pointerleave', this.onPopoverPointerLeave);
-    this.portalTarget.appendChild(el);
     this.element = el;
     return el;
   }

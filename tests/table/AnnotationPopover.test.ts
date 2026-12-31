@@ -175,6 +175,26 @@ describe('AnnotationPopover', () => {
     expect(popover.isOpen()).toBe(false);
   });
 
+  it('mounts beside each anchor: in the modal dialog around it, or on the body', () => {
+    const dialog = document.createElement('dialog');
+    // jsdom has no `showModal()`.
+    dialog.matches = (selector) => selector === ':modal';
+    document.body.appendChild(dialog);
+    const inside = document.createElement('div');
+    dialog.appendChild(inside);
+    const free = new AnnotationPopover();
+    const annotations = [
+      makeAnn({ scope: 'cell', rowId: 1, column: 'x', severity: 'error', message: 'x' }),
+    ];
+    free.show(inside, annotations);
+    const el = document.getElementById(free.getId())!;
+    expect(el.parentNode).toBe(dialog);
+    free.show(anchor, annotations);
+    expect(el.parentNode).toBe(document.body);
+    free.destroy();
+    dialog.remove();
+  });
+
   it('window scroll hides an open popover', () => {
     popover.show(anchor, [
       makeAnn({ scope: 'cell', rowId: 1, column: 'x', severity: 'info', message: 'x' }),

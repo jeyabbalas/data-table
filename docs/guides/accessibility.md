@@ -564,7 +564,10 @@ within the dialog, stopping once on a radio group as the browser does;
   `role="dialog"` that does not hold the table. So Ctrl+Z inside the SQL
   filter editor undoes _in the editor_, not in the grid. A dialog of your own
   around the table changes nothing: the grid keeps its keys there.
-- **Close on Escape.** Every dialog listens for `Escape` and dismisses.
+- **Close on Escape.** Every dialog listens for `Escape` and dismisses. An
+  `Escape` the table uses goes no further: a `<dialog>` of your own around the
+  table stays open, and closes on the `Escape` that finds nothing to dismiss in
+  the table.
 
 ## Popovers (annotation + column-header tooltip)
 

@@ -192,6 +192,29 @@ describe('ModalHost — Escape', () => {
     expect(host.isOpen).toBe(false);
   });
 
+  // The browser closes a page's native `<dialog>` around the table on an
+  // Escape that nothing prevented.
+  it('keeps the browser from acting on the Escape it closes on, and only on that', () => {
+    const { backdrop, dialog } = makeModalPair();
+    const host = new ModalHost();
+    const escape = (): KeyboardEvent => {
+      const event = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      });
+      dialog.dispatchEvent(event);
+      return event;
+    };
+    host.open({ mode: 'modal', element: backdrop, dialog, closeOnEscape: false });
+    expect(escape().defaultPrevented).toBe(false);
+    host.close();
+    host.open({ mode: 'modal', element: backdrop, dialog });
+    expect(escape().defaultPrevented).toBe(true);
+    expect(host.isOpen).toBe(false);
+    expect(escape().defaultPrevented).toBe(false);
+  });
+
   it('respects escapeGuard (returns true → skip close)', () => {
     const { backdrop, dialog } = makeModalPair();
     const host = new ModalHost();

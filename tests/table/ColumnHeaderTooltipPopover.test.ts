@@ -175,6 +175,22 @@ describe('ColumnHeaderTooltipPopover — structure & lifecycle', () => {
     expect(popover.isOpen()).toBe(false);
   });
 
+  it('mounts beside each anchor: in the modal dialog around it, or on the body', () => {
+    const dialog = document.createElement('dialog');
+    // jsdom has no `showModal()`.
+    dialog.matches = (selector) => selector === ':modal';
+    document.body.appendChild(dialog);
+    const inside = document.createElement('div');
+    dialog.appendChild(inside);
+    const free = new ColumnHeaderTooltipPopover();
+    free.show(inside, { description: 'D' });
+    expect(free.getElement()!.parentNode).toBe(dialog);
+    free.show(anchor, { description: 'D' });
+    expect(free.getElement()!.parentNode).toBe(document.body);
+    free.destroy();
+    dialog.remove();
+  });
+
   it('window scroll hides the popover', () => {
     popover.show(anchor, { description: 'D' });
     window.dispatchEvent(new Event('scroll'));

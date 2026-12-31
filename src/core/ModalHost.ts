@@ -584,6 +584,9 @@ export class ModalHost {
       if (opts.closeOnEscape === false) return;
       if (opts.escapeGuard?.(e)) return;
       if (e.defaultPrevented) return;
+      // The browser's own answer to Escape is to close the page's `<dialog>`
+      // around the table.
+      e.preventDefault();
       e.stopPropagation();
       this.close();
       return;

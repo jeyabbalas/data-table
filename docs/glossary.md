@@ -352,8 +352,9 @@ See: [Filters](./guides/filters.md) · Source: `src/filters/FilterTypes.ts`
 ### Portal Target
 
 Where body-portalled UI (modals, dropdowns, tooltips) is appended. Defaults to
-`document.body`; override via `createDataTable({ portalTarget })` when the table
-lives inside a shadow root, a scroll-locked dialog, or a route-scoped mount.
+`document.body`, or to the modal `<dialog>` around the table if there is one;
+override via `createDataTable({ portalTarget })` when the table lives inside a
+shadow root, a scroll-locked dialog, or a route-scoped mount.
 The [ModalHost](#modalhost) observes the host for theme changes so portals stay
 in sync with the owning table's [Color Scheme](#color-scheme).
 See: [Theming](./guides/theming.md) · [API reference](./api-reference.md)

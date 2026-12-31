@@ -295,8 +295,11 @@ registries when you want scoped behavior. See [Visualizations](./visualizations.
 
 Modals portal to `document.body` by default. With many tables on a page,
 that's still fine — one modal is open at a time, and `ModalHost` manages
-z-index stacking. If you're rendering inside a constrained layout (e.g.,
-Shadow DOM, portaled iframes), pass `portalTarget` to each table:
+z-index stacking. A table inside a `<dialog>` that your app opened with
+`showModal()` mounts them in that dialog instead, as nothing outside it can
+be seen over it or clicked; the table looks for the dialog each time it opens
+one. If you're rendering inside a constrained layout (e.g., Shadow DOM,
+portaled iframes), pass `portalTarget` to each table:
 
 ```ts
 await createDataTable({ …, portalTarget: someElement });
@@ -304,7 +307,9 @@ await createDataTable({ …, portalTarget: someElement });
 
 Make sure the target is high enough in the DOM to escape any
 `overflow: hidden` / `transform` / `will-change` ancestors that create a
-stacking context.
+stacking context. The same goes for a `<dialog>` around the table: center it
+with `margin: auto`, the browser's default, rather than a `transform`, which
+would put the table's modals and popovers in the wrong place.
 
 ## Recipes
 
@@ -353,7 +358,7 @@ async function teardownDashboard() {
 - **Worker count scales with table count when bridges aren't shared.** 5 tables × own bridge = 5 WASM workers = 5× initialization cost and 5× base memory. Share the bridge (see above) or, for many small views of the same dataset, consider one table with derived columns or a single query-driven view.
 - **Cross-filter loops.** If table A's `filterChange` handler modifies table B, and B's modifies A, you'll loop forever. Check equality before setting.
 - **Shared `defaultVisualizationRegistry` is a footgun.** Registering a custom viz without a per-instance registry affects every subsequent table on the page. Use explicit `VisualizationRegistry` instances.
-- **`portalTarget` must not have `overflow: hidden` above it.** Or modals can get clipped. Body is the safe default.
+- **`portalTarget` must not have `overflow: hidden` above it.** Or modals can get clipped. Leaving it out is the safe default.
 
 ## Related
 

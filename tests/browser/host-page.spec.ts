@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import {
+  BOX_ID,
   focusGridAt,
+  hostDialogIsOpen,
   hostTableState,
   mountIn,
   type HostWindow,
@@ -150,5 +152,124 @@ test.describe('the mouse in the table’s panels', () => {
     await option.click();
     await expect(panel).toBeVisible();
     await expect(editor).toHaveText('val');
+  });
+});
+
+test.describe('inside a modal `<dialog>` of the page', () => {
+  /** The layers a table opens, and how a user opens them. */
+  const LAYERS: { name: string; layer: string; open: (page: Page) => Promise<void> }[] = [
+    {
+      name: 'the filter panel',
+      layer: '.dt-filter-panel',
+      open: (page) => page.locator('.dt-col-header[data-column="grp"] .dt-col-filter-btn').click(),
+    },
+    {
+      name: 'the preset panel',
+      layer: '.dt-filter-preset-panel',
+      open: (page) => page.getByRole('button', { name: 'Presets' }).click(),
+    },
+    {
+      name: 'the value inspector',
+      layer: '.dt-value-inspector',
+      open: async (page) => {
+        await focusGridAt(page, 1, 'point');
+        await page.keyboard.press('F2');
+      },
+    },
+    {
+      name: 'the extract panel',
+      layer: '.dt-extract-panel',
+      open: (page) =>
+        page.locator('.dt-col-header[data-column="point"] .dt-col-extract-btn').click(),
+    },
+    {
+      name: 'the SQL filter editor',
+      layer: '.dt-sql-filter-modal-dialog',
+      open: (page) => page.getByRole('button', { name: 'Expression' }).click(),
+    },
+    {
+      name: 'the derived-column editor',
+      layer: '.dt-derived-modal-dialog',
+      open: (page) => page.getByRole('button', { name: 'Add derived column' }).click(),
+    },
+    {
+      name: 'the export dialog',
+      layer: '.dt-export-dialog',
+      open: (page) =>
+        page.evaluate(() => (window as unknown as HostWindow).__dt.openExportDialog()),
+    },
+  ];
+
+  test('its panels open on top, and Escape closes them and not the dialog', async ({ page }) => {
+    await mountIn(page, 'modal dialog');
+    for (const { name, layer, open } of LAYERS) {
+      await test.step(name, async () => {
+        await open(page);
+        const panel = page.locator(layer);
+        await expect(panel).toBeVisible();
+        // A click the browser would refuse if anything else got it.
+        await panel.click({ trial: true, position: { x: 12, y: 12 } });
+        await expect
+          .poll(() => panel.evaluate((el) => el.contains(document.activeElement)))
+          .toBe(true);
+        await page.keyboard.press('Escape');
+        await expect(panel).toBeHidden();
+        expect(await hostDialogIsOpen(page)).toBe(true);
+      });
+    }
+
+    // The next Escape is the page's again, once the grid has no cursor.
+    await focusGridAt(page, 1, 'id');
+    await page.keyboard.press('Escape');
+    expect(await hostDialogIsOpen(page)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect.poll(() => hostDialogIsOpen(page)).toBe(false);
+  });
+
+  test('its popovers show on top', async ({ page }) => {
+    await mountIn(page, 'modal dialog');
+    await page.evaluate(() => {
+      const { __dt: table } = window as unknown as HostWindow;
+      table.actions.setColumnHeaderTooltip('val', 'Twice the id');
+      table.annotations.add({
+        scope: 'cell',
+        rowId: 2,
+        column: 'grp',
+        severity: 'error',
+        message: 'not a group',
+      });
+    });
+    for (const [anchor, popover] of [
+      ['.dt-col-header[data-column="val"] .dt-col-name', '.dt-col-tooltip'],
+      ['.dt-row[data-row-index="2"] .dt-cell[data-column="grp"]', '.dt-annotation-popover'],
+    ] as const) {
+      await page.locator(anchor).hover();
+      await expect(page.locator(popover)).toBeVisible();
+      await page.locator(popover).click({ trial: true });
+      await page.mouse.move(600, 480);
+      await expect(page.locator(popover)).toBeHidden();
+    }
+  });
+
+  test('its editor follows the table out of the dialog', async ({ page }) => {
+    await mountIn(page, 'modal dialog');
+    const button = page.getByRole('button', { name: 'Expression' });
+    const editor = page.locator('.dt-sql-filter-modal-dialog');
+    await button.click();
+    await expect(editor).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(editor).toBeHidden();
+
+    // The page closes its dialog and shows the table in the page instead.
+    await page.evaluate((id) => {
+      const dialog = document.getElementById(id) as HTMLDialogElement;
+      const container = dialog.firstElementChild!;
+      dialog.close();
+      document.body.prepend(container);
+      dialog.remove();
+    }, BOX_ID);
+    await button.click();
+    await expect(editor).toBeVisible();
+    await editor.click({ trial: true, position: { x: 12, y: 12 } });
   });
 });

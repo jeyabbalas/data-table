@@ -274,7 +274,11 @@ export interface CreateDataTableOptions {
 
   // ---- Lifecycle ----
 
-  /** Where fixed-position modals mount. Default: `document.body`. */
+  /**
+   * Where fixed-position modals and popovers mount. Default: the page's modal
+   * `<dialog>` around the table, one opened with `showModal()`, if there is
+   * one when they open; `document.body` otherwise.
+   */
   portalTarget?: HTMLElement;
   /** Share a WorkerBridge across tables. If omitted, one is created and owned by this table. */
   bridge?: WorkerBridge;
@@ -1402,8 +1406,8 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
         // in the store say.
         beforeExport: (signal) => actions.ensureFiltersFresh(signal),
       });
-      tableContainer.getPortalTarget().appendChild(exportDialog.getElement());
     }
+    tableContainer.mountOverPage(exportDialog.getElement());
     exportDialog.open();
   };
 

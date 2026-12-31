@@ -8,7 +8,7 @@
  * when the table tears down.
  *
  * The popover's DOM element is lazy-created on first {@link show} and
- * mounted to `portalTarget` (defaults to `document.body`). The same element
+ * mounted to `portalTarget` (see its option for the default). The same element
  * is reused for every subsequent show — never recreated per anchor.
  *
  * What it lists: a section per scope (row, column, cell), each sorted by
@@ -62,13 +62,17 @@ import type {
   SeverityFilter,
 } from '../annotations/types';
 import { onAnyModalOpened } from '../core/ModalHost';
+import { mountOver } from '../core/portal';
 import { type Strings, defaultStrings } from '../core/Strings';
 
 /** Options accepted by {@link AnnotationPopover}. */
 export interface AnnotationPopoverOptions {
   /** CSS class prefix (default: `'dt'`). */
   classPrefix?: string | undefined;
-  /** Where to mount the popover element. Defaults to `document.body`. */
+  /**
+   * Where to mount the popover element. Defaults to the page's modal
+   * `<dialog>` around the anchor if there is one, or else `document.body`.
+   */
   portalTarget?: HTMLElement | undefined;
   /**
    * Resolved i18n strings: the section titles, the severity names on the
@@ -178,7 +182,7 @@ function sameView(a: readonly SectionView[], b: readonly SectionView[] | null): 
  */
 export class AnnotationPopover {
   private readonly classPrefix: string;
-  private readonly portalTarget: HTMLElement | null;
+  private readonly portalTarget: HTMLElement | undefined;
   private readonly popoverId: string;
   private readonly messages: Strings;
   private readonly readSeverityFilter: (() => SeverityFilter) | null;
@@ -202,8 +206,7 @@ export class AnnotationPopover {
 
   constructor(options: AnnotationPopoverOptions = {}) {
     this.classPrefix = options.classPrefix ?? 'dt';
-    this.portalTarget =
-      typeof document === 'undefined' ? null : (options.portalTarget ?? document.body);
+    this.portalTarget = options.portalTarget;
     this.popoverId = `${this.classPrefix}-annotation-popover-${++popoverInstanceCounter}`;
     this.messages = options.messages ?? defaultStrings;
     this.readSeverityFilter = options.severityFilter ?? null;
@@ -283,7 +286,7 @@ export class AnnotationPopover {
    * hides every one, or `annotations` is empty, the popover hides instead.
    */
   show(anchor: HTMLElement, annotations: readonly Annotation[]): void {
-    if (this.destroyed || this.portalTarget === null) return;
+    if (this.destroyed || typeof document === 'undefined') return;
     const sections = sectionsOf(annotations);
     this.display(anchor, sections, () => sections);
   }
@@ -297,7 +300,7 @@ export class AnnotationPopover {
    * @internal
    */
   showFrom(anchor: HTMLElement, source: AnnotationSource): void {
-    if (this.destroyed || this.portalTarget === null) return;
+    if (this.destroyed || typeof document === 'undefined') return;
     const sections = source();
     if (sections) this.display(anchor, sections, source);
     else this.hide();
@@ -336,6 +339,7 @@ export class AnnotationPopover {
     }
 
     const el = this.ensureElement();
+    mountOver(anchor, el, this.portalTarget);
     this.cancelGraceHide();
     // Rewritten only when what it shows changed: `aria-live` re-announces a
     // rewrite, which focus moving back onto the same cell would cause.
@@ -481,9 +485,6 @@ export class AnnotationPopover {
 
   private ensureElement(): HTMLElement {
     if (this.element) return this.element;
-    if (!this.portalTarget) {
-      throw new Error('AnnotationPopover: no portal target available');
-    }
     const el = document.createElement('div');
     el.className = `${this.classPrefix}-annotation-popover`;
     el.id = this.popoverId;
@@ -498,7 +499,6 @@ export class AnnotationPopover {
     // pointer does.
     el.addEventListener('focusin', this.onPopoverPointerEnter);
     el.addEventListener('focusout', this.onPopoverFocusOut);
-    this.portalTarget.appendChild(el);
     this.element = el;
     return el;
   }

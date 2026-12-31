@@ -10,6 +10,200 @@ file, were written by hand. Versions follow
 release can carry breaking changes. Walkthroughs for breaking changes are in
 [`docs/migration-guides/`](./docs/migration-guides/).
 
+## 0.10.2
+
+### Highlights
+
+- **Starts in more apps.** The table runs in Next.js and Nuxt without a copy of its worker, in apps built with Vite 5 and 6 with every button working, and on plain `http://` pages. Rollup, esbuild and Bun have a guide, and a worker script whose name does not change.
+- **Filters and headers that agree with the rows.** Long ids and decimals keep every digit, a click on a bar keeps the rows of that bar, the filter panel shows the filter in force, and a header's numbers are those of the filtered rows.
+- **Nothing lost on the way.** Derived columns, filters, presets and the last change survive a reload, an undo and loads that overlap, and saved sessions no longer grow from visit to visit.
+- **Faster and lighter with large tables.** 5 million rows of 24 columns load in 6.2 seconds instead of 9.1, taking the last filter off is immediate, and Parquet exports that ran out of memory finish.
+- **Safari, Firefox and the page around the table.** Copying works in Safari, `Tab` stays in the table's dialogs there, and the table works inside a page's own dialogs and shadow roots.
+- **Upgrading:** most apps have nothing to change. Read the **Changed** parts below if you load tables without a `tableName` (their sessions are no longer saved), read filter values in code (a long number can now be text), change a loaded table with SQL of your own, call `copyToClipboard` or `copyRowsToClipboard`, look for the table's dialogs as children of `<body>`, or style the table's text from an element around it.
+
+### Patch Changes
+
+- 1fc10eb: Copying the selected rows works in Safari and takes the rows, a table with a pinned column scrolls up as far as asked, and a table opens on http pages.
+
+  **Fixed**
+
+  - `Ctrl`/`Cmd`+`C` and the export dialog's Copy button work in Safari up to 26.4. The key left the old content on the clipboard and said nothing, and the dialog showed the browser's error. A copy that takes DuckDB longer than about five seconds now works in Firefox and newer Safaris too.
+  - `Ctrl`/`Cmd`+`C` copies the selected rows when text was selected elsewhere before: in a paragraph or a search box of the page, or in a column's header. That text, or an empty line, was copied instead. In Safari, a click that slipped by two pixels selected text in the cell, and that was copied.
+  - With a pinned column, the arrow keys, the mouse wheel and the scrollbar move the table up as far as they should in Chrome and Edge. The table scrolled back down by a row at a time, so the cursor left the view and the wheel fell short, or did not move the table at all. Tables of about 16 million rows and more did so without a pinned column.
+  - `createDataTable` works on pages served over plain `http://`, as on an intranet. It failed there with `crypto.randomUUID is not a function`. Copying still needs HTTPS or `localhost`, as browsers give other pages no clipboard.
+  - When `Ctrl`/`Cmd`+`C` cannot copy, a screen reader hears "Copy failed". The export dialog says so on a page without a clipboard, where it showed a `TypeError`. Both use your `messages.export.copyFailedFallback`.
+
+  **Changed**
+
+  - `copyToClipboard` and `copyRowsToClipboard` (from `/advanced`) reject with the documented `ExportError` coded `CLIPBOARD_UNAVAILABLE` when the browser refuses. Its message is the browser's, and the browser's error is its `cause`. If your code tests `err.name === 'NotAllowedError'`, test `err.code`, or `err.cause`.
+  - `copyRowsToClipboard` starts its write before it reads the rows, with `navigator.clipboard.write`, where the browser has `ClipboardItem`. Call it in the click itself, before any `await`. A test that replaces `navigator.clipboard.writeText` has to replace `write` too. Of two copies made in quick succession, the last one is on the clipboard, also when the first takes longer.
+  - A click on a row drops the text selected on the page, as a click on ordinary text does. `Ctrl`/`Cmd`+`C` still leaves text selected inside the table to the browser.
+  - In Safari, text in the cells can no longer be selected by dragging, as in the other browsers. If your styles allow it with `user-select: text`, add `-webkit-user-select: text`.
+- 685cfb6: Large tables load and filter faster, and taking the filters off is immediate.
+
+  **Faster**, measured on an Apple M5 Pro
+
+  - Loading 5 million rows of 24 columns takes 6.2 seconds instead of 9.1, and the charts follow a filter on a price in 1.7 seconds instead of 2.9. A chart of numbers asks for its quartiles once, not three times, and each chart works out the bar of a row once, not twice.
+  - Taking the last filter off takes 0.02 seconds there, instead of 6.8. The charts draw the unfiltered data they hold.
+  - A load over a large table starts at once. A CSV of 3 rows loaded over 4 million took 1.5 seconds, now 0.04: the charts of the old table read it once more first.
+  - Scrolling a table with many decimal numbers takes about a fifth of the script time.
+  - Hiding a table with many columns, as a tab or an accordion does, leaves its columns as they are. At 1,000 columns it built every header's buttons and every custom stats panel, and took them down again once the table showed.
+
+  **Fixed**
+
+  - The median of a `DECIMAL` column in its header keeps its fractions. DuckDB rounded it: "med 500" for 499.86, and "med 0" for a column between 0 and 1.
+  - A table with a column named `bin_idx` shows its number, date, time and interval charts. They failed to load.
+  - The bars of a number column named `count` are in the order of their values.
+  - `clearSession()` no longer raises an `error` event for each chart of a table with derived columns. Neither a clear nor a load tells the charts and custom stats panels of the old data that the filters are gone, as they go with it.
+
+  **Changed**
+
+  - The chart of a `DECIMAL` column can have another number of bars than before, as the quartiles choose it.
+  - If your app changes a table that is on screen with SQL of its own, call `table.bridge.clearQueryCache()` afterwards, so that the charts read the table again when the last filter goes. They also do after an `INSERT`, `UPDATE`, `DELETE` or other statement that changes rows, sent through `bridge.query()`.
+- f216439: Filters keep the rows you asked for, and the filter panel and chips show the filter in force.
+
+  **Fixed**
+
+  - A click or a brush on the bars of a `DECIMAL` column, or of a column of fractions with many digits, keeps the rows of those bars. The bar of `19.99` could keep none.
+  - A number typed into the filter panel keeps every digit on a `BIGINT`, `HUGEINT` or `DECIMAL` column. The id `1790000000000000350` was filtered as `1790000000000000300`, another row or none.
+  - A filter panel opened again for a column shows the filter in force. It showed the one from the last time, after that was removed by its chip or changed by a chart, an undo or a preset, and "Is null" could not be selected again.
+  - The filter panel shows filters made elsewhere. A brush on a date column, or a filter with `Date` values, left its boxes blank, and a click on a boolean's bar left every box ticked. A filter its controls cannot say, such as two values picked on a chart, now stands above them in the words of its chip.
+  - "Apply" with nothing changed leaves the filter as it is. It removed or changed most filters made on a chart.
+  - "Apply" with incomplete input, such as "between" with one bound, half a date or an invalid regular expression, leaves the filter in force, and the browser says at the box what is wrong. It removed the filter. Empty boxes still remove it.
+  - The chip of a filter with `Date` values names the right day west of Greenwich, and shows the time unless it is midnight. Both are in UTC, as in the cells.
+  - A `float` vector column keeps the last digit of long fractions.
+
+  **Changed**
+
+  - A filter from the panel holds a typed number that a JavaScript number cannot hold as text: `{ type: 'point', column: 'id', value: '1790000000000000350' }`. Code that reads `value`, `values`, `min` or `max` from `state.filters`, `filterChange`, a session or a preset should take `number | string`. Every other typed number is still a `number`. You can give such text to `addFilter` too.
+  - Where a column cannot hold such a number, the filter has a `number`, which matches no row; as text it would fail every query. An edit of a derived column, an undo, a session restore and `loadFilterPreset` convert text that is out of the column's range.
+  - `getFiltersSQL()` and `formatSQLValue` write some long fractions with an exponent, `0.30000000000000004e0`, so that DuckDB reads every digit.
+  - A filter saved from an earlier click on a `DECIMAL` bar still holds the wrong number. Click the bar again to replace it.
+- 59f47f3: The charts and numbers in the column headers agree with the rows, and a click on a chart filters on what you clicked.
+
+  **Fixed**
+
+  - Under a filter, a header's `min` and `max`, and the range of a date, time or interval column, are those of the rows that pass. They stayed those of the whole table, beside the median of the filtered rows. A custom stats panel gets them in `update(stats)` too.
+  - The "Other" segment of a category chart is filled by the share of its rows that pass the filters. 10% could look like 17%, and 50% like 89%. A category named "Other" has its own width and fill, not those of the group.
+  - A header says "all values: …", "100% true", "0% true" or "(100%)" only when that is exact. One `false` among 1,000 rows reads "99% true". Timestamps within one day read "2024-05-01 08:00:00 – 17:26:06", where the header said "all values: 2024-05-01", and times within one second show their fractions.
+  - `Ctrl`/`Cmd`-click on a category adds it to the column's filter, or takes it off, and keeps the rest of that filter. It dropped a value too rare to have a segment, filtered on another value after the column was resized, and on the only selected segment left the filter on.
+  - A column of few but long texts no longer freezes the page. With four texts of 5,000 characters it stopped for about 0.4 seconds as it loaded, and again as the pointer moved over the chart; with texts of 20,000, loading could take minutes.
+  - Pressing `End` and then `Home` on a slow computer no longer leaves the headers in view without their charts.
+  - Rare categories are grouped under "Other" also when the rarest is an empty string.
+  - With `visualizations: false`, editing a derived column that a filter reads counts the rows again. The grid could end after 5 rows where 500 passed, or show rows that never loaded.
+
+  **Changed**
+
+  - With `visualizations: false`, the headers show "892 / 1,234 rows" while a filter is active, and "0 rows" for an empty table, as they do with charts. They always showed the count of the whole table, and nothing for an empty one.
+  - With `visualizations: false`, the custom stats panels of a `statsPanelRegistry` are built, as the guide says. They were ignored. With no chart to give them numbers, they get `update(null)`, so a panel that needs numbers has to query them. Leave the option out to keep the headers as they were.
+  - `Ctrl`/`Cmd`-click on a category while a text pattern filters the column is a plain click: it replaces the pattern.
+- 1865c8a: The table starts in Next.js and Nuxt apps, and every button works in apps built with Vite 5 and 6.
+
+  **Fixed**
+
+  - The table starts in Next.js 14, 15 and 16 and in Nuxt 3 and 4. The app built, and then showed a blank page or no table, because the page asked for the library's worker at a wrong address. An app that copies the worker to `public/` and passes `bridgeOptions.workerUrl`, as the guides told you to, keeps working. You can take both out: see [Next.js](https://github.com/jeyabbalas/data-table/blob/main/docs/integrations/nextjs.md#an-app-set-up-for-0101-or-older) and [Nuxt](https://github.com/jeyabbalas/data-table/blob/main/docs/integrations/nuxt.md#an-app-set-up-for-0101-or-older). The dev server of Nuxt 3 needs one setting, which the Nuxt guide shows.
+  - In apps built with Vite 5 or 6, the Expression and Presets buttons, the "+" that adds a column and the edit button of a derived column open their dialogs. They did nothing.
+  - These four dialogs no longer open late over another one, when you click something else while the first is still loading. The last click wins. A second click on Presets during that time no longer cancels the first.
+
+  **Added**
+
+  - `@jeyabbalas/data-table/worker`, the script of the library's worker under a name that does not change. Rollup, esbuild and Bun leave the worker out of your build, and the table does not start until you add it. The [new guide](https://github.com/jeyabbalas/data-table/blob/main/docs/integrations/rollup-esbuild-bun.md) shows two ways.
+
+  **Changed**
+
+  - When the code of one of these four dialogs cannot be downloaded, the table says so to screen readers and emits an `error` event with the code `CHUNK_LOAD_FAILED`, as the value inspector does. `error.details.panel` is `sqlFilterModal`, `presetPanel`, `derivedModal` or `derivedEditPanel`. It was an unhandled rejection.
+  - The published stylesheet has no comments and no spare whitespace: 9.0 kB compressed instead of 23.6. Its rules, its order and the values of the `--dt-*` variables are the same.
+- abb0b2c: Large tables export, copy and scroll without running out of memory or losing your place.
+
+  **Fixed**
+
+  - A Parquet export of a large table finishes. 5 million rows of 24 columns, or 200,000 rows of 1,000 `INTEGER` columns, failed with "Out of Memory Error" and now take 18 seconds in Chromium on an Apple M5 Pro. The export no longer sorts rows that are in order already. It still sorts, and needs room for a second copy of what it writes, when the table has a sort or a derived column, a raw SQL filter, an annotated filter or a set filter of more than four values, and for selected rows with gaps between them. 200,000 rows of 1,000 `DOUBLE` columns still fail.
+  - Copying or exporting selected rows reads those rows only. Two rows apart in a table of 200,000 rows and 1,000 `DOUBLE` columns ran out of memory, and now take 0.05 seconds.
+  - Selected rows of a table with a column named `__row_idx__` are the rows you selected. Others were copied and exported.
+  - When `Ctrl+C` cannot copy the selected rows, the browser console says why. It said nothing.
+  - A Parquet file with long texts in few of its rows loads. The estimate of the memory it needs took every row to have a text: a file of 12.3 MiB was refused as needing 3.2 GiB, and takes 0.33 GiB.
+  - The rows in view stay there in a table of more than 468,750 rows (at the default row height) when a derived column is added, edited, removed or undone. The view jumped, from row 500,000 to 234,373 in one case. The browser's zoom keeps them too.
+  - A fast wheel in such a table moves the rows as far as it scrolls. When a few of its events came in one frame, the view jumped hundreds of rows. A wheel back up after `PageDown` near the top passes every row, where it skipped some.
+  - The last rows can be reached on a dense or zoomed screen. In Chrome on a Retina screen at 125% zoom, a table of 440,000 rows ended 20,570 rows early.
+  - `actions.revealRow()`, `nextAnnotation()` and `previousAnnotation()` right after a filter change stay at the column they went to. The table scrolled back sideways.
+  - The scroll to the top after a filter change no longer starts with a jump further down.
+
+  **Changed**
+
+  - `loadData()` opens new data at its first row and first column. It opened at the scroll position of the data before it, part-way down or at the end, and after a failed load the empty table could be scrolled. New data under the same `tableName`, as an app that polls its source loads, still keeps the row at the top of the view, now with a saved filter too, or shows the last rows when there are fewer. So does a load refused for a bad `sourceOptions` value, which went back to the first row.
+  - A Parquet export that needs no sort writes the rows in the order DuckDB stores them. That is the order of the grid, unless your app changed the loaded table with SQL of its own, by inserting rows with a lower `__rowid__` than those before them, or by updating a column on which it made a unique index.
+  - In a table of more than 468,750 rows, the scrollbar thumb can stand a little further from the top or the bottom than before after a jump to a row near it. If your page writes `scrollTop` of the table's scroller itself, steps of up to a few thousand px now move the rows by that many px, where steps of more than one viewport height moved them in proportion to the whole table.
+- d25b34c: A reload, an overlapping load or a closed page no longer loses a table, a preset or the last change, and saved sessions stop growing from visit to visit.
+
+  **Fixed**
+
+  - Loads that overlap no longer delete the table they have just made. With `loadData` called three times in a row on two table names, the grid could end empty, with every query failing. It also happened when a load was refused for its source options while another ran, and when two names differed only in letter case, as `Orders` and `orders`, which are one table to DuckDB.
+  - A saved session with a vector column holds its values once. Each visit that changed something added a copy of them, up to 50, so a table with a million rows stopped saving at about the tenth visit. Sessions that already grew shrink at the next save.
+  - The last change before a reload, or before a link is followed, is saved. A change made less than half a second before could be lost, with a large session at nearly every reload.
+  - A filter preset with an open end, such as `price > 50`, keeps it when it is exported and imported. The imported filter matched no row. Files exported before are read correctly too, and the format of the file stays the same.
+  - `exportToJSON()` of a `FilterPresetManager` no longer throws when a filter holds a `bigint`: its digits are written as text.
+  - With a `FilterPresetManager` that you pass in, a restored table adds its saved presets to the list instead of replacing it. A table with an older copy removed the newer presets for every table, and for good.
+
+  **Changed**
+
+  - Of two versions of a preset in such a manager, or of two presets with the same name, the one updated last stays. So a preset your app saves under a fixed name at each start, before it creates the table, now wins over the saved one of that name. A preset deleted while one of the tables is not on the page can come back with that table on a later visit.
+  - No session is saved for a table loaded without a `tableName`, and `isPersistenceActive()` returns `false` while its data is shown. Such a session was saved at every visit under a new name, such as `table_1_1767052800000`, so it never came back. The ones already stored are deleted, with their annotations, the first time a page opens a `SessionStore`; `SessionStore.list()` no longer returns them. To have filters, sort and layout come back after a reload, pass a `tableName`. A session store of your own is still given these sessions.
+  - A session too large for the browser to store (133 MB in Chromium) is reported once as `SAVE_FAILED`, not at every change. It is saved again once the derived columns change or the undo history is cleared.
+  - `importFromJSON` skips a filter with a date that does not exist, such as `2024-13-45`, and says so in `errors`. Such a filter matched nothing, and kept the session from being saved.
+- 44bf706: The table works inside a page's dialogs and shadow roots, its dialogs keep the keyboard in Safari, and the page's text styles stop at the table.
+
+  **Fixed**
+
+  - In a dialog of your page (`role="dialog"`) the grid takes its keys: the arrows, `Enter`, `F2`, undo and copy did nothing there.
+  - In a `<dialog>` opened with `showModal()`, the derived-column editor, the SQL filter editor, the export dialog and the tooltips open over your dialog and can be used. They opened under it. An `Escape` that closes one of the table's panels leaves your dialog open.
+  - In a shadow root, the buttons of the filter, preset, extract and edit panels work with the mouse. The panels closed instead. `Enter` on a button in a header or a chip presses it, and focus stays in the row when a chip is removed.
+  - Picking a completion with the mouse no longer closes the derived-column edit panel, on any page.
+  - In Safari, `Tab` stays in the table's dialogs and reaches their buttons. It left for the page after a few presses, and `Escape` then no longer closed the dialog. In every browser, `Shift`+`Tab` after a click on a dialog's title stays in it too.
+  - One `Escape` clears one chart's filter. With several tables on a page it cleared one in each. With focus in a table it is that table's, and otherwise the most recent on the page. The table leaves alone an `Escape` that your page has used with `preventDefault()`, or that is meant for a dialog the table is not in.
+  - In a table with a forced `colorScheme`, the tints and the hover colors of annotated cells follow it. In dark mode under a light system, or the reverse, the text of a hovered annotated cell could hardly be read.
+  - A page that centers its text, as the starter templates of Vite do, no longer centers the table's. The page's `text-transform`, `letter-spacing`, `word-spacing`, `white-space` and `font-style` stop at the table too.
+  - In Safari, the rows of filter and hidden-column chips stay where they were scrolled to when a chip is added or removed. In Firefox, they are no tab stops of their own any more, so a table has five, as in the other browsers.
+
+  **Changed**
+
+  - Without a `portalTarget`, a table in a modal `<dialog>` puts its dialogs and tooltips into that dialog, and no longer into `<body>`. If a stylesheet or a test of yours looks for them as children of `<body>`, look in the dialog. Other tables are as before.
+  - In a dialog of your page, the grid uses the `Escape` that takes its cursor away. The next one closes your dialog.
+  - If your page aligned, spaced or slanted the table's text on purpose from an element around it, set that on the table, in a stylesheet that loads after the library's: `.dt-root { text-align: center; }`.
+  - If your styles set a mixed token, such as `--dt-primary-alpha-20` or `--dt-annotation-error-bg-hover`, only on `:root`, a table with a forced `colorScheme` now mixes its own there. Set the token on `[data-dt-color-scheme]` as well.
+  - `new InteractionManager(root)` (from `/advanced`) takes the element that holds your table, and answers only the `Escape`s meant for that table. Without it, a manager answers each `Escape` that no table with focus takes.
+- 39c9f78: An undo, a redo, a reload or an edit no longer loses a derived column, a filter or a column's type, and a derived column can have the name of a function.
+
+  **Fixed**
+
+  - A derived column edited to read one added after it comes back after a reload, an undo and a redo. It was dropped, with its filter, its sort and its place, and the next save made that permanent. A column lost that way before this version has to be added again.
+  - A filter, a sort, or a column hidden, pinned, moved or resized while an undo, a redo or `resetToInitial` rebuilds the derived columns stays. It was shown, then lost. It has its own undo step, after the undo: the next `Ctrl+Z` takes it back, and, as after any change, there is nothing to redo. A resize that ended during an undo no longer brings the undone column back later.
+  - A change made while new data loads, such as a sort, no longer leaves an undo step that blanks the grid. The change stays, and cannot be undone.
+  - When an edit gives a derived column another type, the columns that read it get their new types too, in their cells, headers, charts and exports. With `due_copy` reading `due`, a `due` made a date showed `1.70e+12` in `due_copy` and exported milliseconds. The filters on those columns that no longer fit are dropped, as the filters on the edited column are, where they stopped the grid. One undo brings them back.
+  - A derived column can have the name of a function or a word in its own expression, such as `year` for `year(ts)`. Every expression column added after it was refused as circular, and it could not be deleted.
+  - Deleting or renaming a derived column is refused when another reads it, also when its name has a letter such as the ones in `größe`, or is quoted in another letter case: that went through, and broke the other column. It is no longer refused because another expression has the name in a comment, in quoted text or as a function.
+
+  **Added**
+
+  - A `warning` event coded `DERIVED_COLUMN_NOT_RESTORED` for each derived column that a reload, an undo or a redo cannot bring back, with `details: { column, reason, code }`. Only the console told. If your app shows every warning to its users, they can see this one.
+- a7654f4: Values are read, stored and shown as they are, where some lost digits, changed rows, moved under another header or never appeared, and an expression filter opened from its chip is ready to type in.
+
+  **Fixed**
+
+  - `getColumnValues` gives its values in row order when the table has a derived column. A window function such as `NTILE(100) OVER (ORDER BY price)`, or a vector column in a large table, made DuckDB give them in another order.
+  - In the "New Derived Column" dialog, values entered one per line are taken as `float` only when the whole line is a number: `1,234.50` was stored as 1. An `integer` past 2^53 keeps every digit.
+  - A vector column keeps `±Infinity` in a `float` column, where it became `NULL`, and converts a `timestamp` text with a UTC offset (`2024-01-02T03:04:05+05:30`) to UTC, where the offset was dropped. This holds for the vector columns of a saved session too. `NaN` is stored as `NULL`, as before.
+  - "Add as column" reads an integer past 2^53 inside JSON, such as a long id, as text with every digit, so the new column sorts and filters as text. As a number it was rounded, and two ids could become one. The value you add it from decides, so a longer id in another row is still rounded. Columns added before keep their expression.
+  - A map's cell shows the map when the table also has a column named `e1`, `e2` and so on. It showed that column's data, or the grid never filled.
+  - A nested value with a wide record in it, such as one with 135 lists or with 1,000 fields and a list, no longer runs out of memory and leaves the grid empty. The grid also fills when a record that holds a fixed-size array beside a list is missing in some rows, where DuckDB refused the query.
+  - A `DECIMAL` whose digits are all after the point, such as a `DECIMAL(18,18)`, no longer cuts short the nested value it is in: `getCellValue`, `getColumnValues`, JSON export and the value inspector dropped it and all that came after it. CSV export and the clipboard write it as `0.25`, not `.25`, which is not JSON.
+  - `setColumnOrder` ignores a name the table does not have. "Show all" gave such a name a place among the cells but no header, so every value after it stood under the wrong one.
+  - The dialog of an expression filter opened from its chip keeps focus in its editor. It moved to the Close button a moment later.
+
+  **Changed**
+
+  - Every `getColumnValues` call reads from DuckDB, so the same call made twice runs its query twice: keep the array if you need it again. The query cache held the rows of each call, about 44 MB for a million numbers. A signal that is already aborted now always rejects the call.
+  - `getCellValue`, `getColumnValues` and JSON export throw a `QueryError` coded `QUERY_RUNTIME` when they cannot read a nested value to its end, where they gave the part they could read.
+
 ## 0.10.1
 
 ### Patch Changes

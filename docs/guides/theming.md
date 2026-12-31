@@ -124,7 +124,8 @@ Two things keep the page's colours:
   them with the global override.
 - **Tints.** `--dt-primary-alpha-10` to `-50`, `--dt-accent-soft`,
   `--dt-neutral-soft` and `--dt-error-soft` are mixed from their base colour
-  once, on `:root`. Set them beside the colour if you want them to match.
+  on `:root`. Set them beside the colour if you want them to match. A table
+  with a forced scheme mixes them again from its own colours.
 
 Don't redeclare the library's variables on `.dt-root`: it misses the "+"
 button and the dialogs, which are outside it, and shadows `:root` overrides
@@ -198,8 +199,11 @@ values declared on `:root`; dark-mode variants apply automatically under
 | `--dt-success`          | Success indicator colour (validated SQL, etc.).         | `#15803d`     | `#4ade80`    |
 
 The four `--dt-primary-alpha-*` and the three `*-soft` tokens are computed
-from their base tokens via `color-mix()`. Overriding the base cascades to
-all derivatives automatically — you don't need to redeclare them.
+from their base tokens via `color-mix()`, on `:root` and on every element with
+a `data-dt-color-scheme`. Overriding the base there, as in
+[Global override](#global-override), cascades to all derivatives
+automatically — you don't need to redeclare them. If you do, set them on the
+same two selectors.
 
 ### Surfaces
 

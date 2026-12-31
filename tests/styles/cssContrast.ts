@@ -355,13 +355,15 @@ function tokenBlock(selector: string, fromIndex = 0): Record<string, string> {
 const mediaStart = readCss(VARIABLES).indexOf('@media (prefers-color-scheme: dark)');
 
 /**
- * The four token blocks as authored. `:root` is the light source of truth;
- * `[data-dt-color-scheme='dark']` is the explicit dark opt-in declared after
- * the media query; the other two are the media query's dark defaults and its
- * light restore for subtrees that opt out.
+ * The five token blocks as authored. `:root` is the light source of truth;
+ * `mixed` holds the tokens mixed from others, declared on `:root` and on every
+ * element with a scheme of its own; `[data-dt-color-scheme='dark']` is the
+ * explicit dark opt-in declared after the media query; the other two are the
+ * media query's dark defaults and its light restore for subtrees that opt out.
  */
 export const blocks = {
   light: tokenBlock(':root {'),
+  mixed: tokenBlock(':where([data-dt-color-scheme]) {'),
   dark: tokenBlock("[data-dt-color-scheme='dark'] {"),
   darkMedia: tokenBlock(':root {', mediaStart),
   lightRestore: tokenBlock("[data-dt-color-scheme='light'] {", mediaStart),
@@ -371,12 +373,13 @@ export type ThemeName = 'light' | 'dark';
 
 /**
  * Resolvable token maps. Dark is layered over light because the dark blocks
- * only redeclare what changes — `--dt-annotation-error-bg-hover`, for one, is
- * declared once in `:root` and picks up its dark inputs through `var()`.
+ * only redeclare what changes. The mixed tokens resolve per theme here, as
+ * they do in a browser only while they are declared wherever a scheme is;
+ * `contrast.test.ts` holds them to that.
  */
 export const themes: Record<ThemeName, Record<string, string>> = {
-  light: blocks.light,
-  dark: { ...blocks.light, ...blocks.dark },
+  light: { ...blocks.light, ...blocks.mixed },
+  dark: { ...blocks.light, ...blocks.mixed, ...blocks.dark },
 };
 
 /** Resolve a colour expression in one theme, composited onto `backdrop`. */

@@ -77,9 +77,11 @@ In layout mode the view follows the column as its width changes, as it moves,
 and back to its place on `Escape`. A column wider than the view is shown from
 its start.
 
-`Ctrl`/`Cmd` + `C` leaves the copy to the browser when text is selected, and
-when no selected row is in the current view: none is selected, or a filter has
-left every selected position past the view's end.
+`Ctrl`/`Cmd` + `C` leaves the copy to the browser when text is selected in the
+table, a column's name for example, and when no selected row is in the current
+view: none is selected, or a filter has left every selected position past the
+view's end. Text selected elsewhere on the page does not count, and a click on
+a row drops the page's text selection, as a click on ordinary text does.
 
 The `Escape` that clears a chart's brush or selection is the column charts'
 own, and it comes last: a dialog, controls mode, layout mode and the cursor

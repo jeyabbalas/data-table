@@ -482,13 +482,12 @@ export class KeyboardNavigator {
     }
 
     // Ctrl+C / Cmd+C → copy selected rows (deferred to native text copy
-    // when the user has made a text selection, or when no selected row is in
-    // the view: a filter change can leave every selected position past its
-    // end).
+    // when the user has made a text selection in the table, or when no
+    // selected row is in the view: a filter change can leave every selected
+    // position past its end).
     if (e.key === 'c' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
       if (!this.hasSelectedRowInView()) return;
-      const textSelection = window.getSelection();
-      if (textSelection && textSelection.toString().length > 0) return;
+      if (this.hasTextSelection()) return;
       e.preventDefault();
       void this.copySelectedRows();
     }
@@ -969,6 +968,21 @@ export class KeyboardNavigator {
     const rowCount = this.getEffectiveRowCount();
     for (const position of this.state.selectedRows.get()) {
       if (position < rowCount) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Whether text is selected in the table: in a header, say, or in an input
+   * that an app has put there. Text selected elsewhere on the page does not
+   * count, nor does a selection of white space alone, which is what a double
+   * click on a column's name leaves in Chromium.
+   */
+  private hasTextSelection(): boolean {
+    const selection = window.getSelection();
+    if (!selection || selection.toString().trim() === '') return false;
+    for (let i = 0; i < selection.rangeCount; i++) {
+      if (selection.getRangeAt(i).intersectsNode(this.rootElement)) return true;
     }
     return false;
   }

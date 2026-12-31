@@ -378,6 +378,7 @@
   font-size: var(--dt-font-size-xs);
   color: var(--dt-text-tertiary);
   white-space: nowrap;
+  -webkit-user-select: none;
   user-select: none;
 }
 

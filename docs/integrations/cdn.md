@@ -19,7 +19,7 @@ comes the Content Security Policy the page needs.
     <title>Data table from a CDN</title>
     <link
       rel="stylesheet"
-      href="https://cdn.jsdelivr.net/npm/@jeyabbalas/data-table@0.10.1/dist/data-table.css"
+      href="https://cdn.jsdelivr.net/npm/@jeyabbalas/data-table@0.10.2/dist/data-table.css"
     />
     <style>
       html,
@@ -35,8 +35,8 @@ comes the Content Security Policy the page needs.
     <script type="importmap">
       {
         "imports": {
-          "@jeyabbalas/data-table": "https://cdn.jsdelivr.net/npm/@jeyabbalas/data-table@0.10.1/dist/data-table.js",
-          "@jeyabbalas/data-table/advanced": "https://cdn.jsdelivr.net/npm/@jeyabbalas/data-table@0.10.1/dist/advanced.js",
+          "@jeyabbalas/data-table": "https://cdn.jsdelivr.net/npm/@jeyabbalas/data-table@0.10.2/dist/data-table.js",
+          "@jeyabbalas/data-table/advanced": "https://cdn.jsdelivr.net/npm/@jeyabbalas/data-table@0.10.2/dist/advanced.js",
           "@codemirror/autocomplete": "https://esm.sh/*@codemirror/autocomplete@6.20.4",
           "@codemirror/commands": "https://esm.sh/*@codemirror/commands@6.11.2",
           "@codemirror/lang-sql": "https://esm.sh/*@codemirror/lang-sql@6.10.0",
@@ -60,10 +60,9 @@ comes the Content Security Policy the page needs.
     <script type="module">
       import { createDataTable } from '@jeyabbalas/data-table';
 
-      // The library's worker script, from the same version. Its name changes when its
-      // code does: for another version, copy it from that version's listing (see "The worker").
+      // The library's worker script, from the same version.
       const WORKER_URL =
-        'https://cdn.jsdelivr.net/npm/@jeyabbalas/data-table@0.10.1/dist/assets/worker-BpxbYHX2.js';
+        'https://cdn.jsdelivr.net/npm/@jeyabbalas/data-table@0.10.2/dist/worker.js';
 
       // A browser starts no worker from another origin's script. A blob: URL
       // belongs to this page, and a module worker started from one can import it.
@@ -85,8 +84,9 @@ comes the Content Security Policy the page needs.
 
 Before it runs, point `source` at your CSV, JSON or Parquet file. A file on
 another origin must send CORS headers (`Access-Control-Allow-Origin`). The
-rest is set for 0.10.1, the worker's file name included; for another version,
-see [The worker](#the-worker).
+rest is set for 0.10.2. For a later version, change the version in every
+library URL; versions before 0.10.2 also name their worker differently (see
+[The worker](#the-worker)).
 
 The stylesheet goes in a `<link>`. A bundler applies
 `import '@jeyabbalas/data-table/styles'`, but a browser applies no CSS from an
@@ -112,12 +112,12 @@ used. On a raw-file CDN, all of those URLs resolve.
 
 | Entry point                       | File                  | jsDelivr URL                                                                     |
 | --------------------------------- | --------------------- | -------------------------------------------------------------------------------- |
-| `@jeyabbalas/data-table`          | `dist/data-table.js`  | `https://cdn.jsdelivr.net/npm/@jeyabbalas/data-table@0.10.1/dist/data-table.js`  |
-| `@jeyabbalas/data-table/advanced` | `dist/advanced.js`    | `https://cdn.jsdelivr.net/npm/@jeyabbalas/data-table@0.10.1/dist/advanced.js`    |
-| `@jeyabbalas/data-table/styles`   | `dist/data-table.css` | `https://cdn.jsdelivr.net/npm/@jeyabbalas/data-table@0.10.1/dist/data-table.css` |
+| `@jeyabbalas/data-table`          | `dist/data-table.js`  | `https://cdn.jsdelivr.net/npm/@jeyabbalas/data-table@0.10.2/dist/data-table.js`  |
+| `@jeyabbalas/data-table/advanced` | `dist/advanced.js`    | `https://cdn.jsdelivr.net/npm/@jeyabbalas/data-table@0.10.2/dist/advanced.js`    |
+| `@jeyabbalas/data-table/styles`   | `dist/data-table.css` | `https://cdn.jsdelivr.net/npm/@jeyabbalas/data-table@0.10.2/dist/data-table.css` |
 
 unpkg serves the same files at
-`https://unpkg.com/@jeyabbalas/data-table@0.10.1/dist/…`. To use it, change
+`https://unpkg.com/@jeyabbalas/data-table@0.10.2/dist/…`. To use it, change
 the host in every library URL: the stylesheet, the import map and the
 worker. In the policy, put `https://unpkg.com` wherever the library comes
 from jsDelivr, and swap in the edited import map's hash. DuckDB's own files
@@ -131,13 +131,13 @@ range and loads a second `@codemirror/state`; esm.sh picks CodeMirror
 itself, at the newest versions, so nothing stays pinned. Skypack returns a 404.
 
 Pin an exact version in every URL. An unversioned URL follows the latest
-release, so a later release can change the worker's name under the page,
-and mix files from two versions in it.
+release, so a later release changes the page without your doing anything,
+and can mix files from two versions in it.
 
 ## The worker
 
-The library finds its worker script next to its own modules, at
-`dist/assets/worker-<hash>.js`, and starts it with
+Left to itself, the library finds its worker script next to its own modules,
+at `dist/assets/worker-<hash>.js`, and starts it with
 `new Worker(url, { type: 'module' })`. A browser refuses that for a script on
 another origin. Without a `workerFactory`, `createDataTable()` rejects with a
 `WorkerInitError` whose code is `WORKER_CRASHED`, with Chrome's own error in
@@ -145,7 +145,7 @@ its message:
 
 ```text
 Failed to construct the library's worker (Failed to construct 'Worker': Script at
-'https://cdn.jsdelivr.net/npm/@jeyabbalas/data-table@0.10.1/dist/assets/worker-BpxbYHX2.js'
+'https://cdn.jsdelivr.net/npm/@jeyabbalas/data-table@0.10.2/dist/assets/worker-CM-Aj_7-.js'
 cannot be accessed from origin 'https://your-site.example'.). A Content Security Policy
 (worker-src) or another origin can block it: see bridgeOptions.workerFactory in
 docs/guides/csp-and-offline.md.
@@ -160,25 +160,19 @@ pass the factory to `new WorkerBridge({ workerFactory: startWorker })`, and
 give each table that `bridge` and a `tableName` of its own. A table ignores
 `bridgeOptions` when it is given a bridge.
 
-The part after `worker-` is a hash of the file's content, set when the
-package is built, so the name changes when the worker's code changes. For
-0.10.1 the file is `worker-BpxbYHX2.js`, the same as 0.9.0's and 0.10.0's,
-since its code did not change. For another version, copy the name from that
-version's file listing; for 0.10.1 these are:
+The page imports `dist/worker.js`, which holds the same code under a name that
+stays the same from version to version. It is there from 0.10.2 on. Older
+versions have only `dist/assets/worker-<hash>.js`, whose name changes when the
+worker's code does: `worker-BpxbYHX2.js` in 0.9.0, 0.10.0 and 0.10.1. For any
+other, copy the name from that version's file listing, at
+`https://cdn.jsdelivr.net/npm/@jeyabbalas/data-table@<version>/dist/assets/`.
 
-- jsDelivr:
-  [cdn.jsdelivr.net/npm/@jeyabbalas/data-table@0.10.1/dist/assets/](https://cdn.jsdelivr.net/npm/@jeyabbalas/data-table@0.10.1/dist/assets/)
-- unpkg:
-  [app.unpkg.com/@jeyabbalas/data-table@0.10.1/files/dist/assets](https://app.unpkg.com/@jeyabbalas/data-table@0.10.1/files/dist/assets)
-
-The folder holds two files, the worker and its source map: for 0.10.1,
-`worker-BpxbYHX2.js` and `worker-BpxbYHX2.js.map`. For a given version the
-name never changes. npm does not let a published version's files change, and
-both CDNs serve those files as they are, cached for a year. The URL you copy
-keeps working for as long as you stay on that version. Look the name up
-again whenever you change the version. A name that is not in this version's folder fails: the worker's
-import gets a 404, and `createDataTable()` rejects with a `WorkerInitError`
-whose code is `WORKER_CRASHED`, "The worker script failed to load".
+npm does not let a published version's files change, and both CDNs serve those
+files as they are, cached for a year, so the page keeps working for as long as
+you stay on a version. A worker URL that names no file in its version fails:
+the worker's import gets a 404, and `createDataTable()` rejects with a
+`WorkerInitError` whose code is `WORKER_CRASHED`, "The worker script failed to
+load".
 
 ## The SQL editors
 
@@ -186,8 +180,10 @@ The **Expression** filter dialog, the add-column (**+**) dialog and a
 derived column's edit panel each hold a CodeMirror editor. The library loads
 it only when one of them first opens. Its code imports CodeMirror by package
 name (`@codemirror/state`), and a browser resolves a package name only
-through an import map. Without the map, those buttons do nothing, and the
-console shows `Failed to resolve module specifier "@codemirror/autocomplete"`.
+through an import map. Without the map, those buttons open nothing. A screen
+reader hears "The panel could not be loaded. Reload the page to try again.",
+and the table emits an `error` event coded `CHUNK_LOAD_FAILED`, with
+`Failed to resolve module specifier "@codemirror/autocomplete"` in its message.
 An `editorFactory` does not change this, since the dialogs' code imports the
 CodeMirror editor whether or not it is used. `@jeyabbalas/data-table/advanced`
 imports the editor directly, so importing it fails the same way, at once.
@@ -220,7 +216,7 @@ that extract a field of a nested or JSON column into a column of its own.
 ## DuckDB's files
 
 The library's worker has DuckDB-WASM's JavaScript built in (1.33.1-dev57.0
-in 0.10.1), so the page imports nothing from `@duckdb/duckdb-wasm`. DuckDB
+in 0.10.2), so the page imports nothing from `@duckdb/duckdb-wasm`. DuckDB
 runs in a worker of its own, which the library's worker starts from a
 `blob:` URL. That worker loads DuckDB's worker script with `importScripts`
 and fetches the matching `.wasm`, both from jsDelivr. DuckDB then downloads
@@ -242,7 +238,7 @@ element at the top of `<head>`; it reaches the page's `blob:` workers too.
 ```http
 Content-Security-Policy: default-src 'self';
   script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://esm.sh
-    'sha256-aJF/4ZjhRHsTEUd2A3Cd/6EfS37hs8Q+bLlVenLX6R8=' 'sha256-<hash of the module script>';
+    'sha256-BhsSOaccb3YTZMXGvDGek8jdbU2ajOyTIR+K5MBu2Is=' 'sha256-<hash of the module script>';
   worker-src 'self' blob: https://cdn.jsdelivr.net;
   connect-src 'self' https://cdn.jsdelivr.net https://extensions.duckdb.org;
   style-src 'self' https://cdn.jsdelivr.net 'unsafe-inline';
@@ -315,7 +311,7 @@ Chrome reports them:
 To load nothing of the library from a CDN, serve the package's `dist/`
 folder from your own origin, at `/vendor/data-table/` for example. Get it
 from the package's tarball,
-`https://registry.npmjs.org/@jeyabbalas/data-table/-/data-table-0.10.1.tgz`
+`https://registry.npmjs.org/@jeyabbalas/data-table/-/data-table-0.10.2.tgz`
 (its `package/dist/` folder), or copy
 `node_modules/@jeyabbalas/data-table/dist/` from any project that installs
 the package. Point the stylesheet and the import map at those files. The

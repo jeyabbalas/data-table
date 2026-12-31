@@ -235,28 +235,37 @@ For the reactive/worker/crossfilter architecture, see [`docs/concepts/architectu
 The repo uses [changesets](https://github.com/changesets/changesets) for
 versioning. A push to `main` triggers
 [`.github/workflows/release.yml`](./.github/workflows/release.yml), which
-does two independent things on every push:
+runs three jobs, one after the other:
 
-1. **Publishes** whatever version is in `package.json` but not yet on the
-   registry, with a guarded `npm publish --access public --provenance`.
-   The guard makes the step idempotent: if the version is already on npm it
-   logs and skips, so ordinary pushes to `main` neither republish nor fail.
-   Authentication is npm OIDC trusted publishing — there is no `NPM_TOKEN`.
-   Provenance comes from the `--provenance` flag plus
-   `publishConfig.provenance` in `package.json`.
-2. **Opens or updates the "Version Packages" PR** from any pending
+1. **`build`** installs the dependencies, builds, runs the tests, packs the
+   library and hands the tarball on. It has no right to publish.
+2. **`release`** publishes that tarball when `package.json`'s version is not
+   yet on the registry, with `npm publish --access public --provenance`. It
+   checks nothing out and installs nothing, and it alone has
+   `id-token: write`, the right to publish: authentication is npm OIDC
+   trusted publishing, so there is no `NPM_TOKEN`. Its npm is the one that
+   ships with the exact Node version the job names.
+
+   When the version is on the registry already, as on most pushes, the job
+   rehearses instead. It runs the same command with `--dry-run`, which gets
+   a token from npm as a real publish does, and fails when npm gives none.
+   Signing the provenance and the upload are all that is left for a real
+   release to try.
+
+3. **`version`** opens or updates the "Version Packages" PR from any pending
    `.changeset/*.md` files, via `changesets/action`. That action is
    deliberately invoked _without_ a `publish-script:` input — publishing is
-   step (1)'s job — so there is no second publish attempt and no spurious
-   red.
+   job (2)'s — so there is no second publish attempt and no spurious red.
+
+A job that fails stops the ones after it.
 
 The workflow does **not** create git tags. See "Tagging the release" below.
 
 ### One-time setup before the workflow can publish
 
 1. Configure a trusted publisher for `@jeyabbalas/data-table` on npmjs.com —
-   see "Trusted publishing (npm OIDC)" below. Until it exists, the publish
-   step fails to authenticate.
+   see "Trusted publishing (npm OIDC)" below. Until it exists, the `release`
+   job fails.
 2. Settings → Actions → General → check **"Allow GitHub Actions to create
    and approve pull requests"** so the changesets action can open the
    "Version Packages" PR.
@@ -276,27 +285,31 @@ compromised.
    - Provider: `GitHub Actions`
    - Repository: `jeyabbalas/data-table`
    - Workflow filename: `release.yml`
-   - Job name: `release` (matches `.github/workflows/release.yml`)
    - Environment: leave blank (no `environment:` declared in the job)
+   - Allowed actions: `npm publish`
 
-2. **GitHub side.** The workflow already declares `permissions: id-token:
-write` (required for OIDC token minting). Confirm by inspecting
-   `.github/workflows/release.yml` — line ~43.
+   npm asks for no job name, so the jobs in that file can change. The file's
+   name cannot, unless the trusted publisher changes with it.
+
+2. **GitHub side.** The `release` job already declares
+   `permissions: id-token: write`, which minting the OIDC token requires. No
+   other job in the workflow may have it.
 
 3. **No secret to add.** `release.yml` carries no `NPM_TOKEN` env; the job
    mints a short-lived OIDC token instead, which npm verifies against the
    trusted publisher above. `npm publish` discovers that token
    automatically, and the provenance attestation is issued in the same
-   step. The workflow upgrades npm before publishing, because trusted
-   publishing needs npm ≥ 11.5.1 and Node 22 ships npm 10.x.
+   step. Trusted publishing needs npm ≥ 11.5.1, and Node 22 ships npm 10.x,
+   so the job runs on Node 24. To move to another npm, change the job's
+   `node-version`: the push that brings the change to `main` rehearses it.
 
-**Verifying without publishing.** Run `npm publish --dry-run --provenance`
-locally — outside CI it prints a banner explaining the OIDC requirement.
-The workflow's first real publish is the only smoke test for the trust
-binding; rehearse the manual fallback (below) once before that publish so
-you have a clean rollback path.
+**When the `release` job fails without publishing.** Its log says what npm
+answered, in the lines that start with `npm verbose oidc`. Compare the trusted
+publisher on npmjs.com with the list above. If npm or GitHub was down for a
+moment, run the job again. Since nothing was published, `main` and the
+registry are as they were.
 
-The 0.6.0 release is the first publish to exercise the trust binding.
+The 0.6.0 release was the first publish to exercise the trust binding.
 
 ### `main` is protected
 
@@ -401,7 +414,9 @@ classic npm credential (`npm login`, or an `NPM_TOKEN` in your environment)
 and will not produce a provenance attestation.
 
 `prepublishOnly` runs `npm run build && npm run test:coverage` as a final
-guard against publishing a broken artifact.
+guard against publishing a broken artifact. That is for this path only: npm
+runs no scripts when it publishes a tarball, as the workflow does, whose
+`build` job has built and tested it.
 
 ## Troubleshooting the dev loop
 

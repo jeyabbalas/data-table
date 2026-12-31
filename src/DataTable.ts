@@ -201,13 +201,31 @@ export interface CreateDataTableOptions {
   /**
    * Enable the "Presets" button for saving/loading named filter sets.
    * Pass `{ manager }` to reuse an existing preset manager. Default: `true`.
+   *
+   * The panel's Import button refuses a preset that holds a raw SQL filter,
+   * whatever `expressionFilter` is, and says so.
+   *
+   * **`{ allowRawSQL: true }` lets it import one, and so run code from a
+   * file.** Once loaded, such a preset can read the whole table and send it to
+   * another server. Turn it on only if every preset file your users open was
+   * written by your own users or your own server. It is for the Import button:
+   * presets saved in the table work either way, and
+   * {@link FilterPresetManager.importFromJSON} has the same option for your
+   * own code.
    */
-  presets?: boolean | { manager?: FilterPresetManager };
+  presets?: boolean | { manager?: FilterPresetManager; allowRawSQL?: boolean };
 
   /** Enable undo/redo (Cmd/Ctrl+Z; Cmd/Ctrl+Shift+Z or Ctrl+Y to redo). Default: `true`. */
   undoRedo?: boolean;
 
-  /** Enable the "Expression" (raw SQL) filter button in the filter bar. Default: `true`. */
+  /**
+   * Enable the "Expression" (raw SQL) filter button in the filter bar.
+   * Default: `true`.
+   *
+   * `false` only takes the button away. A raw SQL filter still works when it
+   * comes from `actions.addRawSQLFilter`, a saved session, or a preset saved
+   * before; `presets: { allowRawSQL }` says whether one may be imported.
+   */
   expressionFilter?: boolean;
 
   /**
@@ -636,8 +654,10 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
   // clearSession — sharing across tables is opt-in.
   let presetManager: FilterPresetManager | null = null;
   let ownsPresetManager = false;
+  let allowRawSQLPresets = false;
   if (opts.presets !== false) {
     const presetConfig = typeof opts.presets === 'object' ? opts.presets : {};
+    allowRawSQLPresets = presetConfig.allowRawSQL === true;
     ownsPresetManager = presetConfig.manager === undefined;
     presetManager = presetConfig.manager ?? new FilterPresetManager();
   }
@@ -674,6 +694,7 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
     extractColumns: opts.derivedColumns !== false,
     editorFactory: opts.editorFactory,
     presetManager: presetManager ?? undefined,
+    allowRawSQLPresets,
     portalTarget: opts.portalTarget,
     colorScheme,
     messages,

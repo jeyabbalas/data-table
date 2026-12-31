@@ -232,6 +232,13 @@ export interface Strings {
     importSuccess: (count: number) => string;
     importEmpty: string;
     importFailed: string;
+    /**
+     * Said beneath the counts when presets that hold raw SQL were refused on
+     * import, as the `presets: { allowRawSQL }` option is off.
+     */
+    importRawSQLRefused: (refused: number) => string;
+    /** Said of a preset in the list that holds a raw SQL filter. */
+    holdsRawSQL: string;
   };
 
   // =========================================
@@ -916,6 +923,11 @@ export const defaultStrings: Strings = {
     importSuccess: (count) => `Imported ${count} preset(s)`,
     importEmpty: 'No presets found in file',
     importFailed: 'Failed to read file',
+    importRawSQLRefused: (refused) =>
+      refused === 1
+        ? 'Not imported: 1 preset that holds an SQL expression, which this app does not allow'
+        : `Not imported: ${refused} presets that hold an SQL expression, which this app does not allow`,
+    holdsRawSQL: 'Holds an SQL expression',
   },
 
   export: {

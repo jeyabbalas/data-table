@@ -226,6 +226,20 @@ policy and passes it on to DuckDB's worker. Either way, send the same policy
 with every response: the page, its scripts, the library's worker script, and
 the rest.
 
+### SQL from someone else
+
+DuckDB can open a web address from inside a query, so SQL that someone else
+wrote can send your data to them. `connect-src` limits where to: the browser
+blocks a request of DuckDB's worker to an origin the directive does not name,
+before it leaves the computer. With `connect-src 'self'`, only your own
+origin can be asked. Name as few origins as you can, never `*` or `https:`,
+and make sure the policy reaches the workers, as above.
+
+The policy is the second line of defence. It does not keep such SQL from
+reading the tables, or from asking an origin you do name. The first is to
+refuse the SQL: an import of filter presets does so unless you
+[allow it](./filter-presets.md#presets-from-other-people).
+
 ### Size the container in a stylesheet
 
 `style-src 'self'` drops `style` attributes, so

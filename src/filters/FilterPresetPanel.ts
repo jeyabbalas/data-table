@@ -27,6 +27,12 @@ export interface FilterPresetPanelOptions {
   colorSchemeSource?: HTMLElement | undefined;
   /** Resolved i18n strings. Defaults to English. */
   messages?: Strings | undefined;
+  /**
+   * Let the Import button take presets that hold raw SQL. Default: `false`.
+   * Such a preset is a program: it can send the table to another server. See
+   * {@link FilterPresetManager.importFromJSON} before turning it on.
+   */
+  allowRawSQL?: boolean | undefined;
 }
 
 /**
@@ -48,6 +54,8 @@ export class FilterPresetPanel {
   private readonly titleId: string;
   private readonly colorSchemeSource?: HTMLElement | undefined;
   private readonly messages: Strings;
+  private readonly allowRawSQL: boolean;
+  private statusTimer: ReturnType<typeof setTimeout> | undefined;
   private isOpen = false;
   private destroyed = false;
   private modalHost = new ModalHost();
@@ -64,6 +72,7 @@ export class FilterPresetPanel {
     this.titleId = `${this.prefix}-${options?.instanceId || nextInstanceId()}-filter-preset-title`;
     this.colorSchemeSource = options?.colorSchemeSource;
     this.messages = options?.messages ?? defaultStrings;
+    this.allowRawSQL = options?.allowRawSQL === true;
     this.element = this.createElement();
 
     // Subscribe to presets signal for reactive list updates
@@ -190,6 +199,8 @@ export class FilterPresetPanel {
 
     this.importStatusEl = document.createElement('span');
     this.importStatusEl.className = `${p}-filter-preset-import-status`;
+    // Read out when its text changes, as focus is elsewhere then.
+    this.importStatusEl.setAttribute('role', 'status');
 
     ioSection.appendChild(this.exportBtn);
     ioSection.appendChild(importBtn);
@@ -354,8 +365,13 @@ export class FilterPresetPanel {
 
     const reader = new FileReader();
     reader.onload = () => {
-      const result = this.presetManager.importFromJSON(reader.result as string);
-      if (result.errors.length > 0) {
+      const result = this.presetManager.importFromJSON(reader.result as string, {
+        allowRawSQL: this.allowRawSQL,
+      });
+      const refused = result.rawSQLRefused ?? 0;
+      if (refused > 0) {
+        this.showRawSQLRefused(result.imported, result.errors.length - refused, refused);
+      } else if (result.errors.length > 0) {
         this.showImportStatus(
           this.messages.presets.importPartial(result.imported, result.errors.length),
           'warning',
@@ -374,13 +390,34 @@ export class FilterPresetPanel {
     reader.readAsText(file);
   }
 
-  private showImportStatus(text: string, type: 'success' | 'warning'): void {
+  /**
+   * Say that `refused` presets hold raw SQL, beneath what became of the
+   * others, if any. It stays until the next status or until the panel closes:
+   * it takes longer to read than a count, and nothing in the list shows that
+   * a preset is missing.
+   */
+  private showRawSQLRefused(imported: number, otherErrors: number, refused: number): void {
+    const m = this.messages.presets;
+    const others =
+      otherErrors > 0
+        ? m.importPartial(imported, otherErrors)
+        : imported > 0
+          ? m.importSuccess(imported)
+          : null;
+    const lines = [others, m.importRawSQLRefused(refused)].filter((line) => line !== null);
+    this.showImportStatus(lines.join('\n'), 'warning', true);
+  }
+
+  private showImportStatus(text: string, type: 'success' | 'warning', stays = false): void {
+    // The timer of the status before would take this one away early.
+    this.clearImportStatus();
     this.importStatusEl.textContent = text;
     this.importStatusEl.className = `${this.prefix}-filter-preset-import-status ${this.prefix}-filter-preset-import-status--${type}`;
-    setTimeout(() => this.clearImportStatus(), 4000);
+    if (!stays) this.statusTimer = setTimeout(() => this.clearImportStatus(), 4000);
   }
 
   private clearImportStatus(): void {
+    clearTimeout(this.statusTimer);
     this.importStatusEl.textContent = '';
     this.importStatusEl.className = `${this.prefix}-filter-preset-import-status`;
   }
@@ -442,6 +479,17 @@ export class FilterPresetPanel {
       descEl.className = `${p}-filter-preset-item-desc`;
       descEl.textContent = preset.description;
       item.appendChild(descEl);
+    }
+
+    // A preset can bring SQL of someone else's: say so before it is loaded,
+    // with the SQL as the title.
+    const sql = preset.filters.flatMap((f) => (f.type === 'raw-sql' ? [f.sql] : []));
+    if (sql.length > 0) {
+      const sqlEl = document.createElement('div');
+      sqlEl.className = `${p}-filter-preset-item-sql`;
+      sqlEl.textContent = this.messages.presets.holdsRawSQL;
+      sqlEl.title = sql.join('\n');
+      item.appendChild(sqlEl);
     }
 
     // Action buttons

@@ -387,6 +387,21 @@ table from the page.
 `store.load(name)` returned. The library exports no function that builds a
 snapshot from a running table.
 
+## Snapshots from elsewhere
+
+> **Warning.** A snapshot can run code. It holds derived columns' expressions
+> and raw SQL filters as SQL, which a restore runs, and presets that may hold
+> some too. That SQL can read every table on the bridge and send it to any
+> address the page may reach. Restore only snapshots that your own app wrote,
+> from a place only it can write to.
+
+The library's own sessions qualify: they are in the browser's IndexedDB, which
+only pages of your origin can write. A snapshot from your server, through a
+`SessionStore` of your own or `applySnapshot`, is as safe as the check of who
+may store one there. Do not take one from a link, an upload or another user;
+to share a view, share a [filter preset](./filter-presets.md), whose import
+refuses raw SQL.
+
 ## Clearing a session
 
 To wipe the persisted snapshot and reset the in-memory state in one call:

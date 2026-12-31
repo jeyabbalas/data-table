@@ -233,12 +233,18 @@ export class FilterChip {
   }
 
   private createElement(): HTMLElement {
-    // The chip shows each value cut short; its title keeps them whole. The
-    // remove button is named by the column alone, however long the value.
+    // The chip shows each value cut short; its title keeps them whole, and
+    // the SQL of a raw SQL filter, whose label says only what its author
+    // chose. The remove button is named by the column alone, however long the
+    // value.
     const { column, description } = formatFilter(this.filter, this.messages, {
       maxValueLength: CHIP_VALUE_MAX_LENGTH,
     });
-    const fullDescription = formatFilter(this.filter, this.messages).description;
+    const { filter } = this;
+    const fullDescription =
+      filter.type === 'raw-sql'
+        ? `${filter.label ? `${filter.label}\n` : ''}${filter.sql}`
+        : formatFilter(filter, this.messages).description;
 
     // Container span
     const chip = document.createElement('span');

@@ -500,7 +500,8 @@
   flex-shrink: 0;
 }
 
-.dt-filter-preset-item-desc {
+.dt-filter-preset-item-desc,
+.dt-filter-preset-item-sql {
   font-size: var(--dt-font-size-xs);
   color: var(--dt-text-secondary);
   margin-top: 0.125rem;
@@ -621,10 +622,12 @@
   outline-offset: 1px;
 }
 
-/* Import status feedback */
+/* Import status feedback. A refusal has a line of its own, and wraps; a
+   preset's name in it may have no space to wrap at. */
 .dt-filter-preset-import-status {
   font-size: var(--dt-font-size-xs);
-  white-space: nowrap;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .dt-filter-preset-import-status--success {

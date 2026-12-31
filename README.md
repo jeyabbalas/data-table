@@ -343,7 +343,7 @@ All features are on by default; pass `false` or a config object to customize:
 | Option                 | Default | Notes                                                                                           |
 | ---------------------- | ------- | ----------------------------------------------------------------------------------------------- |
 | `persistence`          | `true`  | Auto-save filters/sort/columns to IndexedDB, under the `tableName`; nothing without one         |
-| `presets`              | `true`  | Show the "Presets" button for saving filter sets                                                |
+| `presets`              | `true`  | Show the "Presets" button for saving filter sets; importing one that holds raw SQL is refused   |
 | `undoRedo`             | `true`  | Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z and Ctrl+Y keyboard shortcuts                                      |
 | `expressionFilter`     | `true`  | Show the "Expression" (raw SQL) filter button                                                   |
 | `derivedColumns`       | `true`  | Show the "+", `f(x)` and nested/JSON extract buttons, and the value inspector's "Add as column" |

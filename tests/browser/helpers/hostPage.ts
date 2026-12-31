@@ -19,6 +19,8 @@ export interface MountInOptions {
    * a shadow root. Default: only there.
    */
   portalTarget?: boolean;
+  /** `createDataTable`'s own `presets` option, without a manager. */
+  presets?: boolean | { allowRawSQL?: boolean };
 }
 
 /** What {@link mountIn} leaves on `window`. */
@@ -74,6 +76,7 @@ export async function mountIn(
         persistence: false,
         visualizations: o.visualizations,
         ...((o.portalTarget ?? root !== null) ? { portalTarget: container } : {}),
+        ...(o.presets !== undefined ? { presets: o.presets } : {}),
       });
       const w = window as unknown as HostWindow;
       w.__dt = table;
@@ -93,6 +96,7 @@ export async function mountIn(
       boxId: BOX_ID,
       visualizations: options.visualizations ?? false,
       portalTarget: options.portalTarget,
+      presets: options.presets,
     },
   );
   await expect(

@@ -79,6 +79,15 @@ function holdsInvalidDate(value: unknown): boolean {
   return typeof value === 'object' && value !== null && Object.values(value).some(holdsInvalidDate);
 }
 
+/** Whether `filter`, an entry of a preset file, says it is a raw SQL filter. */
+function isRawSQL(filter: unknown): boolean {
+  return (
+    typeof filter === 'object' &&
+    filter !== null &&
+    (filter as Record<string, unknown>)['type'] === 'raw-sql'
+  );
+}
+
 /**
  * The ids each manager's `delete` took out, for as long as the page is open.
  * Kept beside the class, whose public shape an app may implement itself.
@@ -246,9 +255,31 @@ export class FilterPresetManager {
   /**
    * Import presets from a JSON string. Assigns new IDs to avoid collisions.
    * Returns the count of successfully imported presets and any validation errors.
+   *
+   * A preset that holds a raw SQL filter is refused as a whole, with a line in
+   * `errors` that names it, and counted in `rawSQLRefused`, which is there only
+   * when one was. The other presets of the file are imported. Without its SQL
+   * filter alone, the preset would show more rows than its author meant.
+   *
+   * **`allowRawSQL: true` imports it. That lets the file run code.** A preset
+   * with raw SQL is a program, not data: once loaded, it can read every column
+   * of every table on the bridge, run several statements, and send what it read
+   * to any address the page may reach. Its chip shows the label its author
+   * chose. Pass `true` only for JSON that your own users or your own server
+   * wrote, never for a link or a file from someone else.
+   *
+   * @example
+   * const { imported, errors, rawSQLRefused = 0 } = manager.importFromJSON(json);
+   * if (rawSQLRefused > 0) console.warn('Holds SQL, not imported:', errors);
    */
-  importFromJSON(json: string): { imported: number; errors: string[] } {
+  importFromJSON(
+    json: string,
+    options?: { allowRawSQL?: boolean | undefined },
+  ): { imported: number; errors: string[]; rawSQLRefused?: number } {
+    // `true` and nothing else: a setting read as text, `'false'`, is no yes.
+    const allowRawSQL = options?.allowRawSQL === true;
     const errors: string[] = [];
+    let rawSQLRefused = 0;
     let parsed: unknown;
 
     try {
@@ -290,6 +321,15 @@ export class FilterPresetManager {
       }
       if (!Array.isArray(p['filters'])) {
         errors.push(`Preset ${i}: missing filters array`);
+        continue;
+      }
+      // By the type alone, before the checks of each filter: those skip a
+      // malformed one and keep the rest of its preset.
+      if (!allowRawSQL && p['filters'].some(isRawSQL)) {
+        rawSQLRefused++;
+        errors.push(
+          `Preset ${i}: "${trimmedName}" holds a raw SQL filter, refused without \`allowRawSQL\`; skipped`,
+        );
         continue;
       }
 
@@ -399,11 +439,15 @@ export class FilterPresetManager {
       this.presets.set([...this.presets.get(), ...valid]);
     }
 
-    return { imported: valid.length, errors };
+    return { imported: valid.length, errors, ...(rawSQLRefused > 0 ? { rawSQLRefused } : {}) };
   }
 
   /**
    * Replace all presets (used for session restore).
+   *
+   * Checks nothing, raw SQL filters included, so give it only a list your own
+   * app or server wrote. Everything else goes through
+   * {@link FilterPresetManager.importFromJSON}.
    */
   loadPresets(presets: FilterPreset[]): void {
     this.presets.set(presets.map((p) => ({ ...p })));

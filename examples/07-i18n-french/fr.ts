@@ -176,6 +176,11 @@ export const frenchMessages: DeepPartial<Strings> = {
     importSuccess: (count) => `${count} préréglage(s) importé(s)`,
     importEmpty: 'Aucun préréglage trouvé dans le fichier',
     importFailed: 'Échec de la lecture du fichier',
+    importRawSQLRefused: (refused) =>
+      refused === 1
+        ? "Non importé : 1 préréglage contenant une expression SQL, que cette application n'autorise pas"
+        : `Non importés : ${refused} préréglages contenant une expression SQL, que cette application n'autorise pas`,
+    holdsRawSQL: 'Contient une expression SQL',
   },
 
   export: {

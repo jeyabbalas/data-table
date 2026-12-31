@@ -7,6 +7,7 @@ import { maxSeverity, severityRank } from '@/annotations/severity';
 import { ModalHost, __resetModalHostForTests } from '@/core/ModalHost';
 import { defaultStrings, mergeStrings } from '@/core/Strings';
 import type { Annotation, SeverityFilter } from '@/annotations/types';
+import { intoShadowRoot } from '../helpers/shadow';
 
 function makeAnn(
   overrides: Partial<Annotation> & Pick<Annotation, 'scope' | 'severity' | 'message'>,
@@ -153,6 +154,25 @@ describe('AnnotationPopover', () => {
     // Click on anchor itself also keeps it open
     anchor.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
     expect(popover.isOpen()).toBe(true);
+  });
+
+  it('tells a press on it, or on its anchor, from one beside them in a shadow root', () => {
+    const box = document.createElement('div');
+    const beside = document.createElement('div');
+    box.append(anchor, portal, beside);
+    intoShadowRoot(box);
+    const press = (target: EventTarget): void => {
+      target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, composed: true }));
+    };
+    popover.show(anchor, [
+      makeAnn({ scope: 'cell', rowId: 1, column: 'x', severity: 'error', message: 'x' }),
+    ]);
+    press(portal.querySelector('.dt-annotation-popover')!);
+    expect(popover.isOpen()).toBe(true);
+    press(anchor);
+    expect(popover.isOpen()).toBe(true);
+    press(beside);
+    expect(popover.isOpen()).toBe(false);
   });
 
   it('window scroll hides an open popover', () => {

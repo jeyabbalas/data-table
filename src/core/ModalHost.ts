@@ -158,10 +158,11 @@ function acquireScrollLock(): void {
   if (scrollLockCount > 1) return;
 
   scrollLockHandler = (e: Event) => {
-    const target = e.target as Node | null;
-    if (!target) return;
+    // The path, not `e.target`: at the document, that is the host of the
+    // shadow root the wheel turned in.
+    const path = e.composedPath();
     for (const host of openHosts) {
-      if (host.dialogEl && host.dialogEl.contains(target)) return;
+      if (host.dialogEl && path.includes(host.dialogEl)) return;
     }
     e.preventDefault();
   };
@@ -620,21 +621,21 @@ export class ModalHost {
   private handleOutsideClick(e: MouseEvent): void {
     const opts = this.opts;
     if (!opts) return;
-    const target = e.target as Node | null;
-    if (!target) return;
+    // What the press went through, not `e.target`, which misleads twice here
+    // at the document: in a shadow root it is the root's host, and CodeMirror
+    // has taken a completion out of the panel by now when the press picked it.
+    const path = e.composedPath();
 
     // Inside the panel → ignore.
-    if (opts.element.contains(target)) return;
+    if (path.includes(opts.element)) return;
 
     // outsideClickIgnore list.
-    if (opts.outsideClickIgnore && target instanceof Element) {
-      for (const entry of opts.outsideClickIgnore) {
-        if (typeof entry === 'string') {
-          if (target.closest(entry)) return;
-        } else if (entry.contains(target)) {
-          return;
-        }
-      }
+    for (const entry of opts.outsideClickIgnore ?? []) {
+      const ignored =
+        typeof entry === 'string'
+          ? path.some((node) => node instanceof Element && node.matches(entry))
+          : path.includes(entry);
+      if (ignored) return;
     }
 
     this.close();

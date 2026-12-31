@@ -158,9 +158,9 @@ export class ColumnHeaderTooltipPopover {
     };
     this.onDocumentPointerDown = (e: MouseEvent) => {
       if (!this.element || !this.currentAnchor) return;
-      const target = e.target as Node | null;
-      if (!target) return;
-      if (this.element.contains(target) || this.currentAnchor.contains(target)) return;
+      // The path: at the document, `e.target` is the host of a shadow root.
+      const path = e.composedPath();
+      if (path.includes(this.element) || path.includes(this.currentAnchor)) return;
       this.hide();
     };
     this.onWindowScroll = () => this.hide();

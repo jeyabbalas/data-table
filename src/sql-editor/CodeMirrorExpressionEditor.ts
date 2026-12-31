@@ -164,3 +164,17 @@ export class CodeMirrorExpressionEditor implements ExpressionEditor {
     return createSqlExtensions(context, { includeTheme: false });
   }
 }
+
+/**
+ * Whether a CodeMirror completion list is open where the editor of `dialog`
+ * shows one: in the dialog's own document or shadow root, or on the page,
+ * where an editor can be told to mount it. An `Escape` is the list's then,
+ * not the dialog's.
+ */
+export function completionListIsOpen(dialog: Node): boolean {
+  return [dialog.getRootNode(), document].some(
+    (root) =>
+      'querySelector' in root &&
+      (root as ParentNode).querySelector('.cm-tooltip-autocomplete') !== null,
+  );
+}

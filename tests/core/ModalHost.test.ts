@@ -355,6 +355,23 @@ describe('ModalHost — outsideClickIgnore (panel mode)', () => {
     });
   });
 
+  // CodeMirror takes its completion list away on the press that picks from it,
+  // so by the time the press reaches the document its target is in no panel.
+  it('ignores a press inside whose target has left the panel meanwhile', async () => {
+    const panel = makePanel();
+    const option = document.createElement('li');
+    panel.appendChild(option);
+    option.addEventListener('mousedown', () => option.remove());
+    const host = new ModalHost();
+    host.open({ mode: 'panel', element: panel });
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+
+    option.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(option.isConnected).toBe(false);
+    expect(host.isOpen).toBe(true);
+    host.close();
+  });
+
   it('ignores clicks matching an element ref', () => {
     const panel = makePanel();
     const anchor = document.createElement('button');
@@ -794,6 +811,65 @@ describe('ModalHost — inside a shadow root', () => {
     last.focus();
     await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(shadow.activeElement).toBe(last);
+    host.close();
+  });
+
+  // The browser's own mouse events cross the shadow root's edge; at the
+  // document their target is the root's host.
+  const press = (target: EventTarget): void => {
+    target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, composed: true }));
+  };
+  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+  it('stays open for a press inside it, and closes for one beside it in the root', async () => {
+    const { shadow, panel } = shadowPanel();
+    const beside = document.createElement('div');
+    shadow.appendChild(beside);
+    const host = new ModalHost();
+    host.open({ mode: 'panel', element: panel });
+    await nextFrame();
+    press(buttonsOf(panel)[1]!);
+    expect(host.isOpen).toBe(true);
+    press(beside);
+    expect(host.isOpen).toBe(false);
+
+    host.open({ mode: 'panel', element: panel });
+    await nextFrame();
+    press(document.body);
+    expect(host.isOpen).toBe(false);
+  });
+
+  it.each(['selector', 'element'] as const)(
+    'leaves a press on the button that opened it to the button, ignored by %s',
+    async (by) => {
+      const { opener, panel } = shadowPanel();
+      opener.className = 'opener';
+      const icon = document.createElement('span');
+      opener.appendChild(icon);
+      const host = new ModalHost();
+      host.open({
+        mode: 'panel',
+        element: panel,
+        outsideClickIgnore: [by === 'selector' ? '.opener' : opener],
+      });
+      await nextFrame();
+      press(icon);
+      expect(host.isOpen).toBe(true);
+      host.close();
+    },
+  );
+
+  it('lets the wheel scroll the dialog, and nothing around it', () => {
+    const { opener, panel } = shadowPanel();
+    const host = new ModalHost();
+    host.open({ mode: 'modal', element: panel });
+    const blocked = (target: EventTarget): boolean => {
+      const event = new Event('wheel', { bubbles: true, composed: true, cancelable: true });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(blocked(buttonsOf(panel)[0]!)).toBe(false);
+    expect(blocked(opener)).toBe(true);
     host.close();
   });
 

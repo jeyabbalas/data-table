@@ -11,6 +11,7 @@ import { createTableState } from '@/core/State';
 import type { TableState } from '@/core/State';
 import type { StateActions } from '@/core/Actions';
 import { __resetModalHostForTests } from '@/core/ModalHost';
+import { intoShadowRoot } from '../helpers/shadow';
 
 beforeAll(() => {
   if (!document.createRange) {
@@ -110,6 +111,21 @@ describe('SQLFilterModal — focus + escape-guard', () => {
     expect(modal.getIsOpen()).toBe(true);
 
     // Remove the tooltip, Escape now closes.
+    tip.remove();
+    dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(modal.getIsOpen()).toBe(false);
+  });
+
+  it('does not close on it in a shadow root either', () => {
+    const shadow = intoShadowRoot(modal.getElement());
+    modal.open();
+    const tip = document.createElement('div');
+    tip.className = 'cm-tooltip-autocomplete';
+    shadow.appendChild(tip);
+
+    const dialog = modal.getElement().querySelector('.dt-sql-filter-modal-dialog') as HTMLElement;
+    dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(modal.getIsOpen()).toBe(true);
     tip.remove();
     dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(modal.getIsOpen()).toBe(false);

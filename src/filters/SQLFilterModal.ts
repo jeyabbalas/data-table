@@ -15,7 +15,10 @@ import type {
   ExpressionEditorConfig,
   ExpressionEditorFactory,
 } from '../derived/ExpressionEditorTypes';
-import { CodeMirrorExpressionEditor } from '../sql-editor/CodeMirrorExpressionEditor';
+import {
+  CodeMirrorExpressionEditor,
+  completionListIsOpen,
+} from '../sql-editor/CodeMirrorExpressionEditor';
 import { wireLiveCompletionContext } from '../sql-editor/wireLiveCompletionContext';
 import type { RawSQLFilter } from './FilterTypes';
 
@@ -540,7 +543,7 @@ export class SQLFilterModal {
       returnFocus,
       // CodeMirror autocomplete handles its own Escape — don't let ModalHost
       // close the dialog when autocomplete is consuming the key.
-      escapeGuard: () => !!document.querySelector('.cm-tooltip-autocomplete'),
+      escapeGuard: () => completionListIsOpen(this.element),
       onClose: () => this.handleHostClose(),
       colorSchemeSource: this.colorSchemeSource,
     });

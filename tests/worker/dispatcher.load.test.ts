@@ -76,4 +76,23 @@ describe('worker dispatcher — load options', () => {
     await dispatchLoad({ data: 'a\n1', format: 'csv' });
     expect(loadCSV).toHaveBeenCalledWith('a\n1', { tableName: undefined, timezone: undefined });
   });
+
+  // The largest piece read at once is 32 MiB: WebKit fails past about 256.
+  it('reads a Blob for the CSV and JSON loaders, a large one in pieces', async () => {
+    const text = `a\n${'1\n'.repeat(5)}`;
+    const large = new Uint8Array(33 * 1024 * 1024).fill(0x31);
+    large.set([0x61, 0x0a]);
+    large[large.length - 1] = 0x39;
+
+    await dispatchLoad({ data: new Blob([text]), format: 'csv' });
+    await dispatchLoad({ data: new Blob([text]), format: 'json' });
+    await dispatchLoad({ data: new Blob([large]), format: 'csv' });
+
+    const [small, pieces] = vi.mocked(loadCSV).mock.calls.map(([data]) => data as ArrayBuffer);
+    expect(new TextDecoder().decode(small)).toBe(text);
+    expect(new TextDecoder().decode(vi.mocked(loadJSON).mock.calls[0]![0] as ArrayBuffer)).toBe(
+      text,
+    );
+    expect(Buffer.from(pieces!).equals(Buffer.from(large))).toBe(true);
+  });
 });

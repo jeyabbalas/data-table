@@ -167,13 +167,12 @@ describe('WorkerBridge.loadData — source options end to end', () => {
   });
 
   describe('JSON', () => {
-    it('reads a single object per line when told the format', async () => {
-      // One line of NDJSON is detected as a JSON array, and fails as one.
-      const failed = await loadError('{"a":1}', { format: 'json' });
-      expect(failed.message).toMatch(/Expected top-level JSON array/);
-
-      const result = await load('{"a":1}', { format: 'json', json: { format: 'ndjson' } });
+    it('reads an array when told the format, and refuses lines for one', async () => {
+      const result = await load('\n[{"a":1}]', { format: 'json', json: { format: 'array' } });
       expect(await rows(result.tableName)).toEqual([{ a: 1 }]);
+
+      const failed = await loadError('{"a":1}', { format: 'json', json: { format: 'array' } });
+      expect(failed.message).toMatch(/Expected top-level JSON array/);
     });
 
     it('stops typing nested objects at the maximum depth', async () => {

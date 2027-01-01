@@ -59,24 +59,24 @@ export class DataLoader {
     source: File | Blob | string | ArrayBuffer,
     options: DataLoaderOptions = {},
   ): Promise<LoadResult> {
-    // Before the source is read: a mistake here should not wait on a
-    // download or a large file's text.
+    // Before the source is read: a mistake here should not wait on a download.
     validateSourceOptions(options.sourceOptions);
 
     let data: ArrayBuffer | string | Blob;
     let format: DataFormat;
 
-    // Parquet from a File, Blob, or URL goes to the worker as a Blob, which
-    // DuckDB reads from disk as it loads: the file is never copied into
-    // memory, here or in the worker.
+    // A File, Blob or URL goes to the worker as a Blob, unread. DuckDB reads
+    // Parquet from disk as it loads, so that file is never copied into
+    // memory, here or in the worker. CSV and JSON are read by the worker, as
+    // bytes: a string cannot hold a large file (see textSource.ts).
     if (source instanceof File) {
       // File upload
       format = options.format || this.detectFormatFromFile(source);
-      data = format === 'parquet' ? source : await source.text();
+      data = source;
     } else if (source instanceof Blob) {
       // Unnamed binary data, like an ArrayBuffer, is taken to be Parquet.
       format = options.format || 'parquet';
-      data = format === 'parquet' ? source : await source.arrayBuffer();
+      data = source;
     } else if (typeof source === 'string') {
       const kind = this.classifyStringSource(source);
       if (kind === 'url') {
@@ -93,7 +93,7 @@ export class DataLoader {
             },
           });
         }
-        data = format === 'parquet' ? await response.blob() : await response.text();
+        data = await response.blob();
       } else if (kind === 'ambiguous') {
         const preview = source.length > 60 ? `${source.slice(0, 60)}…` : source;
         throw new LoadError(

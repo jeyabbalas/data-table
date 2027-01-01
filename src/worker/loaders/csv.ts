@@ -17,6 +17,7 @@ import {
   sourceFileName,
   type LoaderContext,
 } from './common';
+import { textBytes } from './textSource';
 import type { LoadResult, CSVLoadOptions } from './types';
 
 /** A SQL string literal holding `value`. */
@@ -48,13 +49,9 @@ export async function loadCSV(
   // DuckDB's session time zone, UTC unless given; see SourceOptions.timezone.
   await setSessionTimeZone(conn, options.timezone);
 
-  // Convert to Uint8Array for DuckDB's file system
-  const content =
-    data instanceof ArrayBuffer ? new Uint8Array(data) : new TextEncoder().encode(data);
-
   // Register file with DuckDB's virtual filesystem
   const fileName = sourceFileName('csv');
-  await db.registerFileBuffer(fileName, content);
+  await db.registerFileBuffer(fileName, textBytes(data));
 
   try {
     // Build read_csv options

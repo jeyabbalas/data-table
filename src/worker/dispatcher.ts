@@ -18,6 +18,7 @@ import {
 import { loadCSV } from './loaders/csv';
 import { loadJSON } from './loaders/json';
 import { loadParquet } from './loaders/parquet';
+import { readBlob } from './loaders/textSource';
 import type {
   WorkerMessage,
   WorkerResponseType,
@@ -136,13 +137,9 @@ export function isCancelRejection(error: unknown): boolean {
   );
 }
 
-/**
- * The CSV and JSON loaders take text or bytes. `DataLoader` reads their
- * sources as text before posting, so a Blob only arrives here through a
- * direct `WorkerBridge.loadData` call.
- */
-async function readBlob(data: LoadPayload['data']): Promise<string | ArrayBuffer> {
-  return data instanceof Blob ? data.arrayBuffer() : data;
+/** What the CSV and JSON loaders take: text, or the bytes of a File, a Blob or a download. */
+async function readSource(data: LoadPayload['data']): Promise<string | ArrayBuffer> {
+  return data instanceof Blob ? readBlob(data) : data;
 }
 
 /**
@@ -325,7 +322,7 @@ async function runTask(entry: QueueEntry): Promise<void> {
               percent: 25,
               cancelable: true,
             });
-            result = await loadCSV(await readBlob(data), { ...csv, tableName, timezone });
+            result = await loadCSV(await readSource(data), { ...csv, tableName, timezone });
             respond(id, 'progress', {
               stage: 'indexing',
               percent: 90,
@@ -337,7 +334,7 @@ async function runTask(entry: QueueEntry): Promise<void> {
               percent: 25,
               cancelable: true,
             });
-            result = await loadJSON(await readBlob(data), { ...json, tableName, timezone });
+            result = await loadJSON(await readSource(data), { ...json, tableName, timezone });
             respond(id, 'progress', {
               stage: 'indexing',
               percent: 90,

@@ -17,23 +17,19 @@ import {
   sourceFileName,
   type LoaderContext,
 } from './common';
+import { textBytes } from './textSource';
 import type { LoadResult, JSONLoadOptions } from './types';
 
 /**
- * Detect if data is NDJSON (newline-delimited JSON)
- * NDJSON has one JSON object per line, not wrapped in an array
+ * Whether `bytes` hold NDJSON (newline-delimited JSON): one object per line,
+ * not wrapped in an array. Told by how they start, as a JSON array cannot
+ * start with `{`. Some lines may be `null`, the first one too.
  */
-function isNDJSON(data: string): boolean {
-  const lines = data.trim().split('\n');
-  if (lines.length < 2) return false;
-
-  try {
-    const first = JSON.parse(lines[0]!);
-    // NDJSON has objects on each line, not an array
-    return typeof first === 'object' && !Array.isArray(first);
-  } catch {
-    return false;
-  }
+function isNDJSON(bytes: Uint8Array): boolean {
+  let start = 0;
+  while ([0x20, 0x09, 0x0a, 0x0d].includes(bytes[start] ?? -1)) start++;
+  const head = new TextDecoder().decode(bytes.subarray(start, start + 6));
+  return /^(\{|null\r?\n)/.test(head);
 }
 
 /**
@@ -61,14 +57,10 @@ export async function loadJSON(
   // DuckDB's session time zone, UTC unless given; see SourceOptions.timezone.
   await setSessionTimeZone(conn, options.timezone);
 
-  // Convert ArrayBuffer to string if needed
-  const jsonString = data instanceof ArrayBuffer ? new TextDecoder().decode(data) : data;
+  const content = textBytes(data);
 
   // Detect format if not specified
-  const format = options.format || (isNDJSON(jsonString) ? 'ndjson' : 'array');
-
-  // Convert to Uint8Array for DuckDB's file system
-  const content = new TextEncoder().encode(jsonString);
+  const format = options.format || (isNDJSON(content) ? 'ndjson' : 'array');
 
   // Register file with DuckDB's virtual filesystem
   const fileName = sourceFileName('json');

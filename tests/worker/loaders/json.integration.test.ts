@@ -114,6 +114,27 @@ describe('JSON loader — fixture integration', () => {
       expect(result.rowCount).toBe(2);
     });
 
+    it.each([
+      ['one object on one line', '{"a":1}', 1],
+      ['one object on one line, with a line break', '{"a":1}\r\n', 1],
+      ['objects after blank lines', ' \n\n{"a":1}\n{"a":2}', 2],
+      ['a null line first', 'null\n{"a":1}\n', 2],
+      ['a byte-order mark before the lines', '\ufeff{"a":1}\n{"a":2}', 2],
+      ['an array after blank lines', ' \n\n[{"a":1},\n{"a":2}]', 2],
+      ['a byte-order mark before the array', '\ufeff[{"a":1}]', 1],
+    ])('detects %s', async (_name, text, rowCount) => {
+      for (const data of [text, new TextEncoder().encode(text).buffer]) {
+        const result = await loadJSON(data, { tableName: tableName('detected') }, ctx());
+        expect(result).toMatchObject({ rowCount, columns: ['__rowid__', 'a'] });
+      }
+    });
+
+    it('fails on one object over several lines, with what DuckDB says of it', async () => {
+      await expect(
+        loadJSON('{\n  "a": 1\n}\n', { tableName: tableName('pretty') }, ctx()),
+      ).rejects.toThrow(/Malformed JSON/);
+    });
+
     it('honors an explicit format: ndjson option', async () => {
       const ndjson = '{"a":1}\n{"a":2}\n';
       const result = await loadJSON(

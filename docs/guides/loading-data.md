@@ -50,7 +50,10 @@ System Access API.
 - **Parquet** — handed to DuckDB unread. DuckDB reads the file from disk as
   it loads, so the file is never held in memory next to the table. This is
   the way to load large files; see [Large Parquet files](#large-parquet-files).
-- **CSV / JSON** — read with `file.text()`.
+- **CSV / JSON** — handed to the worker, which copies its bytes into DuckDB's
+  memory and builds the table next to them. The file may be longer than the
+  longest string a browser can make, 512 MiB in Chrome, as long as it fits in
+  that memory together with the table.
 
 ### URL or path (`string`)
 
@@ -61,9 +64,8 @@ A bare file name such as `'data.csv'` is not a URL; write `'./data.csv'`.
 
 Fetched with the platform `fetch()` — cross-origin URLs must send the
 appropriate CORS headers. A non-2xx response throws `LoadError` with
-`code: 'FETCH_FAILED'` and the status in `details`. A Parquet response is
-read as a `Blob`, which the browser may keep on disk, and then loaded like
-a `File`.
+`code: 'FETCH_FAILED'` and the status in `details`. The response is read as a
+`Blob`, which the browser may keep on disk, and then loaded like a `File`.
 
 ### `ArrayBuffer`
 
@@ -138,7 +140,7 @@ one object can go with sources of any format.
 | `csv.skip`        | `0`          | Lines to skip before the header, such as a title line.                                                                                |
 | `csv.nullValues`  | `['']`       | Field values read as `null`. They replace the default: include `''` to keep empty fields `null`.                                      |
 | `csv.sampleSize`  | 20,480       | Rows DuckDB reads to detect the dialect and the column types; `-1` reads every row.                                                   |
-| `json.format`     | detected     | `'array'` for a JSON array of objects, `'ndjson'` for one object per line.                                                            |
+| `json.format`     | detected     | `'array'` for a JSON array of objects, `'ndjson'` for one object per line. Text that starts with `{` is read as lines.                |
 | `json.sampleSize` | 20,480       | Objects DuckDB reads to detect the column types; `-1` reads every one.                                                                |
 | `json.maxDepth`   | no limit     | Levels of nested objects that get types of their own. Deeper values load as JSON text.                                                |
 | `parquet.columns` | every column | The columns to load, by their names in the file (case-sensitive), in this order.                                                      |

@@ -118,7 +118,8 @@ export type TableEvents = {
    * is known, without waiting for the column charts to refetch. Also fired,
    * with the same filters, when the rows an annotated filter keeps change
    * with the annotations (`actions.showAnnotatedRows`), once their count is
-   * known.
+   * known. Not fired when the count fails: an `error` with `source: 'query'`
+   * is, and `state.filteredRows` is 0.
    */
   filterChange: {
     filters: readonly Filter[];

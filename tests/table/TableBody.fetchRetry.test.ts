@@ -115,6 +115,100 @@ describe('TableBody after a block fetch ends without its block', () => {
     harness.body.destroy();
   });
 
+  it('tells its owner of a failed fetch once, and what keeps the view from loading', async () => {
+    const onFetchError = vi.fn();
+    const onFailureInView = vi.fn();
+    const harness = setupTableBody({
+      totalRows: 1_000,
+      body: { prefetch: false, onFetchError, onFailureInView },
+    });
+    const { queries } = harness;
+    const init = harness.body.initialize();
+    const first = workerError();
+    queries[0]!.deferred.reject(first);
+    await init;
+    await harness.drain();
+    expect(onFetchError.mock.calls).toEqual([[first]]);
+    expect(onFailureInView.mock.calls).toEqual([[first]]);
+    // Not loading, so no row says that it is.
+    expect(harness.container.querySelectorAll('.dt-row')).toHaveLength(0);
+
+    // The tries that follow on their own, and another block failing for the
+    // same reason, are no news.
+    await vi.advanceTimersByTimeAsync(250);
+    const second = workerError();
+    queries[1]!.deferred.reject(second);
+    await harness.drain();
+    harness.scrollToRow(450);
+    expect(queries).toHaveLength(3);
+    queries[2]!.deferred.reject(workerError());
+    await harness.drain();
+    expect(onFetchError).toHaveBeenCalledTimes(1);
+
+    // Another reason is.
+    harness.scrollToRow(800);
+    const other = new Error('IO Error: disk full');
+    queries[3]!.deferred.reject(other);
+    await harness.drain();
+    expect(onFetchError.mock.calls).toEqual([[first], [other]]);
+    expect(onFailureInView).toHaveBeenLastCalledWith(other);
+
+    // Asked again by the user: loading, and then there.
+    harness.body.retryFailed();
+    expect(onFailureInView).toHaveBeenLastCalledWith(null);
+    expect(harness.container.querySelectorAll('[data-placeholder]').length).toBeGreaterThan(0);
+    queries[4]!.deferred.resolve(rowsFor(queries[4]!.sql, HARNESS_COLUMNS));
+    await harness.drain();
+    expect(landed(harness, 800)).toBe(true);
+    harness.body.destroy();
+  });
+
+  it('keeps the placeholders of a fetch that came back short, and says nothing', async () => {
+    const onFetchError = vi.fn();
+    const onFailureInView = vi.fn();
+    const harness = setupTableBody({
+      totalRows: 100,
+      body: { prefetch: false, onFetchError, onFailureInView },
+    });
+    harness.state.sortColumns.set([{ column: 'id', direction: 'asc' }]);
+    const init = harness.body.initialize();
+    harness.queries[0]!.deferred.resolve(
+      rowsFor(harness.queries[0]!.sql, HARNESS_COLUMNS).slice(0, 5),
+    );
+    await init;
+    await harness.drain();
+    expect(harness.container.querySelectorAll('[data-placeholder]').length).toBeGreaterThan(0);
+    expect(onFetchError).not.toHaveBeenCalled();
+    expect(onFailureInView).not.toHaveBeenCalled();
+    harness.body.destroy();
+  });
+
+  it('says so when columns scrolled to could not be read for rows that are there', async () => {
+    const onFailureInView = vi.fn();
+    const harness = setupTableBody({
+      totalRows: 100,
+      body: { prefetch: false, onFailureInView },
+    });
+    const { state, queries } = harness;
+    state.visibleColumns.set(['id']);
+    const init = harness.body.initialize();
+    queries[0]!.deferred.resolve(rowsFor(queries[0]!.sql, ['id']));
+    await init;
+    await harness.drain();
+
+    state.visibleColumns.set(['id', 'tag']);
+    const error = workerError();
+    queries[1]!.deferred.reject(error);
+    await harness.drain();
+    expect(onFailureInView).toHaveBeenLastCalledWith(error);
+    expect(landed(harness, 0)).toBe(true);
+
+    // Nothing in view lacks the column once it is hidden again.
+    state.visibleColumns.set(['id']);
+    expect(onFailureInView).toHaveBeenLastCalledWith(null);
+    harness.body.destroy();
+  });
+
   it('waits twice as long after each failure in a row, up to 8 s', async () => {
     const harness = await failedFirstFetch();
     const { queries } = harness;

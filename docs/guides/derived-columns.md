@@ -141,7 +141,7 @@ Compute anything else once, in JavaScript, and add it as a
   Binding checks no value: an expression that fails on some rows only, such
   as a `CAST` of text that is not a number, is added, and its failure shows
   when those rows are fetched (see
-  [Troubleshooting §30](../troubleshooting.md#30-error-fetching-rows-in-the-console-and-rows-that-stay-placeholders)).
+  [Troubleshooting §30](../troubleshooting.md#30-could-not-load-the-rows-over-the-grid-and-error-fetching-rows-in-the-console)).
 
 ## Vector columns
 

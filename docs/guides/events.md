@@ -41,7 +41,7 @@ Every event is strongly typed. The full map lives at
 | `loadError`       | `{ error: Error }`                               | A load failed. `error` is always a `DataTableError` subclass.                                                                                                                                                                                                                                                                                                                                                 |
 | `error`           | `{ error: DataTableError, source }`              | Any recoverable typed error — see [Errors](#errors-warnings-and-load-failures).                                                                                                                                                                                                                                                                                                                               |
 | `warning`         | `{ code, message, details? }`                    | Non-fatal degradation (e.g., missing stylesheet, IndexedDB unavailable).                                                                                                                                                                                                                                                                                                                                      |
-| `filterChange`    | `{ filters, filteredRowCount, totalRowCount }`   | Active filter list changes, or, with an annotated filter in force, the rows it keeps change with the annotations (same `filters`, new count). Fires once `filteredRowCount` is known, without waiting for the column charts to refetch.                                                                                                                                                                       |
+| `filterChange`    | `{ filters, filteredRowCount, totalRowCount }`   | Active filter list changes, or, with an annotated filter in force, the rows it keeps change with the annotations (same `filters`, new count). Fires once `filteredRowCount` is known, without waiting for the column charts to refetch. Not when the count fails: see [`error`](#error--any-recoverable-typed-error).                                                                                         |
 | `sortChange`      | `{ sortColumns }`                                | Sort order changes.                                                                                                                                                                                                                                                                                                                                                                                           |
 | `selectionChange` | `{ selectedRows: Set<number> }`                  | The selection is set: a click, `Enter`, `selectRow` / `selectAll` / `clearSelection`, or a load, which empties it. Not fired by filter or sort changes.                                                                                                                                                                                                                                                       |
 | `columnChange`    | `{ visibleColumns, pinnedColumns, columnOrder }` | Column visibility, pin state, or order changes.                                                                                                                                                                                                                                                                                                                                                               |
@@ -142,9 +142,10 @@ table.on('loadError', ({ error }) => {
 ### `error` — any recoverable typed error
 
 Fires for the typed errors of the running table: load failures (also
-`loadError`), a DuckDB worker that failed, persistence write failures,
-visualization and stats-panel failures, exceptions in your own listeners. Use
-the `source` discriminator to route:
+`loadError`), a query for the grid's rows or for their count that failed, a
+DuckDB worker that failed, persistence write failures, visualization and
+stats-panel failures, exceptions in your own listeners. Use the `source`
+discriminator to route:
 
 ```ts
 import { LoadError, QueryError } from '@jeyabbalas/data-table';
@@ -173,6 +174,24 @@ own call reports them:
 - `actions.addDerivedColumn`, `updateDerivedColumn` and
   `replaceDerivedColumn` resolve `{ success: false, error }`.
 - `actions.validateSQLFilter` resolves `{ valid: false, error }`.
+
+A query for the rows, or for the number of rows the filters keep, that fails
+is an `error` with `source: 'query'`, mostly a `QueryError` coded
+`QUERY_RUNTIME` with DuckDB's message. The grid tells the user by itself: it
+says "Could not load the rows: …" over its body, with a Retry button, and the
+live region says it too (`messages.errors`). Each failure is reported once:
+
+- The two queries of one filter change fail for the same reason, and make one
+  event. The charts that fail with them report theirs as
+  `'visualization'` errors, one for each chart in view.
+- The grid tries failed rows again by itself. Those tries report nothing; one
+  that the user starts with Retry, and that fails, is reported again.
+- When the count fails, **no `filterChange` fires** for those filters, as
+  there is no count to give. `state.filteredRows` is 0 then, and
+  `state.filters` holds the filters.
+
+See [Troubleshooting §30](../troubleshooting.md#30-could-not-load-the-rows-over-the-grid-and-error-fetching-rows-in-the-console)
+for what makes them fail.
 
 A `'visualization'` error names its column in `error.details.column`, and,
 when the chart reported it, the stage that failed in `error.details.stage`:

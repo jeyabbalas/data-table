@@ -745,6 +745,14 @@ export interface Strings {
   // =========================================
   errors: {
     stylesheetMissing: string;
+    /**
+     * Shown over the grid, and announced, when the query for its rows or for
+     * their count failed. `reason` is DuckDB's, in English: "Could not load
+     * the rows: Conversion Error: Could not convert string 'NY' to INT64".
+     */
+    rowsFailed: (reason: string) => string;
+    /** Button beside `rowsFailed` that asks for the rows again. */
+    retryRows: string;
   };
 }
 
@@ -1240,6 +1248,8 @@ export const defaultStrings: Strings = {
     stylesheetMissing:
       "[data-table] Stylesheet missing: add `import '@jeyabbalas/data-table/styles'` " +
       '(or link dist/data-table.css) before mounting. The table will render without theming.',
+    rowsFailed: (reason) => `Could not load the rows: ${reason}`,
+    retryRows: 'Retry',
   },
 };
 

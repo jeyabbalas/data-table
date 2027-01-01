@@ -679,13 +679,18 @@ Cause: header and body cells are now `box-sizing: border-box`, so a column's wid
 
 Fix: give the columns the width you want them to occupy, for example `table.actions.setColumnWidth('name', 175)` for the old default look at a 16 px root font size. Don't set `box-sizing: content-box` on `.dt-cell`, `.dt-col-header` or `.dt-row`; that brings the misplacement back.
 
-### 30. `Error fetching rows` in the console, and rows that stay placeholders
+### 30. "Could not load the rows" over the grid, and `Error fetching rows` in the console
 
-Symptom: the console logs `Error fetching rows:` with a DuckDB error, and some rows show the loading placeholder, or some cells stay empty and busy.
+Symptom: under the column headers, a red box says "Could not load the rows: …" with DuckDB's reason and a Retry button, and some or all rows are missing, or some cells stay empty and busy. The table emits an `error` event with `source: 'query'`, once, and the console logs `Error fetching rows:` or `Failed to update filtered row count:`. Until 0.12 only the console said so, and the rows stayed on "Loading row 1…".
 
-Cause: the query for a block of rows failed. The body logs the failure and tries the same query again after 250 ms, then twice as long after each failure in a row, up to every 8 s. It tries at once when the query changes: a column hidden or shown, or a scroll sideways far enough to read other columns (the columns a fetch reads move in steps of 16). It starts afresh after a filter, sort or data change. The usual cause is a derived column whose expression fails on some rows only, such as `CAST(code AS INTEGER)` over text with a few values that are not numbers: adding the column only checks that the expression binds, and evaluates it on no row, so a value it fails on shows up when a block that holds it is fetched.
+Cause: the query for the rows, or the one that counts them, failed. The reason in the box usually tells which of these it is:
 
-Fix: hide the derived column, find the values its expression fails on with a raw SQL filter (while the column is shown, the rows that filter selects are the very rows whose fetch fails), then write the expression so that it does not fail on them, for example with `TRY_CAST`, which gives `null` where `CAST` fails, or clean the data upstream.
+- **A filter that DuckDB cannot run**: a raw SQL filter that names a column that is gone, or a filter that converts a value it cannot, such as `CAST(code AS INTEGER) > 10` over text with a few values that are not numbers. No row can be counted then, so the grid shows none, `state.filteredRows` is 0, and no `filterChange` fires.
+- **A derived column whose expression fails on some rows only**, such as `CAST(code AS INTEGER)`. Adding the column checks only that the expression binds, and evaluates it on no row, so a value it fails on shows up when a block that holds it is fetched.
+
+Fix: remove or change the filter; the box goes with it. For a derived column, hide it, find the values its expression fails on with a raw SQL filter (while the column is shown, the rows that filter selects are the very rows whose fetch fails), then write the expression so that it does not fail on them, for example with `TRY_CAST`, which gives `null` where `CAST` fails, or clean the data upstream.
+
+Retry asks again at once, which helps once the cause is gone. The grid also tries a failed block of rows again by itself, after 250 ms, then twice as long after each failure in a row, up to every 8 s; it tries at once when the query changes: a column hidden or shown, or a scroll sideways far enough to read other columns (the columns a fetch reads move in steps of 16). A count that failed waits for Retry or for the next filter change. When the DuckDB worker itself failed (`WORKER_CRASHED`), the box has no Retry: destroy the table and create it again.
 
 ### 31. A CSV or JSON load fails with `Could not convert string "…" to 'BIGINT'`
 

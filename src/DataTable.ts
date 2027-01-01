@@ -51,6 +51,7 @@ import {
   WorkerInitError,
 } from './core/errors';
 import { EventEmitter } from './core/EventEmitter';
+import { asQueryError } from './core/queryFailure';
 import type { TableState } from './core/State';
 import { createTableState } from './core/State';
 import { type Strings, type DeepPartial, defaultStrings, mergeStrings } from './core/Strings';
@@ -713,6 +714,11 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
     columnHeaderTooltipPopover,
     // A lazy panel whose chunk did not download (`CHUNK_LOAD_FAILED`).
     onError: (error) => emitError({ error, source: 'unknown' }),
+    onRowsError: (error) => reportViewFailure(error, 'rows'),
+    onRowsRetry: (recount) => {
+      failedView = null;
+      if (recount) void coordinator.refresh();
+    },
     annotationNavigation: opts.annotationNavigation !== false,
     // The rows an annotated filter keeps changed with the annotations, and
     // the grid fetches them again in place: the count, the charts and the
@@ -778,6 +784,30 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
     if (failure) reportedFailures.add(failure);
     emitter.emit('error', payload);
   };
+
+  // -------- Failed row and count queries --------
+  // Every change to the view runs two queries of the same filters: one for
+  // the rows in view, one for their count. Filters that cannot run fail both,
+  // for one reason, so whichever fails first is reported, and not the other.
+  let failedView: {
+    filters: readonly Filter[];
+    table: string | null;
+    query: 'rows' | 'count';
+  } | null = null;
+  const reportViewFailure = (error: DataTableError, query: 'rows' | 'count'): void => {
+    // A failed worker is reported as the bridge tells of it, above.
+    if (destroyed || error.code === 'WORKER_CRASHED') return;
+    const filters = state.filters.get();
+    const table = state.tableName.get();
+    const reported =
+      filters.length > 0 &&
+      failedView?.filters === filters &&
+      failedView.table === table &&
+      failedView.query !== query;
+    if (reported) return;
+    failedView = { filters, table, query };
+    emitError({ error, source: 'query' });
+  };
   const offWorkerFailure =
     typeof bridge.onWorkerFailure === 'function'
       ? bridge.onWorkerFailure((error) => emitError({ error, source: 'query' }))
@@ -803,11 +833,18 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
       if (destroyed) return;
       // Annotation navigation waits for this before it scrolls.
       tableContainer.filterCycleSettled(filters);
+      if (failedView?.query === 'count') failedView = null;
       emitter.emit('filterChange', {
         filters: [...filters],
         filteredRowCount: state.filteredRows.get(),
         totalRowCount: state.totalRows.get(),
       });
+    },
+    // No count, so no `filterChange`: the grid shows no rows, and why.
+    onFilterCycleFailed: (filters, error) => {
+      if (destroyed) return;
+      tableContainer.filterCycleSettled(filters, error);
+      reportViewFailure(asQueryError(error), 'count');
     },
   });
   // Creates each column's chart while its header is in view; assigned below.

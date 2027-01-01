@@ -7,10 +7,10 @@
  * - Filter to SQL conversion for TIME type
  *
  * The range is a number of seconds since midnight from DuckDB,
- * `EXTRACT(EPOCH FROM col)`; no text is parsed. For a TIME WITH TIME ZONE that is the time of day as written, the
- * offset ignored (`01:30:00+05:30` is 5400). A TIME_NS is truncated to
- * microseconds. `24:00:00`, a valid TIME, is 86400: it is counted in the
- * day's last bar.
+ * `EXTRACT(EPOCH FROM col)`; no text is parsed. For a TIME WITH TIME ZONE
+ * that is the time of day as written, the offset ignored (`01:30:00+05:30`
+ * is 5400). A TIME_NS is truncated to microseconds. `24:00:00`, a valid TIME,
+ * is 86400: it is counted in the day's last bar.
  */
 
 import { isTimeWithTimeZone } from '../../core/duckdbType';

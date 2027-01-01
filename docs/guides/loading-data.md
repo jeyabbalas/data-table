@@ -88,10 +88,10 @@ A Parquet `Blob` is read from disk like a `File`. Without `sourceFormat`, a
 ### Raw `string`
 
 A string is loaded as inline data when it spans more than one line, or when
-its first non-whitespace character is `[` or `{`. Text of several lines is data
-even if it starts like a URL, as a pasted list of links does, except for a
-`data:` URL; line breaks before and after the text do not count. That
-first character also picks the format: `[` or `{` means JSON, anything else CSV.
+its first non-whitespace character is `[` or `{`. That character also picks the
+format: `[` or `{` means JSON, anything else CSV. Text of several lines is data
+even if it starts like a URL, as a pasted list of links does; only a `data:` URL
+may span lines. A line break after a URL does not make it data.
 Any other string, a single line such as `'sample.csv'` or `'a,b'`, rejects
 with `LoadError` code `SOURCE_AMBIGUOUS` instead of being parsed as a
 one-line CSV.

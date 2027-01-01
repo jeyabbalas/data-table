@@ -30,7 +30,6 @@ import { TimeHistogram } from '@/visualizations/histogram/TimeHistogram';
 import {
   fetchTimeHistogramBins,
   fetchTimeHistogramData,
-  fetchTimeNumericBins,
   type TimeHistogramData,
 } from '@/visualizations/histogram/TimeHistogramData';
 
@@ -76,8 +75,8 @@ globalThis.ResizeObserver ??= class {
 
 /**
  * Nine TIME WITH TIME ZONE rows, one NULL. By time of day, 01:30 to 24:00:
- * 22.5 hours, so 15 equal-width bins of 5,400 s, and bins 0–2 (01:30 to
- * 06:00) hold the first three rows, one each. By instant they are spread
+ * 22.5 hours, so 12 bins of 2 hours, and bins 0–2 (midnight to 06:00) hold
+ * the first three rows, one each. By instant they are spread
  * over two days: `01:30:00+05:30` is 20:00 UTC the day before, and
  * `03:00:00-08` 11:00 UTC.
  */
@@ -86,7 +85,7 @@ const TIMETZ_ROWS = `SELECT CAST(t AS TIMETZ) AS t FROM (VALUES
   ('14:05:06.5-08'), ('18:00:00+09'), ('23:00:00+05:30'), ('24:00:00-15:59:59'),
   (NULL)) AS s(t)`;
 
-/** TIME at 22:10, 23:30 and twice 24:00:00, and a NULL: hour bins. */
+/** TIME at 22:10, 23:30 and twice 24:00:00, and a NULL: bins of 10 minutes. */
 const MIDNIGHT_ROWS = `SELECT CAST(t AS TIME) AS t FROM (VALUES
   ('22:10:00'), ('23:30:00'), ('24:00:00'), ('24:00:00'), (NULL)) AS s(t)`;
 
@@ -107,9 +106,9 @@ const CASES: ReadonlyArray<readonly [string, string]> = [
        ('09:15:00+05:30'), ('09:45:00-08'), ('10:30:00+00'), ('11:00:00+09'),
        ('13:59:59-03:30')) AS s(t)`,
   ],
-  ['TIME at 22:10, 23:30 and 24:00:00, in hour bins', MIDNIGHT_ROWS],
+  ['TIME at 22:10, 23:30 and 24:00:00, in bins of 10 minutes', MIDNIGHT_ROWS],
   [
-    'TIME over a whole day up to 24:00:00, in equal-width bins',
+    'TIME over a whole day up to 24:00:00, in bins of 2 hours',
     'SELECT make_time(range // 4, (range % 4) * 15, 0) AS t FROM range(0, 97)',
   ],
   [
@@ -205,11 +204,9 @@ describe('time histogram — TIME WITH TIME ZONE, 24:00:00 and TIME_NS', () => {
     });
 
     const [utc] = byZone;
-    expect(utc!.isNumericBinning).toBe(true);
+    expect(utc).toMatchObject({ isNumericBinning: false, interval: 'hour', step: 2 });
     // 24:00:00 shares the last bar with 23:00:00.
-    expect(utc!.bins.map((bin) => bin.count)).toEqual([
-      1, 1, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 2,
-    ]);
+    expect(utc!.bins.map((bin) => bin.count)).toEqual([1, 1, 1, 0, 0, 1, 0, 1, 0, 1, 0, 2]);
     expect(utc!.minSeconds).toBe(5400);
     expect(utc!.maxSeconds).toBe(86400);
     expect(utc!.nullCount).toBe(1);
@@ -220,13 +217,11 @@ describe('time histogram — TIME WITH TIME ZONE, 24:00:00 and TIME_NS', () => {
     const t = await table(MIDNIGHT_ROWS);
 
     const data = await fetchTimeHistogramData(t, 't', [], bridge);
-    const aligned = await fetchTimeHistogramBins(t, 't', data.interval, [], bridge);
+    const aligned = await fetchTimeHistogramBins(t, 't', data.bins, [], bridge);
 
-    expect(data.interval).toBe('hour');
-    expect(data.bins).toEqual([
-      { binStartSeconds: 79200, binEndSeconds: 82800, count: 1 },
-      { binStartSeconds: 82800, binEndSeconds: 86400, count: 3 },
-    ]);
+    expect(data).toMatchObject({ interval: 'minute', step: 10 });
+    expect(data.bins.map((bin) => bin.count)).toEqual([1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 2]);
+    expect(data.bins.at(-1)).toEqual({ binStartSeconds: 85800, binEndSeconds: 86400, count: 2 });
     // The crossfilter's bins use the same edges.
     expect(aligned).toEqual(data.bins);
   });
@@ -251,7 +246,7 @@ describe('time histogram — TIME WITH TIME ZONE, 24:00:00 and TIME_NS', () => {
     const filtered = await fetchTimeHistogramBins(
       t,
       't',
-      data.interval,
+      data.bins,
       [{ type: 'not-null', column: 't' }],
       bridge,
     );
@@ -259,7 +254,6 @@ describe('time histogram — TIME WITH TIME ZONE, 24:00:00 and TIME_NS', () => {
     expect(data.isSingleValue).toBe(true);
     expect(data.minSeconds).toBe(45000.5);
     expect(data.bins).toEqual([{ binStartSeconds: 45000, binEndSeconds: 45001, count: 2 }]);
-    // The chart finds a filtered bar by its start: 45000.5 found none.
     expect(filtered).toEqual(data.bins);
   });
 
@@ -279,6 +273,7 @@ describe('time histogram — TIME WITH TIME ZONE, 24:00:00 and TIME_NS', () => {
       t: string,
       originalType: string,
       filters: Filter[] = [],
+      maxBins?: number,
     ): Promise<Mounted> {
       const container = document.createElement('div');
       vi.spyOn(container, 'getBoundingClientRect').mockReturnValue({
@@ -299,6 +294,7 @@ describe('time histogram — TIME WITH TIME ZONE, 24:00:00 and TIME_NS', () => {
         tableName: t,
         bridge: bridge as unknown as VisualizationOptions['bridge'],
         filters,
+        ...(maxBins !== undefined && { maxBins }),
         onFilterChange,
       };
       const viz = new TimeHistogram(container, column, options);
@@ -326,7 +322,8 @@ describe('time histogram — TIME WITH TIME ZONE, 24:00:00 and TIME_NS', () => {
     it('filters a TIME WITH TIME ZONE column to the rows its bars count, in every zone', async () => {
       const t = await table(TIMETZ_ROWS);
       const { viz, bars, emitted } = await mount(t, 'TIME WITH TIME ZONE');
-      expect(bars).toHaveLength(15);
+      expect(bars).toHaveLength(12);
+      const { bins: all } = await fetchTimeHistogramData(t, 't', [], bridge, 15, await typeOf(t));
 
       drag(viz, bars, 0, 2);
 
@@ -334,18 +331,18 @@ describe('time histogram — TIME WITH TIME ZONE, 24:00:00 and TIME_NS', () => {
       expect(filter).toEqual({
         column: 't',
         type: 'range',
-        min: '01:30:00',
+        min: '00:00:00',
         max: '06:00:00',
         valueType: 'time',
       });
       await inEachZone(async (zone) => {
         expect(await count(t, filtersToWhereClause([filter])), zone).toBe(3);
         // Brushed, the crossfilter's bins keep the counts of bars 0–2.
-        const bins = await fetchTimeNumericBins(t, 't', 15, 5400, 86400, [filter], bridge);
+        const bins = await fetchTimeHistogramBins(t, 't', all, [filter], bridge, await typeOf(t));
         expect(
           bins.map((bin) => bin.count),
           zone,
-        ).toEqual([1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        ).toEqual([1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
         if (zone !== 'America/Los_Angeles') {
           // Compared as TIME WITH TIME ZONE, the bounds take the session's
           // offset and rows compare by instant: one of the three, 05:00:00+00
@@ -361,20 +358,20 @@ describe('time histogram — TIME WITH TIME ZONE, 24:00:00 and TIME_NS', () => {
     it('takes in 24:00:00 when it brushes the day’s last bar', async () => {
       const t = await table(MIDNIGHT_ROWS);
       const { viz, bars, emitted } = await mount(t, 'TIME');
-      expect(bars).toHaveLength(2);
+      expect(bars).toHaveLength(11);
 
-      drag(viz, bars, 1, 1);
+      drag(viz, bars, 10, 10);
 
       const filter = emitted();
       expect(filter).toEqual({
         column: 't',
         type: 'range',
-        min: '23:00:00',
+        min: '23:50:00',
         max: '24:00:00',
         maxInclusive: true,
       });
-      // 23:30 and both 24:00:00 rows, as the bar counts.
-      expect(await count(t, filtersToWhereClause([filter]))).toBe(3);
+      // Both 24:00:00 rows, as the bar counts.
+      expect(await count(t, filtersToWhereClause([filter]))).toBe(2);
       viz.destroy();
     });
 
@@ -382,13 +379,13 @@ describe('time histogram — TIME WITH TIME ZONE, 24:00:00 and TIME_NS', () => {
       const t = await table(TIMETZ_ROWS);
       const { viz, bars, emitted } = await mount(t, 'TIME WITH TIME ZONE');
 
-      drag(viz, bars, 14, 14);
+      drag(viz, bars, 11, 11);
 
       const filter = emitted();
       expect(filter).toEqual({
         column: 't',
         type: 'range',
-        min: '22:30:00',
+        min: '22:00:00',
         max: '24:00:00',
         maxInclusive: true,
         valueType: 'time',
@@ -408,7 +405,6 @@ describe('time histogram — TIME WITH TIME ZONE, 24:00:00 and TIME_NS', () => {
            ('00:00:00.000000001'), ('06:30:00.5'), ('12:00:00'), ('18:00:00.123456789'),
            ('23:59:59.999999999')) AS s(t)`,
         '24:00:00',
-        1,
       ],
       [
         'TIME, its maximum 20:00:00.7',
@@ -416,23 +412,24 @@ describe('time histogram — TIME WITH TIME ZONE, 24:00:00 and TIME_NS', () => {
         `SELECT CAST(t AS TIME) AS t FROM (VALUES
            ('01:00:00'), ('05:00:00'), ('12:00:00'), ('19:59:59'), ('20:00:00.7')) AS s(t)`,
         '20:00:01',
-        2,
       ],
     ] as const)(
       'takes in a fraction of a second past the last bound of equal-width bars: %s',
-      async (_label, originalType, select, max, lastBar) => {
+      async (_label, originalType, select, max) => {
         const t = await table(select);
-        const { viz, bars, emitted } = await mount(t, originalType);
-        expect(bars).toHaveLength(15);
+        // Two bars at most, which no length of bars fits the day in.
+        const { viz, bars, emitted } = await mount(t, originalType, [], 2);
+        expect(bars).toHaveLength(2);
 
-        drag(viz, bars, 14, 14);
+        drag(viz, bars, 1, 1);
 
         // A bound no value exceeds: the maximum rounded up to a whole second,
         // or the end of the day. Rounded down, it left the maximum out.
         const filter = emitted();
         expect(filter.max).toBe(max);
         expect(filter.maxInclusive).toBe(true);
-        expect(await count(t, filtersToWhereClause([filter]))).toBe(lastBar);
+        // The three times from noon on.
+        expect(await count(t, filtersToWhereClause([filter]))).toBe(3);
         viz.destroy();
       },
     );
@@ -456,7 +453,7 @@ describe('time histogram — TIME WITH TIME ZONE, 24:00:00 and TIME_NS', () => {
       const plain = await mount(time, 'TIME', [
         { type: 'range', column: 't', min: '23:00:00', max: '24:00:00', maxInclusive: true },
       ]);
-      expect(plain.viz.getBrushState()).toEqual({ startBinIndex: 1, endBinIndex: 1 });
+      expect(plain.viz.getBrushState()).toEqual({ startBinIndex: 5, endBinIndex: 10 });
       plain.viz.destroy();
     });
   });

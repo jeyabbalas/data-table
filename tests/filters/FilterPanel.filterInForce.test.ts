@@ -247,6 +247,42 @@ const CASES: [string, string, Filter, unknown[]][] = [
     ['eq', '2024-06-01T12:00', '= 2024-06-01T12:00:00.000Z'],
   ],
   [
+    'times typed for a column with a zone',
+    'TIMESTAMP WITH TIME ZONE',
+    {
+      type: 'range',
+      column: c,
+      min: '2024-01-05T13:00:00Z',
+      max: '2024-01-06T09:30:00Z',
+      maxInclusive: true,
+    },
+    ['between', '2024-01-05T13:00', '2024-01-06T09:30'],
+  ],
+  [
+    'the panel\'s own "=" for a column with a zone',
+    'TIMESTAMP WITH TIME ZONE',
+    {
+      type: 'range',
+      column: c,
+      min: '2024-01-05T13:12:00Z',
+      max: '2024-01-05T13:12:59.999999Z',
+      maxInclusive: true,
+    },
+    ['eq', '2024-01-05T13:12'],
+  ],
+  [
+    'that "=" as 0.11 wrote it',
+    'TIMESTAMP WITH TIME ZONE',
+    {
+      type: 'range',
+      column: c,
+      min: '2024-01-05T13:12:00',
+      max: '2024-01-05T13:12:59.999999',
+      maxInclusive: true,
+    },
+    ['eq', '2024-01-05T13:12'],
+  ],
+  [
     'another zone',
     'TIMESTAMP WITH TIME ZONE',
     { type: 'range', column: c, min: '2024-01-05T13:00:00+05:30', max: Infinity },

@@ -154,7 +154,8 @@ describe('Histogram', () => {
       await new Promise((resolve) => setTimeout(resolve, 10));
 
       // Default maxBins is 15. An INTEGER column holds no NaN or ±Infinity,
-      // so it skips the finite test (the last argument).
+      // so it skips the finite test, and its bars hold whole numbers (the
+      // last two arguments).
       expect(fetchHistogramData).toHaveBeenCalledWith(
         'test_table',
         'test_column',
@@ -162,6 +163,7 @@ describe('Histogram', () => {
         [],
         options.bridge,
         false,
+        true,
       );
     });
 
@@ -180,6 +182,7 @@ describe('Histogram', () => {
         [],
         options.bridge,
         true,
+        false,
       );
     });
   });

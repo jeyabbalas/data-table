@@ -27,8 +27,9 @@ import {
   fetchDateStats,
   fetchDateHistogramBins,
   fetchDateNumericBins,
+  isDateType,
 } from './DateHistogramData';
-import type { DateHistogramData } from './DateHistogramData';
+import type { DateHistogramBin, DateHistogramData } from './DateHistogramData';
 import { SharedHistogramBase, FONTS, PADDING, LAYOUT } from './SharedHistogramBase';
 
 /**
@@ -68,6 +69,36 @@ function filterBoundMs(value: unknown): number {
   return new Date(
     text.replace(/^(\d{5,6})-/, (_, year: string) => `+${year.padStart(6, '0')}-`),
   ).getTime();
+}
+
+/** What the clock shows at a bar's start, for its label. */
+function clockStart(bin: DateHistogramBin): Date {
+  return bin.clockStart ?? bin.binStart;
+}
+
+/** What the clock shows at a bar's end, for its label. */
+function clockEnd(bin: DateHistogramBin): Date {
+  return bin.clockEnd ?? bin.binEnd;
+}
+
+/**
+ * What the labels can leave out, such as the year: from the first and last
+ * value, by the clock that the first and last bar are named by.
+ */
+function formatContextOf({
+  min,
+  max,
+  bins,
+  interval,
+}: DateHistogramData): DateFormatContext | null {
+  const [first, last] = [bins[0], bins[bins.length - 1]];
+  if (!min || !max || !first || !last) return null;
+  const onClock = (date: Date, bin: DateHistogramBin): Date =>
+    new Date(date.getTime() + clockStart(bin).getTime() - bin.binStart.getTime());
+  const context = analyzeDateContext(onClock(min, first), onClock(max, last));
+  // Hours run over a few days at most, which are clear without their year,
+  // and with it a label has no hour: "Dec 31 '24" for every bar of a night.
+  return interval === 'hour' ? { ...context, sameYear: true } : context;
 }
 
 /** The smallest and largest date of some rows, or nulls when the chart can draw none. */
@@ -115,7 +146,15 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
       const version = bridge.dataVersion;
       const col = this.column.name;
 
-      this.initialDataPromise = fetchDateHistogramData(tableName, col, [], bridge, maxBins)
+      this.initialDataPromise = fetchDateHistogramData(
+        tableName,
+        col,
+        [],
+        bridge,
+        maxBins,
+        undefined,
+        this.column.originalType,
+      )
         .then((data) => {
           this.initialData = data;
           this.initialDataVersion = version;
@@ -153,7 +192,15 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
     if (initial.bins.length === 0) {
       const maxBins = this.options.maxBins ?? 15;
       return {
-        data: await fetchDateHistogramData(tableName, col, filters, bridge, maxBins, allChartable),
+        data: await fetchDateHistogramData(
+          tableName,
+          col,
+          filters,
+          bridge,
+          maxBins,
+          allChartable,
+          this.column.originalType,
+        ),
       };
     }
 
@@ -171,6 +218,7 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
           filters,
           bridge,
           allChartable,
+          isDateType(this.column.originalType),
         ),
         fetchDateStats(tableName, col, filters, bridge, allChartable),
       ]);
@@ -191,22 +239,11 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
         rows: fgStats,
       };
     } else {
-      const [rawFgBins, fgStats] = await Promise.all([
-        fetchDateHistogramBins(tableName, col, initial.interval, filters, bridge, allChartable),
+      const [fgBins, fgStats] = await Promise.all([
+        fetchDateHistogramBins(tableName, col, initial.bins, filters, bridge, allChartable),
         fetchDateStats(tableName, col, filters, bridge, allChartable),
       ]);
       if (seq !== this.fetchSequence || this.destroyed) return null;
-
-      // Align foreground bins to initial bin structure so indices match for ghost rendering
-      const fgBinMap = new Map<number, number>();
-      for (const bin of rawFgBins) {
-        fgBinMap.set(bin.binStart.getTime(), bin.count);
-      }
-      const fgBins = initial.bins.map((bgBin) => ({
-        binStart: bgBin.binStart,
-        binEnd: bgBin.binEnd,
-        count: fgBinMap.get(bgBin.binStart.getTime()) ?? 0,
-      }));
 
       return {
         data: {
@@ -216,6 +253,7 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
           max: initial.max,
           total: fgStats.count + fgStats.nullCount,
           interval: initial.interval,
+          step: initial.step,
           isSingleValue: initial.isSingleValue,
           isNumericBinning: false,
           nonFiniteCount: fgStats.nonFiniteCount,
@@ -270,6 +308,8 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
             allFilters,
             this.options.bridge,
             maxBins,
+            undefined,
+            this.column.originalType,
           ));
         if (seq !== this.fetchSequence || this.destroyed) return;
         this.data = fetched;
@@ -279,11 +319,7 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
       }
 
       const layoutData = this.backgroundData ?? this.data;
-      if (layoutData && layoutData.min && layoutData.max) {
-        this.formatContext = analyzeDateContext(layoutData.min, layoutData.max);
-      } else {
-        this.formatContext = null;
-      }
+      this.formatContext = layoutData && formatContextOf(layoutData);
 
       // Emit column stats for default stats display
       this.emitDefaultStats(rows);
@@ -360,10 +396,7 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
       ctx.textBaseline = 'bottom';
       ctx.fillStyle = this.colors.axisText;
       ctx.textAlign = 'center';
-      const label =
-        this.data.isNumericBinning && this.data.min
-          ? formatDateForType(this.data.min, this.column.type)
-          : formatDateLabel(this.data.bins[0]!.binStart, this.data.interval, this.formatContext);
+      const label = this.formatBinLabel(this.data.bins[0]!);
       const centerX = this.chartArea.x + this.chartArea.width / 2;
       ctx.fillText(label, centerX, labelY);
     } else if (this.data.bins.length > 0 && this.data.min && this.data.max) {
@@ -372,10 +405,10 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
 
       const minLabel = this.data.isNumericBinning
         ? formatDateForType(this.data.min, this.column.type)
-        : formatDateLabel(firstBin.binStart, this.data.interval, this.formatContext);
+        : this.formatBinLabel(firstBin);
       const maxLabel = this.data.isNumericBinning
         ? formatDateForType(this.data.max, this.column.type)
-        : formatDateLabel(lastBin.binStart, this.data.interval, this.formatContext);
+        : this.formatBinLabel(lastBin);
       this.drawMinMaxLabels(minLabel, maxLabel, maxX);
     }
 
@@ -390,6 +423,17 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
   // =========================================
 
   /**
+   * Name a calendar bar by its start. The only bar of a column of one date is
+   * named by that date in full, as no other label says its year.
+   */
+  private formatBinLabel(bin: DateHistogramBin): string {
+    if (!this.data || !this.formatContext) return '';
+    return this.data.isSingleValue && this.data.interval === 'day'
+      ? formatDateForType(clockStart(bin), 'date')
+      : formatDateLabel(clockStart(bin), this.data.interval, this.formatContext);
+  }
+
+  /**
    * Format a single bin's range for hover/selection stats
    */
   protected formatBinRange(binIndex: number): string {
@@ -397,9 +441,12 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
     const bin = this.data.bins[binIndex];
     if (!bin) return '';
 
-    return this.data.isNumericBinning
-      ? formatDateRangeForType(bin.binStart, bin.binEnd, this.column.type)
-      : formatDateRange(bin.binStart, bin.binEnd, this.data.interval, this.formatContext);
+    if (this.data.isNumericBinning) {
+      return formatDateRangeForType(bin.binStart, bin.binEnd, this.column.type);
+    }
+    return this.data.isSingleValue && this.data.interval === 'day'
+      ? this.formatBinLabel(bin)
+      : formatDateRange(clockStart(bin), clockEnd(bin), this.data.interval, this.formatContext);
   }
 
   /**
@@ -411,20 +458,16 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
     const endBin = this.data.bins[endIdx];
     if (!startBin || !endBin) return '';
 
+    if (startIdx === endIdx) return this.formatBinRange(startIdx);
     if (this.data.isNumericBinning) {
-      return startIdx === endIdx
-        ? formatDateRangeForType(startBin.binStart, startBin.binEnd, this.column.type)
-        : formatDateRangeForType(startBin.binStart, endBin.binEnd, this.column.type);
-    } else {
-      return startIdx === endIdx
-        ? formatDateRange(
-            startBin.binStart,
-            startBin.binEnd,
-            this.data.interval,
-            this.formatContext,
-          )
-        : `${formatDateLabel(startBin.binStart, this.data.interval, this.formatContext)} – ${formatDateLabel(endBin.binStart, this.data.interval, this.formatContext)}`;
+      return formatDateRangeForType(startBin.binStart, endBin.binEnd, this.column.type);
     }
+    // Bars of a unit are named by it, "Jan – Mar". Those of several are not,
+    // so the range ends where the last one does: "10am - 2pm".
+    const { interval, step = 1 } = this.data;
+    return step > 1 && this.formatContext
+      ? formatDateRange(clockStart(startBin), clockEnd(endBin), interval, this.formatContext)
+      : `${this.formatBinLabel(startBin)} – ${this.formatBinLabel(endBin)}`;
   }
 
   // =========================================

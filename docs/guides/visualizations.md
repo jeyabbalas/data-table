@@ -27,8 +27,8 @@ Six classes are registered by default:
 | Class                        | Applicable column types       | Description                                                  |
 | ---------------------------- | ----------------------------- | ------------------------------------------------------------ |
 | `Histogram`                  | `integer`, `float`, `decimal` | Bucketed bars with brushable range selection                 |
-| `DateHistogram`              | `date`, `timestamp`           | Adaptive bin widths (day/week/month/quarter/year)            |
-| `TimeHistogram`              | `time`                        | Hour/minute/second bins                                      |
+| `DateHistogram`              | `date`, `timestamp`           | Bars of a second up to a year, by the range of the column    |
+| `TimeHistogram`              | `time`                        | Bars of a second up to 12 hours                              |
 | `IntervalHistogram`          | `interval`                    | Bucketed by interval unit                                    |
 | `ValueCounts`                | `string`, `boolean`, `uuid`   | Top-N bars plus an "Other" bucket                            |
 | `NestedSummaryVisualization` | `nested`                      | Non-null / null share bar and the type outline; no filtering |
@@ -38,21 +38,78 @@ filters: brushing a range or clicking a category emits a filter that's
 applied to the underlying data and propagated to every other visualization.
 The nested summary makes none.
 
+### What a bar's filter keeps
+
+The filter a selection of bars makes keeps exactly the rows those bars show.
+The query that counts the bars compares each value with the same bounds, so
+nothing is rounded in one of the two places only.
+
+On a column of whole numbers, an integer type or a `DECIMAL` without decimals,
+each bar holds as many numbers as the others, and its filter takes in the
+last one. Up to 15 numbers get a bar each. The last bar ends at the column's
+maximum, so it may hold fewer: of the days 1 to 31 in bars of three, it holds
+the 31 alone, and is lower for it.
+
+```ts
+// The bar "2 – 3" of a column of hours, 0 to 23:
+{ type: 'range', column: 'hour', min: 2, max: 3, maxInclusive: true }
+// A bar of one number:
+{ type: 'point', column: 'rating', value: 3 }
+```
+
+A bar of other numbers leaves its upper bound out, except the last one. A
+number that a JavaScript number would round, such as an id of 19 digits, is its
+digits as text:
+
+```ts
+// The first bar of a column of 19-digit ids:
+{ type: 'range', column: 'id', min: '1728000612345678901', max: '1728067238189300307', maxInclusive: true }
+// A bar of a column with at most five different ids:
+{ type: 'point', column: 'id', value: '1790000000000000350' }
+```
+
+So code that reads a bar's filter should take a `string` for a bound or a value
+of a `BIGINT`, `HUGEINT` or long `DECIMAL` column. The filter panel has written
+such numbers as text since `0.10.2`.
+
+A bar of a date column covers a second, a minute, an hour, a day, a week, a
+month, a quarter or a year, with the start of the next bar left out. Where that
+would leave fewer than five bars, it covers several seconds, minutes or hours,
+or two days: 20 minutes of log times are in bars of 2 minutes, and a day is in
+bars of 2 hours ("10am - 12pm"). Values that start and end on a whole unit, such
+as three dates or four readings on the hour, keep a bar for each. A period
+without rows is a bar of height 0, so a gap in the data shows. Over more than
+15 years the bars are of equal width instead, each starting at a whole day on a
+`DATE` column. The bounds are instants with their zone, whatever zone the
+session works in later:
+
+```ts
+// January 2024 on a TIMESTAMP WITH TIME ZONE column loaded with `timezone: 'Asia/Tokyo'`:
+{ type: 'range', column: 'at', min: '2023-12-31T15:00:00.000Z', max: '2024-01-31T15:00:00.000Z' }
+```
+
+The hours, days and months of a `TIMESTAMP WITH TIME ZONE` column are those of
+the clocks in DuckDB's time zone as the chart is built
+([`sourceOptions.timezone`](./loading-data.md#how-a-source-is-read), UTC unless
+given), and the labels name them so: the bar above reads "Jan". Bars of equal
+width, the cells and the range in the stats line stay in UTC.
+
 ### Time columns
 
-`TimeHistogram` places each value at its time of day, the seconds since
-midnight DuckDB's `EXTRACT(EPOCH FROM col)` gives, for its bars and for the
+`TimeHistogram` places each value at its time of day, for its bars and for the
 range in its stats line alike. A `TIME WITH TIME ZONE` value is placed at its
 time as written, its offset ignored: `01:30:00+05:30` is in the 1am bar, and
 a column of such values reads `01:30:00 – 24:00:00`. Its brush emits
 `valueType: 'time'`, which compares the time of day the same way (see
 [Filters → `range`](./filters.md#1-range--numeric-or-date-ranges)); a range
 filter on it without one compares instants, so the chart draws no brush for
-it. `24:00:00`, a valid `TIME`, is counted in the day's last bar. A brush over
-the last bar ends at a bound no value passes, taken in with `<=`:
-`'24:00:00'` at the end of the day, or the column's maximum rounded up to a
-whole second (`'20:00:01'` for `20:00:00.7`). A `TIME_NS` value is placed at
-its microsecond, as `EXTRACT` truncates it.
+it. Its bars are as long as those of a date column over the same range, so a
+whole day is in 12 bars of 2 hours, and hours without rows are bars of height 0.
+`24:00:00`, a valid `TIME`, is counted in the day's last bar, and a brush over
+that bar takes it in with `<=`. Only with a `maxBins` of 3 or less are the bars
+of a long range of equal width; the last one then ends at the column's maximum
+rounded up to a whole second (`'20:00:01'` for `20:00:00.7`), which its brush
+takes in.
 
 ### Nested columns
 

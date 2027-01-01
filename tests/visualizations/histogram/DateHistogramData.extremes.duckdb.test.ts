@@ -333,14 +333,7 @@ describe('date histogram — before year 1, past 9999 and infinity (RT-18)', () 
             bridge,
             data.nonFiniteCount === 0,
           )
-        : fetchDateHistogramBins(
-            t,
-            'v',
-            data.interval,
-            [filter],
-            bridge,
-            data.nonFiniteCount === 0,
-          );
+        : fetchDateHistogramBins(t, 'v', data.bins, [filter], bridge, data.nonFiniteCount === 0);
 
     /** Brush bars `start` to `end` as the chart does; the foreground keeps those bars' counts. */
     const brushAndCheck = async (
@@ -505,7 +498,7 @@ describe('date histogram — before year 1, past 9999 and infinity (RT-18)', () 
         bridge,
         allChartable,
       ),
-      byYear: await fetchDateHistogramBins(t, 'v', 'year', [FILTER], bridge, allChartable),
+      aligned: await fetchDateHistogramBins(t, 'v', initial.bins, [FILTER], bridge, allChartable),
       data: await fetchDateHistogramData(t, 'v', [FILTER], bridge, 15, allChartable),
     });
 

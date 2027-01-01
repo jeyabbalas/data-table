@@ -89,18 +89,26 @@ describe('fetchDateStats', () => {
 });
 
 describe('the bin queries', () => {
+  /** The quarters of 2000, as an unfiltered fetch lays them out. */
+  const QUARTERS: DateHistogramBin[] = [0, 3, 6, 9].map((month) => ({
+    binStart: new Date(Date.UTC(2000, month, 1)),
+    binEnd: new Date(Date.UTC(2000, month + 3, 1)),
+    count: 0,
+  }));
+  const BY_QUARTER = `WHEN "d" < '2000-07-01T00:00:00.000Z' THEN`;
+
   it('test no value of a column whose values can all be drawn', async () => {
     const { bridge, sql } = recordingBridge({});
 
     await fetchDateNumericBins('t', 'd', 15, MS_2000, MS_2024, [], bridge, true);
-    await fetchDateHistogramBins('t', 'd', 'quarter', [], bridge, true);
+    await fetchDateHistogramBins('t', 'd', QUARTERS, [], bridge, true);
 
     for (const query of sql()) {
       expect(query).toContain('WHERE "d" IS NOT NULL');
       expect(query).not.toContain('BETWEEN');
-      expect(query).not.toContain('CASE');
     }
-    expect(sql()[1]).toContain(`DATE_TRUNC('quarter', "d")`);
+    // As the bars' filters compare it, whatever the session's time zone.
+    expect(sql()[1]).toContain(BY_QUARTER);
   });
 
   it.each([
@@ -110,16 +118,14 @@ describe('the bin queries', () => {
     const { bridge, sql } = recordingBridge({});
 
     await fetchDateNumericBins('t', 'd', 15, MS_2000, MS_2024, [], bridge, known);
-    await fetchDateHistogramBins('t', 'd', 'quarter', [], bridge, known);
+    await fetchDateHistogramBins('t', 'd', QUARTERS, [], bridge, known);
 
     // The test is NULL for NULL, so no `IS NOT NULL` goes beside it.
     for (const query of sql()) {
       expect(query).toContain(`WHERE ${TEST}`);
       expect(query).not.toContain('IS NOT NULL');
     }
-    // DuckDB plans DATE_TRUNC's range from the column's minimum and maximum,
-    // before any row is filtered: the CASE hides them.
-    expect(sql()[1]).toContain(`DATE_TRUNC('quarter', CASE WHEN ${TEST} THEN "d" END)`);
+    expect(sql()[1]).toContain(BY_QUARTER);
   });
 });
 

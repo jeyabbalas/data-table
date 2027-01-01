@@ -3,23 +3,24 @@
  *
  * This module provides:
  * - Automatic time interval detection based on data range
- * - SQL-based binning using EPOCH extraction
+ * - SQL-based binning by comparing each value with the bars' bounds
  * - Filter to SQL conversion for TIME type
  *
- * Every position is a number of seconds since midnight from DuckDB,
- * `EXTRACT(EPOCH FROM col)`, for the range as for the bins; no text is
- * parsed. For a TIME WITH TIME ZONE that is the time of day as written, the
- * offset ignored (`01:30:00+05:30` is 5400). A TIME_NS is truncated to
- * microseconds. `24:00:00`, a valid TIME, is 86400: it is counted in the
- * day's last bar.
+ * The range is a number of seconds since midnight from DuckDB,
+ * `EXTRACT(EPOCH FROM col)`; no text is parsed. For a TIME WITH TIME ZONE
+ * that is the time of day as written, the offset ignored (`01:30:00+05:30`
+ * is 5400). A TIME_NS is truncated to microseconds. `24:00:00`, a valid TIME,
+ * is 86400: it is counted in the day's last bar.
  */
 
 import { isTimeWithTimeZone } from '../../core/duckdbType';
 import { QueryError } from '../../core/errors';
 import type { Filter } from '../../core/types';
 import type { WorkerBridge } from '../../data/WorkerBridge';
-import { filtersToWhereClause, quoteIdentifier } from '../../filters/FilterSQL';
+import { filtersToWhereClause, formatSQLValue, quoteIdentifier } from '../../filters/FilterSQL';
 import { chartQuery } from '../chartQuery';
+import { barIndexSQL } from './barSQL';
+import { FEW_BARS, shortestStep } from './barSteps';
 import type { TimeInterval } from './DateFormatters';
 
 // Re-export TimeInterval for convenience
@@ -64,6 +65,8 @@ export interface TimeHistogramData {
   total: number;
   /** Detected/used interval for binning */
   interval: TimeInterval;
+  /** How many of `interval` each bar spans, when more than one: 2 hours */
+  step?: number | undefined;
   /** True when all non-null values are identical */
   isSingleValue: boolean;
   /** True when using numeric binning fallback (bins not aligned to time intervals) */
@@ -90,7 +93,7 @@ export const SECONDS_PER_DAY = 86400;
  * Bin query result
  */
 interface TimeBinResult {
-  bin_start: number;
+  bin_idx: number;
   count: number;
 }
 
@@ -224,37 +227,17 @@ function getIntervalBinSizeSeconds(interval: TimeInterval): number {
 }
 
 /**
- * Compute the end seconds of a bin given its start and interval
+ * The bars of `size` seconds from the one that holds `minSec` to the one that
+ * holds `maxSec`, without a gap and without their counts. `size` divides the
+ * day, and `24:00:00` is in the day's last bar: one of its own would end at
+ * `'25:00:00'`, which is not a TIME.
  */
-function computeBinEnd(binStartSeconds: number, interval: TimeInterval): number {
-  const binSize = getIntervalBinSizeSeconds(interval);
-  return binStartSeconds + binSize;
-}
-
-/**
- * Bins from the rows of {@link buildTimeHistogramSQL}, in its order.
- *
- * `24:00:00` (86400) comes back in a bin of its own, past the day's end,
- * whose brush would end at `'25:00:00'`, which is not a TIME. It is counted
- * in the day's last bar instead. The merge is done here because `LEAST(…)`
- * in the query's GROUP BY made it 3.5 times slower.
- */
-function binsFromResults(results: TimeBinResult[], interval: TimeInterval): TimeHistogramBin[] {
-  const lastStart = SECONDS_PER_DAY - getIntervalBinSizeSeconds(interval);
+function layOutBins(minSec: number, maxSec: number, size: number): TimeHistogramBin[] {
+  const last = Math.min(Math.floor(maxSec / size) * size, SECONDS_PER_DAY - size);
+  const first = Math.min(Math.floor(minSec / size) * size, last);
   const bins: TimeHistogramBin[] = [];
-  for (const result of results) {
-    const binStartSeconds = Math.min(Number(result.bin_start), lastStart);
-    const count = Number(result.count);
-    const previous = bins[bins.length - 1];
-    if (previous?.binStartSeconds === binStartSeconds) {
-      previous.count += count;
-    } else {
-      bins.push({
-        binStartSeconds,
-        binEndSeconds: computeBinEnd(binStartSeconds, interval),
-        count,
-      });
-    }
+  for (let start = first; start <= last; start += size) {
+    bins.push({ binStartSeconds: start, binEndSeconds: start + size, count: 0 });
   }
   return bins;
 }
@@ -335,170 +318,60 @@ export async function fetchTimeStats(
 }
 
 /**
- * Build SQL query for time histogram binning using EPOCH extraction
- */
-function buildTimeHistogramSQL(
-  tableName: string,
-  column: string,
-  interval: TimeInterval,
-  filters: Filter[],
-): string {
-  const col = quoteIdentifier(column);
-  const tbl = quoteIdentifier(tableName);
-  const whereClause = filtersToWhereClause(filters);
-  const baseCondition = `${col} IS NOT NULL`;
-  const whereSQL = whereClause
-    ? `WHERE ${baseCondition} AND ${whereClause}`
-    : `WHERE ${baseCondition}`;
-
-  const binSizeSeconds = getIntervalBinSizeSeconds(interval);
-
-  // Use EPOCH to convert TIME to seconds, then bin
-  // EXTRACT(EPOCH FROM time_column) returns seconds from midnight for TIME type.
-  // 24:00:00 gets a bin of its own at 86400, which binsFromResults merges
-  // into the day's last bar.
-  return `
-    SELECT
-      FLOOR(EXTRACT(EPOCH FROM ${col}) / ${binSizeSeconds}) * ${binSizeSeconds} as bin_start,
-      COUNT(*) as count
-    FROM ${tbl}
-    ${whereSQL}
-    GROUP BY 1
-    ORDER BY 1
-  `;
-}
-
-/**
- * SQL query result for numeric binning
- */
-interface NumericBinResult {
-  bin_idx: number;
-  count: number;
-}
-
-/**
- * Build SQL query for numeric time histogram binning
+ * Count the rows of each of `bins`, which follow each other without a gap.
+ * Used for crossfilter alignment: the foreground is counted in the
+ * background's own bins.
  *
- * Used as a fallback when interval-based binning exceeds maxBins.
- * Treats times as seconds from midnight and divides into equal-width bins.
- */
-function buildNumericTimeHistogramSQL(
-  tableName: string,
-  column: string,
-  numBins: number,
-  minSec: number,
-  maxSec: number,
-  filters: Filter[],
-): string {
-  const col = quoteIdentifier(column);
-  const tbl = quoteIdentifier(tableName);
-  const whereClause = filtersToWhereClause(filters);
-  const baseCondition = `${col} IS NOT NULL`;
-  const whereSQL = whereClause
-    ? `WHERE ${baseCondition} AND ${whereClause}`
-    : `WHERE ${baseCondition}`;
-
-  const binWidth = (maxSec - minSec) / numBins;
-
-  // Use EPOCH to convert TIME to seconds from midnight
-  return `
-    SELECT
-      LEAST(FLOOR((EXTRACT(EPOCH FROM ${col}) - ${minSec}) / ${binWidth})::INTEGER, ${numBins - 1}) as bin_idx,
-      COUNT(*) as count
-    FROM ${tbl}
-    ${whereSQL}
-    GROUP BY 1
-    ORDER BY 1
-  `;
-}
-
-/**
- * Fetch time histogram data using numeric binning
- *
- * Fallback for when interval-based binning exceeds maxBins.
- * Creates exactly numBins equal-width bins based on seconds from midnight.
- */
-async function fetchTimeHistogramWithNumericBinning(
-  tableName: string,
-  column: string,
-  numBins: number,
-  stats: { minSeconds: number; maxSeconds: number; count: number; nullCount: number },
-  filters: Filter[],
-  bridge: WorkerBridge,
-): Promise<TimeHistogramData> {
-  const binWidth = (stats.maxSeconds - stats.minSeconds) / numBins;
-
-  const sql = buildNumericTimeHistogramSQL(
-    tableName,
-    column,
-    numBins,
-    stats.minSeconds,
-    stats.maxSeconds,
-    filters,
-  );
-  const binResults = await chartQuery<NumericBinResult>(bridge, sql);
-
-  // Create all bins (even empty ones) for consistent visualization
-  const bins: TimeHistogramBin[] = [];
-  for (let i = 0; i < numBins; i++) {
-    const binStartSeconds = stats.minSeconds + i * binWidth;
-    const binEndSeconds =
-      i === numBins - 1 ? stats.maxSeconds : stats.minSeconds + (i + 1) * binWidth;
-    bins.push({
-      binStartSeconds,
-      binEndSeconds,
-      count: 0,
-    });
-  }
-
-  // Fill in counts from query results
-  for (const result of binResults) {
-    const idx = Number(result.bin_idx);
-    if (idx >= 0 && idx < bins.length) {
-      bins[idx]!.count = Number(result.count);
-    }
-  }
-
-  return {
-    bins,
-    nullCount: stats.nullCount,
-    minSeconds: stats.minSeconds,
-    maxSeconds: stats.maxSeconds,
-    total: stats.count + stats.nullCount,
-    interval: 'hour', // Placeholder - not used for numeric binning
-    isSingleValue: false,
-    isNumericBinning: true,
-  };
-}
-
-/**
- * Fetch time histogram bins using interval-based binning.
- * Used for crossfilter alignment: both background and foreground use the
- * same interval so their bin edges match exactly.
+ * A row is counted by comparing its value with the bins' bounds, as the
+ * filter of a brush over them does: a TIME WITH TIME ZONE by its time of day.
  *
  * @param tableName - Name of the DuckDB table
  * @param column - Name of the TIME column
- * @param interval - Time interval to use for binning
+ * @param bins - The bins to count, in order, their inner edges whole seconds
  * @param filters - Filters to apply
  * @param bridge - WorkerBridge for executing queries
- * @returns Array of TimeHistogramBin with aligned edges
+ * @param originalType - The column's DuckDB type
+ * @returns The same bins with their counts
  */
 export async function fetchTimeHistogramBins(
   tableName: string,
   column: string,
-  interval: TimeInterval,
+  bins: readonly TimeHistogramBin[],
   filters: Filter[],
   bridge: WorkerBridge,
+  originalType?: string,
 ): Promise<TimeHistogramBin[]> {
-  const sql = buildTimeHistogramSQL(tableName, column, interval, filters);
-  const binResults = await chartQuery<TimeBinResult>(bridge, sql);
-  return binsFromResults(binResults, interval);
+  const col = quoteIdentifier(column);
+  const value = isTimeWithTimeZone(originalType) ? `CAST(${col} AS TIME)` : col;
+  const starts = bins
+    .slice(1)
+    .map((bin) => formatSQLValue(secondsToTimeString(bin.binStartSeconds)));
+  const whereClause = filtersToWhereClause(filters);
+  const sql = `
+    SELECT
+      ${barIndexSQL(value, starts)} as bin_idx,
+      COUNT(*) as count
+    FROM ${quoteIdentifier(tableName)}
+    WHERE ${col} IS NOT NULL${whereClause ? ` AND ${whereClause}` : ''}
+    GROUP BY 1
+    ORDER BY 1
+  `;
+  const counted = bins.map((bin) => ({ ...bin, count: 0 }));
+  for (const result of await chartQuery<TimeBinResult>(bridge, sql)) {
+    const bin = counted[Number(result.bin_idx)];
+    if (bin) bin.count = Number(result.count);
+  }
+  return counted;
 }
 
 /**
- * Fetch time histogram bins using numeric (equal-width) binning.
- * Used for crossfilter alignment when interval-based binning exceeds maxBins:
- * both background and foreground use the same numBins/min/max so their bin edges match.
+ * Fetch time histogram bins using numeric (equal-width) binning, for a chart
+ * of fewer bars than any length of bars fits in (`maxBins` below 4).
+ * Used for crossfilter alignment too: both background and foreground use the
+ * same numBins/min/max so their bin edges match.
+ *
+ * The edges between the bins are rounded down to whole seconds, as a brush
+ * writes them.
  *
  * @param tableName - Name of the DuckDB table
  * @param column - Name of the TIME column
@@ -507,6 +380,7 @@ export async function fetchTimeHistogramBins(
  * @param maxSec - Maximum seconds from midnight for bin range
  * @param filters - Filters to apply
  * @param bridge - WorkerBridge for executing queries
+ * @param originalType - The column's DuckDB type
  * @returns Array of TimeHistogramBin with aligned edges
  */
 export async function fetchTimeNumericBins(
@@ -517,33 +391,18 @@ export async function fetchTimeNumericBins(
   maxSec: number,
   filters: Filter[],
   bridge: WorkerBridge,
+  originalType?: string,
 ): Promise<TimeHistogramBin[]> {
   const binWidth = (maxSec - minSec) / numBins;
-
-  const sql = buildNumericTimeHistogramSQL(tableName, column, numBins, minSec, maxSec, filters);
-  const binResults = await chartQuery<NumericBinResult>(bridge, sql);
-
-  // Create all bins (even empty ones) for consistent visualization
+  const edge = (i: number): number => {
+    if (i === 0) return minSec;
+    return i === numBins ? maxSec : Math.floor(minSec + i * binWidth);
+  };
   const bins: TimeHistogramBin[] = [];
   for (let i = 0; i < numBins; i++) {
-    const binStartSeconds = minSec + i * binWidth;
-    const binEndSeconds = i === numBins - 1 ? maxSec : minSec + (i + 1) * binWidth;
-    bins.push({
-      binStartSeconds,
-      binEndSeconds,
-      count: 0,
-    });
+    bins.push({ binStartSeconds: edge(i), binEndSeconds: edge(i + 1), count: 0 });
   }
-
-  // Fill in counts from query results
-  for (const result of binResults) {
-    const idx = Number(result.bin_idx);
-    if (idx >= 0 && idx < bins.length) {
-      bins[idx]!.count = Number(result.count);
-    }
-  }
-
-  return bins;
+  return fetchTimeHistogramBins(tableName, column, bins, filters, bridge, originalType);
 }
 
 /**
@@ -594,66 +453,50 @@ export async function fetchTimeHistogramData(
       maxBins,
     );
 
-    // Step 2.5: Check if even the adjusted interval exceeds maxBins
-    // If so, fall back to numeric binning
-    const estimatedBins = estimateBinCountForTime(stats.minSeconds, stats.maxSeconds, interval);
-    if (estimatedBins > maxBins) {
-      // stats.minSeconds and stats.maxSeconds are guaranteed non-null here (checked above)
-      return await fetchTimeHistogramWithNumericBinning(
-        tableName,
-        column,
-        maxBins,
-        {
-          minSeconds: stats.minSeconds,
-          maxSeconds: stats.maxSeconds,
-          count: stats.count,
-          nullCount: stats.nullCount,
-        },
-        filters,
-        bridge,
-      );
+    const { minSeconds, maxSeconds, count, nullCount } = stats;
+    const isSingleValue = minSeconds === maxSeconds;
+    const result = { nullCount, minSeconds, maxSeconds, total: count + nullCount, isSingleValue };
+
+    // Step 3: Lay out the bars: of one unit, or of several hours, minutes or
+    // seconds where those are more bars than fit, or a few only. Values that
+    // start and end where the bars do, such as readings on the hour, keep
+    // them: between those, shorter bars would be empty.
+    const size = getIntervalBinSizeSeconds(interval);
+    let unit: Pick<TimeHistogramData, 'interval' | 'step'> = { interval };
+    let bins = layOutBins(minSeconds, maxSeconds, size);
+    const isTooLong = estimateBinCountForTime(minSeconds, maxSeconds, interval) > maxBins;
+    const isOnUnits = minSeconds % size === 0 && maxSeconds % size === 0;
+    if (isTooLong || (!isSingleValue && bins.length < FEW_BARS && !isOnUnits)) {
+      const step = shortestStep(maxSeconds - minSeconds, maxBins);
+      if (step && step.interval !== 'day' && (isTooLong || step.seconds < size)) {
+        unit = { interval: step.interval, step: step.step };
+        bins = layOutBins(minSeconds, maxSeconds, step.seconds);
+      } else if (isTooLong) {
+        return {
+          ...result,
+          bins: await fetchTimeNumericBins(
+            tableName,
+            column,
+            maxBins,
+            minSeconds,
+            maxSeconds,
+            filters,
+            bridge,
+            originalType,
+          ),
+          interval: 'hour', // Placeholder - not used for numeric binning
+          isNumericBinning: true,
+        };
+      }
     }
 
-    // Handle edge case: single value (all same time). The bar starts where
-    // the bin SQL puts the value, so the bins of a filtered fetch line up
-    // with it (12:30:00.5 starts at 12:30:00), and a bar for 24:00:00 ends
-    // there, as the day's last bar does.
-    if (stats.minSeconds === stats.maxSeconds) {
-      const size = getIntervalBinSizeSeconds(interval);
-      const binStart = Math.min(Math.floor(stats.minSeconds / size) * size, SECONDS_PER_DAY - size);
-      return {
-        bins: [
-          {
-            binStartSeconds: binStart,
-            binEndSeconds: computeBinEnd(binStart, interval),
-            count: stats.count,
-          },
-        ],
-        nullCount: stats.nullCount,
-        minSeconds: stats.minSeconds,
-        maxSeconds: stats.maxSeconds,
-        total: stats.count + stats.nullCount,
-        interval,
-        isSingleValue: true,
-        isNumericBinning: false,
-      };
-    }
-
-    // Step 3: Fetch binned data using EPOCH extraction
-    const sql = buildTimeHistogramSQL(tableName, column, interval, filters);
-    const binResults = await chartQuery<TimeBinResult>(bridge, sql);
-
-    // Step 4: Convert results to TimeHistogramBin format
-    const bins = binsFromResults(binResults, interval);
-
+    // Step 4: Count their rows. All the rows of a single value are in its bar.
     return {
-      bins,
-      nullCount: stats.nullCount,
-      minSeconds: stats.minSeconds,
-      maxSeconds: stats.maxSeconds,
-      total: stats.count + stats.nullCount,
-      interval,
-      isSingleValue: false,
+      ...result,
+      bins: isSingleValue
+        ? bins.map((bin) => ({ ...bin, count }))
+        : await fetchTimeHistogramBins(tableName, column, bins, filters, bridge, originalType),
+      ...unit,
       isNumericBinning: false,
     };
   } catch (error) {

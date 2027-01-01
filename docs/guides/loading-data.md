@@ -202,7 +202,8 @@ only the case differs.
   load as plain timestamps, the local time as written, and other offsets
   make the column `TIMESTAMP WITH TIME ZONE` (see
   [Dates and times stored as text](#dates-and-times-stored-as-text)). Cells
-  show `TIMESTAMP WITH TIME ZONE` values in UTC either way. It is a setting
+  show `TIMESTAMP WITH TIME ZONE` values in UTC either way, and a time typed
+  in the filter panel is read as UTC too. It is a setting
   of the worker's DuckDB connection, so it holds for every table sharing a
   `WorkerBridge`, and every load sets it, to UTC unless given. A name DuckDB
   does not know rejects the load with `LOAD_INVALID_TIMEZONE`, listing the

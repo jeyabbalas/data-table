@@ -126,6 +126,7 @@ export class TimeHistogram extends SharedHistogramBase<TimeHistogramData> {
           initial.maxSeconds,
           filters,
           bridge,
+          originalType,
         ),
         fetchTimeStats(tableName, col, filters, bridge, originalType),
       ]);
@@ -145,22 +146,11 @@ export class TimeHistogram extends SharedHistogramBase<TimeHistogramData> {
         rows: fgStats,
       };
     } else {
-      const [rawFgBins, fgStats] = await Promise.all([
-        fetchTimeHistogramBins(tableName, col, initial.interval, filters, bridge),
+      const [fgBins, fgStats] = await Promise.all([
+        fetchTimeHistogramBins(tableName, col, initial.bins, filters, bridge, originalType),
         fetchTimeStats(tableName, col, filters, bridge, originalType),
       ]);
       if (seq !== this.fetchSequence || this.destroyed) return null;
-
-      // Align foreground bins to initial bin structure so indices match for ghost rendering
-      const fgBinMap = new Map<number, number>();
-      for (const bin of rawFgBins) {
-        fgBinMap.set(bin.binStartSeconds, bin.count);
-      }
-      const fgBins = initial.bins.map((bgBin) => ({
-        binStartSeconds: bgBin.binStartSeconds,
-        binEndSeconds: bgBin.binEndSeconds,
-        count: fgBinMap.get(bgBin.binStartSeconds) ?? 0,
-      }));
 
       return {
         data: {
@@ -170,6 +160,7 @@ export class TimeHistogram extends SharedHistogramBase<TimeHistogramData> {
           maxSeconds: initial.maxSeconds,
           total: fgStats.count + fgStats.nullCount,
           interval: initial.interval,
+          step: initial.step,
           isSingleValue: initial.isSingleValue,
           isNumericBinning: false,
         },
@@ -357,15 +348,14 @@ export class TimeHistogram extends SharedHistogramBase<TimeHistogramData> {
     const endBin = this.data.bins[endIdx];
     if (!startBin || !endBin) return '';
 
-    if (this.data.isNumericBinning) {
-      return startIdx === endIdx
-        ? formatTimeOnlyRangeNumeric(startBin.binStartSeconds, startBin.binEndSeconds)
-        : formatTimeOnlyRangeNumeric(startBin.binStartSeconds, endBin.binEndSeconds);
-    } else {
-      return startIdx === endIdx
-        ? formatTimeOnlyRange(startBin.binStartSeconds, startBin.binEndSeconds, this.data.interval)
-        : `${formatTimeOnlyLabel(startBin.binStartSeconds, this.data.interval)} – ${formatTimeOnlyLabel(endBin.binStartSeconds, this.data.interval)}`;
-    }
+    const { interval, step = 1, isNumericBinning } = this.data;
+    const from = startBin.binStartSeconds;
+    if (isNumericBinning) return formatTimeOnlyRangeNumeric(from, endBin.binEndSeconds);
+    // Bars of one hour or minute are named by it, "10am – 12pm". Those of
+    // several are not, so the range ends where the last one does.
+    return startIdx === endIdx || step > 1
+      ? formatTimeOnlyRange(from, endBin.binEndSeconds, interval)
+      : `${formatTimeOnlyLabel(from, interval)} – ${formatTimeOnlyLabel(endBin.binStartSeconds, interval)}`;
   }
 
   // =========================================
@@ -378,10 +368,9 @@ export class TimeHistogram extends SharedHistogramBase<TimeHistogramData> {
    * The bounds are whole seconds. The last bar's upper bound is one no value
    * exceeds, taken in with `<=`: its end rounded up, so that a maximum of
    * `20:00:00.7` is the bound `'20:00:01'`, and `24:00:00` at the end of the
-   * day, which the day's last bar holds. Any other bound is a bar's edge
-   * rounded down, which for equal-width bars (numeric binning) drops the
-   * edge's fraction of a second, so a value within it is filtered as though
-   * it were in the neighbouring bar, as it always was.
+   * day, which the day's last bar holds. Any other bound is the edge between
+   * two bars, a whole second, by which the bars are counted too; the first
+   * bar's start is rounded down to one.
    *
    * On a TIME WITH TIME ZONE column the filter compares the time of day
    * (`valueType: 'time'`), as the bars place values; compared as TIME WITH

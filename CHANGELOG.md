@@ -10,6 +10,216 @@ file, were written by hand. Versions follow
 release can carry breaking changes. Walkthroughs for breaking changes are in
 [`docs/migration-guides/`](./docs/migration-guides/).
 
+## 0.12.0
+
+### Minor Changes
+
+- a8b00b8: A saved session no longer puts vector columns and annotations on the wrong rows when the data has changed since it was saved.
+  
+  **Added**
+  
+  - A `warning` event coded `PERSISTENCE_DATA_CHANGED`, with `details: { tableName, columns, annotations }`: the names of the columns, and the number of annotations, that were held back. See [When the data has changed](https://github.com/jeyabbalas/data-table/blob/main/docs/guides/session-persistence.md#when-the-data-has-changed).
+  - `SessionSnapshot` has two optional fields, `dataFingerprint` and `heldBack`, and `/advanced` exports their types, `DataFingerprint` and `HeldBackValues`. `SNAPSHOT_VERSION` stays 5.
+  
+  **Changed (breaking)**
+  
+  - **Vector columns, and annotations of rows and cells, no longer come back when the rows they belong to have changed.** They go by row number, so in a file sorted another way, or with other rows, each score and each note stood on another row, without a sign. Now they are held back, with the columns that read them, and the warning says so. The filters, sort, layout, expression columns and annotations of columns come back as before.
+    - Nothing is deleted. The browser keeps the earlier session, and the values come back when the table is given that data again. `clearSession()` deletes them.
+    - New columns leave everything in place. Rows added at the end leave the annotations in place, and hold back the vector columns, which have no values for them.
+    - **An app that loads changing data under one `tableName` gets the warning at the first load of each change**, if the session has such values.
+  - A vector column that has another number of values than the data has rows is reported with this warning, and kept. It came as `DERIVED_COLUMN_NOT_RESTORED`, and the next save dropped it for good.
+  - A session store of your own is also asked to save, load and delete a session under a second `tableName`, which starts with `__dt_held_back_`.
+  
+  **Fixed**
+  
+  - An app that adds its vector column at every start can do so after the data has changed. It got `Column name "score" already exists`, and the restored values of the earlier data stayed.
+  - A column that the data gained since the session was saved no longer disappears for good when the user undoes a step from before. It is listed with the hidden columns there, and can be shown again.
+  
+  **Migration**
+  
+  - Handle the warning if your table has vector columns or annotations: tell the user, or compute them again. If your app adds its column at every start, see [A vector column your app adds at every start](https://github.com/jeyabbalas/data-table/blob/main/docs/guides/session-persistence.md#a-vector-column-your-app-adds-at-every-start).
+  - Sessions saved before this version are restored as before, once. They are compared from the next save on. See [Migration: v0.11 → v0.12](https://github.com/jeyabbalas/data-table/blob/main/docs/migration-guides/from-0.11-to-0.12.md#7-vector-columns-and-annotations-wait-for-their-rows).
+- 5c2a3b2: CSV and JSON files of any length and encoding load with all their rows and letters, and a download that stalls no longer blocks the table.
+  
+  **Added**
+  
+  - `signal`, an `AbortSignal`, in the options of `loadData()` and of `createDataTable()`, aborts a load: it rejects with a `LoadError` whose new code is `LOAD_ABORTED`, and the table is left empty. See [Cancel a load](https://github.com/jeyabbalas/data-table/blob/main/docs/guides/loading-data.md#cancel-a-load).
+  - `sourceOptions.csv.encoding` and `sourceOptions.json.encoding` name the encoding of a file, such as `'shift_jis'`.
+  - A `warning` event with the code `LOAD_ENCODING_GUESSED`, when a CSV or JSON file is not UTF-8 and nothing says what it is in. Let the user check the text then.
+  
+  **Changed**
+  
+  - A CSV or JSON file that is not UTF-8 is converted: by its byte-order mark, the `encoding` you give, or the charset its server names, else as Windows-1252, which Excel for Windows writes. See [Text in other encodings](https://github.com/jeyabbalas/data-table/blob/main/docs/guides/loading-data.md#text-in-other-encodings).
+  - A newer `loadData()`, `clearSession()` or `destroy()` stops a download still under way. The promise of the load it replaces resolves without an event, as before, but sooner. With a mock of `fetch` in your tests, expect a second argument, `{ signal }`.
+  - A download that fails for want of a connection or for CORS rejects with the code `FETCH_FAILED`, as documented. It was `PARSE_FAILED`: change a check for that.
+  - A gzip or zip file loaded as CSV or JSON, `.xlsx` included, rejects with `LOAD_FORMAT_UNSUPPORTED` and a message that says what it is.
+  - Files named `.ndjson` and `.jsonl` load as JSON, and `.pq` files as Parquet, without `sourceFormat`. They loaded as CSV.
+  - JSON text that starts with `{` is read as one object per line, so a file with a single object on one line loads.
+  - If you self-host the worker script (`bridgeOptions.workerUrl` or `workerFactory`), copy the new worker file when you upgrade: it does the converting.
+  
+  **Fixed**
+  
+  - A CSV or JSON file past the longest string a browser can make, 512 MiB in Chrome, loads with all its rows. It loaded as an empty table, without an error. Smaller files load a little faster.
+  - Accented letters in a Windows-1252 file no longer turn into `�`, and a UTF-16 file loads.
+  - A download that stalls no longer blocks every later `loadData()` and `clearSession()`, and every one of them settles after `destroy()`.
+  - Pasted text of several lines is loaded even when it starts like a URL or a path. A list of links was sent, whole, as a request to the first link's server.
+  - A JSON or Parquet file whose first column name starts with a hidden byte-order mark shows its rows, and a CSV `Blob` or `ArrayBuffer` that starts with one no longer has a quoted first name split in two. The mark is taken off the name in DuckDB too: SQL of yours that writes it has to leave it out.
+- 5d28ffc: Exported files hold what the table shows, in a form other tools can read: negative numbers are numbers, and hidden columns stay out.
+  
+  **Added**
+  
+  - The export dialog has a checkbox, "Include hidden columns", while a column is hidden. It is not ticked when the dialog opens. Its label is `messages.export.includeHiddenColumnsLabel`.
+  - A download or a copy of the export dialog that fails is an `error` event with `source: 'export'`, besides the message in the dialog.
+  
+  **Changed (breaking)**
+  
+  - **Numbers in a CSV have no apostrophe in front.** `-16.5` was written as `'-16.5`, to keep spreadsheets from running it as a formula, and every reader took the column for text, this library's own loader included. The same goes for copied rows: `Ctrl`/`Cmd` + `C`, the dialog's Copy button and `copyRowsToClipboard`. The `nullValue` you choose is written as it is too, `-` and not `'-`.
+    - Text that starts with `=`, `+`, `-` or `@` keeps the apostrophe, and so do values written as text, such as the interval `'-5 days`, and `'-Infinity`.
+  - **The export dialog leaves hidden columns out** of its files and copies, unless the user ticks the new box. A user who hid a column with personal data could not see that the file held it.
+    - `exportFromState`, `exportJSONFromState` and `exportParquetFromState` write hidden columns as before, with `columns: 'all'`. Pass `columns: table.state.visibleColumns.get()` to leave them out.
+  - **`INTERVAL` and `TIME WITH TIME ZONE` columns are text in a Parquet file**: `-1 day`, `12:34:56+05:30`. One negative interval made the whole export fail, and the times lost their offset. A cast reads them back. Inside a list, struct or map they are written as before.
+  - **An export stops when the data changes while it runs**, with an `ExportError` coded `EXPORT_DATA_CHANGED`. A load, or a derived column replaced, renamed or removed, during a CSV or JSON export or a copy put old and new rows in one file. Export again. The dialog says so (`messages.export.dataChanged`).
+  
+  **Fixed**
+  
+  - Cancel in the export dialog no longer shows "Operation aborted" as an error.
+  - A double click on Download starts the download. The second click cancelled it. The button takes no other click for half a second after one.
+  
+  **Migration**
+  
+  - If a script of yours removes the apostrophe from exported numbers, or reads an interval from an exported Parquet file, see [Migration: v0.11 → v0.12](https://github.com/jeyabbalas/data-table/blob/main/docs/migration-guides/from-0.11-to-0.12.md#8-exported-files-hold-what-the-table-shows).
+  - If you translate the table, add the two new messages.
+- e9e308f: When a query fails, the grid says why and your app gets an `error` event, and filters that can no longer run are dropped.
+  
+  **Added**
+  
+  - A message over the grid, "Could not load the rows: …", with DuckDB's reason and a Retry button, when the query for the rows or for their count fails. The rows stayed on "Loading row 1…". Its texts are `messages.errors.rowsFailed` and `messages.errors.retryRows`.
+  - A `warning` event coded `FILTERS_DROPPED`, whose `details.filters` lists each filter that was dropped and why. See [Filters the table cannot run](https://github.com/jeyabbalas/data-table/blob/main/docs/guides/filter-presets.md#filters-the-table-cannot-run).
+  
+  **Changed (breaking)**
+  
+  - **Apps that show every `error` event will show more of them.** A failing query for the rows or their count emits one `error` with `source: 'query'`. It went to the console only. The grid tells the user by itself, so you may want to leave these out of your own messages.
+  - No `filterChange` fires when the filtered rows cannot be counted, and `state.filteredRows` is 0. It fired with the count of the filters before.
+  - A filter that the table cannot run is dropped, where it made every query fail until the user removed it: one of a restored session or a preset on a column that is gone or has another type, and a raw SQL filter that names a derived column you rename, edit, replace or remove. An undo of that change brings the filter back. A preset's sorts on missing columns are left out too.
+  - `isPersistenceActive()` returns `false` when the browser gives no IndexedDB, or another tab blocks it, and the documented `PERSISTENCE_UNAVAILABLE` warning comes. It returned `true`, and nothing was saved.
+  - Warnings raised before `createDataTable()` resolves, those of the initial load included, are replayed to your first `warning` listener, once. None could be heard. A warning that nobody listens for goes to the console.
+  
+  **Fixed**
+  
+  - `createDataTable()` no longer waits without end while another tab blocks the session database. It goes on without persistence after 5 seconds.
+  - SQL errors in the filter and column dialogs read `Parser Error: syntax error at or near "…"`. They showed DuckDB's raw JSON.
+  - An error whose text holds "cancelled", such as a value of your data that DuckDB quotes, is no longer taken for a canceled query, which sent the failing query again without a pause.
+  
+  **Migration**
+  
+  - Look at what your `error` and `warning` listeners show: [Migration: v0.11 → v0.12](https://github.com/jeyabbalas/data-table/blob/main/docs/migration-guides/from-0.11-to-0.12.md#4-a-query-that-fails-is-an-error-event).
+  - If you self-host the worker script (`bridgeOptions.workerUrl` or `workerFactory`), copy the new worker file when you upgrade: the last two fixes are in it.
+- 4f4dd9b: Tables with vector columns or many columns make the user wait much less, and a vector column of integers refuses fractions.
+  
+  **Added**
+  
+  - `actions.hideColumns(names)` and `actions.showColumns(names)` hide and show many columns in one update and one undo entry. Hiding 980 of 1,000 columns took 7 s in a loop over `hideColumn`, and takes 0.03 s. Columns go back where they were, and one column always stays visible.
+  
+  **Changed (breaking)**
+  
+  - **A vector column with `vectorType: 'integer'` refuses fractions.** `addDerivedColumn`, `updateDerivedColumn` and `replaceDerivedColumn` resolve `{ success: false }` with a message that names the first one, for a number (`1.5`) and for a text (`'1.5'`). DuckDB rounded them without a word. Columns of a saved session come back as they were.
+  
+  **Changed**
+  
+  - An undo or a redo beside vector columns no longer stores their values again: 10 ms instead of 2.5 s with two of 500,000 values.
+  - A vector column no longer slows the filters, sorts, charts and exports of the other columns. At 2 million rows, one hidden vector column doubled the time of a filter change.
+    - If SQL of your own deletes, adds or moves rows of the loaded table, each value stays with its row, as before, and the table is then as fast as it was.
+    - DuckDB has one more VIEW while a table has vector columns, `__dt_rows_<tableName>__`. A query of your own for a range of `__rowid__` is slower on such a table of millions of rows. See [How the VIEW reads vector columns](https://github.com/jeyabbalas/data-table/blob/main/docs/guides/derived-columns.md#how-the-view-reads-vector-columns).
+  - The results the built-in header charts read are kept for 30 minutes instead of 30 seconds, so scrolling back to them sideways asks DuckDB nothing. `bridgeOptions.cache.ttlMs` still sets one time for everything.
+  - A statement through `bridge.query()` that is not a query, such as an `UPDATE` or a `SET`, empties the query cache, and so do `bridge.loadData()` and `bridge.dropTable()`. Tables that share the bridge then read their charts again when they next need them.
+  
+  **Fixed**
+  
+  - `bridge.query()` no longer gives the result from before your own `UPDATE`, `INSERT` or `CREATE OR REPLACE TABLE` for up to 30 seconds after it.
+  - Sorting or cutting the array `bridge.query()` resolves with no longer changes what the next caller gets. The row objects in it are still shared.
+  - `bridge.query()` rejects with `QUERY_ABORTED` when its signal is aborted already, also when the result is in the cache.
+  - `cache: { maxEntries: undefined }` and `{ ttlMs: undefined }` mean the defaults. They took the limit away.
+  
+  **Migration**
+  
+  - Round the values of `integer` vector columns, or give them `vectorType: 'float'`: see [Migration: v0.11 → v0.12](https://github.com/jeyabbalas/data-table/blob/main/docs/migration-guides/from-0.11-to-0.12.md#9-an-integer-vector-refuses-fractions).
+- b05ae3a: A click on a bar of a header chart keeps exactly the rows that the bar shows, and the bars show no peaks and hide no gaps that the data does not have.
+  
+  **Changed (breaking)**
+  
+  - **Many header charts draw other bars, with other labels.** Code and tests that count bars, read their labels or click on the third one will notice. Filters saved before stay valid and keep the rows they kept.
+    - On a column of whole numbers, each bar holds as many numbers as the others, and up to 15 numbers get a bar each. The hours 0 to 23, each as often, were drawn with every other bar twice as high. The last bar ends at the column's maximum, so it can hold fewer. Labels name the numbers in the bar: "2 – 3".
+    - A day of timestamps or times is in bars of 2 hours, and 20 minutes in bars of 2 minutes, where each was a single bar. Wherever a unit would leave fewer than five bars, the chart takes several seconds, minutes or hours, or two days.
+    - A period without rows is a bar of height 0 on charts of dates and times. It was left out, so that an outage could not be seen.
+    - The months, days and hours of a `TIMESTAMP WITH TIME ZONE` column are those of `sourceOptions.timezone`, and are named so. With `'Asia/Tokyo'`, the bar that holds January said "Dec".
+  - **Some bars make other filters.** A bar of whole numbers names the first and the last number it holds, `{ type: 'range', min: 2, max: 3, maxInclusive: true }`, and a bar of one number makes a `point` filter. A number too long for a JavaScript number, such as an id of 19 digits, is its digits as text, as the filter panel writes it.
+  - **A time typed in the filter panel of a `TIMESTAMP WITH TIME ZONE` column is UTC,** as the cells show it: the filter holds `'2024-01-05T12:00:00Z'`. Without the `Z`, DuckDB read it in the time zone of the session, so with `sourceOptions.timezone` set it found other rows. A filter that the panel made before is kept as it is.
+  
+  **Fixed**
+  
+  - The only bar of a column of one date kept no rows when clicked, and is now labeled with that date.
+  - Dates over more than 15 years: a bar's filter gave whole days of rows to the next bar.
+  - Ids of 19 digits: a click kept no rows on a column of at most five ids, and the first and the last bar of a longer one could miss a row. Ids that are one number to JavaScript were drawn as one value.
+  - The smallest value of a column of scores or prices could be in no bar.
+  - A timestamp column with one value and a fraction of a second showed no matches under any filter on another column.
+  - Two tables on one `WorkerBridge`: a second load without a `timezone` emptied the date charts of the first table under any filter.
+  
+  **Migration**
+  
+  - Update tests that count bars or read their labels, and code that reads a bar's filter: take a `string` for a bound of an id, and `maxInclusive` into account. See [Migration: v0.11 → v0.12](https://github.com/jeyabbalas/data-table/blob/main/docs/migration-guides/from-0.11-to-0.12.md#10-header-charts-draw-other-bars) and [What a bar's filter keeps](https://github.com/jeyabbalas/data-table/blob/main/docs/guides/visualizations.md#what-a-bars-filter-keeps).
+- 0663a63: CSV and JSON files load with the values they hold: no guessed dates, no rounded numbers, no missing rows.
+  
+  **Added**
+  
+  - `types` in `sourceOptions.csv` and `sourceOptions.json` sets the DuckDB type of a column: `{ iccid: 'VARCHAR', sex: 'VARCHAR' }` keeps ids of 20 digits, and a column of `F`, which load as `DOUBLE` and as `false` by themselves. See [Setting a column's type](https://github.com/jeyabbalas/data-table/blob/main/docs/guides/loading-data.md#setting-a-columns-type).
+  - `dateFormat` and `timestampFormat`, in the same two places, say what form the dates of a file have, such as `'%m/%d/%Y'`. See [Dates in other forms](https://github.com/jeyabbalas/data-table/blob/main/docs/guides/loading-data.md#dates-in-other-forms).
+  - Two `warning` events: `LOAD_ROWS_PADDED`, when rows of a CSV were shorter than the others and got `null` for the fields they lack, and `LOAD_LINES_SKIPPED`, when lines above the table, such as a title, were left out.
+  
+  **Changed (breaking)**
+  
+  - A column of dates such as `03/04/2024` loads as text, unless a row of the CSV, such as `03/25/2024`, makes the order of day and month certain. In JSON, such dates are always text. They loaded as dates in an order that DuckDB guessed, often the wrong one. ISO dates load as before.
+  - The type of a CSV or JSON column follows from every row, not from the first 20,480. In a longer file, a column of whole numbers with `0.4` further down is now `DOUBLE`; the `0.4` loaded as `0`. One with `n/a` further down is text in a CSV and `JSON` in JSON, and a JSON key that first comes there gets its column; both failed the load. Large files take longer: a CSV of 72 MiB took 1.1 s where it took 0.3 s. `sampleSize: 20_480` brings the old way and its speed back.
+  - A CSV whose rows differ in length keeps them all, and columns that its header does not name are `column2`, `column3`, …. Rows were dropped without a sign, or the file loaded as one column of text. A row longer than all of the first 2,000 or so still fails the load.
+  - `sourceOptions.csv.skip: 0` skips no lines. It was ignored, and title lines were left out all the same: remove it to have them detected.
+  - A CSV timestamp column is `TIMESTAMP WITH TIME ZONE` wherever its first offset, such as `+05:30`, stands. One after the first 2,000 or so rows was dropped, which changed the time.
+  
+  **Fixed**
+  
+  - A CSV that mixes Windows and Unix line ends loads. It was refused.
+  - A JSON file with a column of dates in which a timestamp comes after 20,480 objects loads, with that column as text. It failed.
+  
+  **Migration**
+  
+  - If your files hold dates in a local form, set `dateFormat`, and `timestampFormat` for dates with a time. Without them, a saved session's filter on such a column may match no row, and a derived column made from it is left out with a `DERIVED_COLUMN_NOT_RESTORED` warning.
+  - If you self-host the worker script (`bridgeOptions.workerUrl` or `workerFactory`), copy the new worker file when you upgrade.
+  - See [Migration: v0.11 → v0.12](https://github.com/jeyabbalas/data-table/blob/main/docs/migration-guides/from-0.11-to-0.12.md).
+
+### Patch Changes
+
+- a3ae985: Selecting other bars on a header histogram gives the range the user picked, and a click inside a range typed by hand leaves it as it was typed.
+  
+  These are the charts of numbers, dates, times and intervals. The chart of categories is as it was.
+  
+  **Fixed**
+  
+  - A click inside the selection changes nothing. It gave the filter the bounds of the bars, so a range typed as 25 to 37 became 18 to 44, and "is not null" became a range.
+  - A click on another bar moves the selection there. With a filter on another column it often only cleared the selection: with every tap, and with a mouse whenever the query took longer than the click.
+  - A drag over other bars while some are selected selects the bars dragged over. It selected the one it ended on.
+  - A selection that is being slid stays under the pointer when new counts arrive. It jumped back to where it was, and the slide was lost.
+  - A range from the filter panel or from `addFilter` lights every bar that holds values it keeps. "Between 1 and 3" on a column of ratings lit the 2 alone, and counted its rows alone.
+  - A time without a zone in a range on a `TIMESTAMP` column is read as UTC when the chart places it, as DuckDB reads it. The bars lit were hours off. The rows kept were right.
+  - A set such as 1 and 5, with a bar for 2 between them, draws no brush. It drew one from 1 to 5 and counted all rows under it.
+  - After a double click that is let go outside the chart, the next click works.
+  
+  **Changed**
+  
+  - **Moving a selection is one change.** `filterChange` fires once where it fired twice, first without the column's filter and then with the new one. One undo brings the old selection back, where it took two.
+  - **The filter changes when the button is let go,** not when it is pressed. A press becomes a drag once the pointer has moved 3 pixels. A test that sends only a `mousedown` to clear a selection has to send `mouseup` and `click` too.
+  - A click on a part of the chart without a bar clears the selection, as before, and so does one on a bar that other filters left without rows.
+  - For a visualization host of your own: a brush that replaces another calls `onBrushCommit` without an `onBrushClear` before it.
+  
+  See [Clicks and drags](https://github.com/jeyabbalas/data-table/blob/main/docs/guides/visualizations.md#reading-the-column-stats).
+
 ## 0.11.0
 
 ### Highlights

@@ -145,8 +145,8 @@ table.on('loadError', ({ error }) => {
 Fires for the typed errors of the running table: load failures (also
 `loadError`), a query for the grid's rows or for their count that failed, a
 DuckDB worker that failed, persistence write failures, visualization and
-stats-panel failures, exceptions in your own listeners. Use the `source`
-discriminator to route:
+stats-panel failures, a download or a copy of the export dialog that failed,
+exceptions in your own listeners. Use the `source` discriminator to route:
 
 ```ts
 import { LoadError, QueryError } from '@jeyabbalas/data-table';
@@ -165,13 +165,21 @@ table.on('error', ({ error, source }) => {
 
 `source` values: `'load' | 'query' | 'export' | 'persistence' |
 'visualization' | 'stats-panel' | 'sql-validation' | 'derived-column' |
-'listener' | 'unknown'`. Nothing emits `'export'`, `'sql-validation'` or
-`'derived-column'` today, so a listener does not hear of these failures. Your
-own call reports them:
+'listener' | 'unknown'`.
 
-- An export helper (`exportFromState`, `copyRowsToClipboard`, …) rejects. The
-  export dialog shows its failure to the user, and a `Ctrl`/`Cmd` + `C` that
-  could not copy the selected rows is announced as "Copy failed" and logged.
+An `'export'` error is a download or a copy of the export dialog that failed,
+which the dialog shows to the user by itself. It is a `QueryError` when the
+rows could not be read, or an `ExportError`: `EXPORT_DATA_CHANGED`,
+`CLIPBOARD_UNAVAILABLE`, or `EXPORT_FAILED` with the browser's error as its
+`cause`. An export the user cancels is no error, and emits nothing.
+
+Nothing emits `'sql-validation'` or `'derived-column'` today, nor an error for
+an export of your own, so a listener does not hear of these failures. Your own
+call reports them:
+
+- An export helper (`exportFromState`, `copyRowsToClipboard`, …) rejects. A
+  `Ctrl`/`Cmd` + `C` that could not copy the selected rows is announced as
+  "Copy failed" and logged.
 - `actions.addDerivedColumn`, `updateDerivedColumn` and
   `replaceDerivedColumn` resolve `{ success: false, error }`.
 - `actions.validateSQLFilter` resolves `{ valid: false, error }`.

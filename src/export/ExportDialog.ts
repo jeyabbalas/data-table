@@ -18,7 +18,7 @@
  * dialog.open();
  */
 
-import { ExportError } from '../core/errors';
+import { DataTableError, ExportError } from '../core/errors';
 import { nextInstanceId } from '../core/instanceId';
 import { ModalHost } from '../core/ModalHost';
 import { effectiveRowCount, type TableState } from '../core/State';
@@ -33,6 +33,14 @@ export type ExportFormat = 'csv' | 'json' | 'parquet';
 export type ExportScope = 'all' | 'filtered' | 'selected';
 
 const FILENAME_STEM_MAX_LENGTH = 100;
+
+/**
+ * For how long after a click on Download, or on the Cancel it turns into, the
+ * button takes no other: the second click of a double click would cancel the
+ * export the first one started, or start again the one it cancelled. Half a
+ * second is what systems take for a double click by default.
+ */
+const DOUBLE_CLICK_MS = 500;
 
 /**
  * Sanitise a user-provided filename stem (no extension) for safe use as a
@@ -95,6 +103,13 @@ export interface ExportDialogOptions {
    * @internal
    */
   beforeExport?: ((signal: AbortSignal) => Promise<void>) | undefined;
+  /**
+   * Called with the error of each download or copy that failed, as the
+   * dialog shows it. Not for one the user cancelled.
+   *
+   * @internal
+   */
+  onError?: ((error: DataTableError) => void) | undefined;
 }
 
 /**
@@ -111,6 +126,7 @@ export class ExportDialog {
   private readonly colorSchemeSource?: HTMLElement | undefined;
   private readonly messages: Strings;
   private readonly beforeExport: ((signal: AbortSignal) => Promise<void>) | undefined;
+  private readonly onError: ((error: DataTableError) => void) | undefined;
 
   // Source file base name (without extension) for export filenames
   private sourceName: string | null = null;
@@ -118,6 +134,11 @@ export class ExportDialog {
   // Export execution
   private abortController: AbortController | null = null;
   private exporting = false;
+  /**
+   * When Download, or the Cancel it turns into, last did something, by
+   * `performance.now()`: see {@link DOUBLE_CLICK_MS}.
+   */
+  private lastClickAt = -Infinity;
 
   // Reactive subscriptions (created on open, cleaned on close)
   private unsubscribes: (() => void)[] = [];
@@ -179,6 +200,7 @@ export class ExportDialog {
     this.colorSchemeSource = options.colorSchemeSource;
     this.messages = options.messages ?? defaultStrings;
     this.beforeExport = options.beforeExport;
+    this.onError = options.onError;
     this.element = this.createElement();
   }
 
@@ -712,23 +734,29 @@ export class ExportDialog {
   // =========================================
 
   private async handleExport(): Promise<void> {
+    const now = performance.now();
+    if (now - this.lastClickAt < DOUBLE_CLICK_MS) return;
+
     if (this.exporting) {
       // Cancel in-flight export
+      this.lastClickAt = now;
       this.abortController?.abort();
       return;
     }
 
     const tableName = this.state.tableName.get();
     if (!tableName) return;
+    this.lastClickAt = now;
 
     const format = this.getFormat();
     const scope = this.getScope();
 
-    this.abortController = new AbortController();
+    const controller = new AbortController();
+    const { signal } = controller;
+    this.abortController = controller;
     this.setExportingState(true);
 
     try {
-      const signal = this.abortController.signal;
       await this.prepareRows(scope, signal);
 
       const columns = this.getColumnsForExport();
@@ -785,16 +813,9 @@ export class ExportDialog {
       // Auto-close on successful download
       this.close();
     } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') {
-        // Silently reset on cancel
-      } else {
-        this.showError(
-          error instanceof Error ? error.message : this.messages.export.exportFailedFallback,
-        );
-      }
+      this.exportFailed(error, signal, this.messages.export.exportFailedFallback);
     } finally {
-      this.abortController = null;
-      this.setExportingState(false);
+      this.exportEnded(controller);
     }
   }
 
@@ -809,33 +830,53 @@ export class ExportDialog {
 
     const scope = this.getScope();
 
-    this.abortController = new AbortController();
+    const controller = new AbortController();
+    const { signal } = controller;
+    this.abortController = controller;
     this.setExportingState(true);
 
     try {
       // The write starts now, while the click is being handled.
-      await writeWhenRead(this.readForCopy(format, scope, this.abortController.signal));
+      await writeWhenRead(this.readForCopy(format, scope, signal));
       this.showCopiedFeedback();
     } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') {
-        // Silently reset on cancel
-      } else {
+      this.exportFailed(error, signal, this.messages.export.copyFailedFallback);
+    } finally {
+      this.exportEnded(controller);
+    }
+  }
+
+  /**
+   * Show why a download or a copy failed, and report it. One that was
+   * cancelled ends without a word, whatever it rejects with: the bridge
+   * rejects with a `QueryError`, not an `AbortError`.
+   */
+  private exportFailed(error: unknown, signal: AbortSignal, fallback: string): void {
+    if (signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) return;
+
+    let message = error instanceof Error ? error.message : fallback;
+    if (error instanceof ExportError) {
+      if (error.code === 'EXPORT_DATA_CHANGED') {
+        message = this.messages.export.dataChanged;
+      } else if (error.code === 'CLIPBOARD_UNAVAILABLE' && error.cause === undefined) {
         // Without a cause, the page has no clipboard, and no browser's words
         // for it that the user could read.
-        const noClipboard =
-          error instanceof ExportError &&
-          error.code === 'CLIPBOARD_UNAVAILABLE' &&
-          error.cause === undefined;
-        this.showError(
-          error instanceof Error && !noClipboard
-            ? error.message
-            : this.messages.export.copyFailedFallback,
-        );
+        message = fallback;
       }
-    } finally {
-      this.abortController = null;
-      this.setExportingState(false);
     }
+    this.showError(message);
+    this.onError?.(
+      error instanceof DataTableError
+        ? error
+        : new ExportError(message, { code: 'EXPORT_FAILED', cause: error }),
+    );
+  }
+
+  /** Put the buttons back, unless the dialog was closed, and may run another export by now. */
+  private exportEnded(controller: AbortController): void {
+    if (this.abortController !== controller) return;
+    this.abortController = null;
+    this.setExportingState(false);
   }
 
   /** The text the Copy button puts on the clipboard, by the options chosen. */
@@ -876,19 +917,12 @@ export class ExportDialog {
 
   /**
    * Before an export or a copy of the filtered rows, bring what the filters
-   * read up to date (`beforeExport`). Cancelled meanwhile, it fails as a
-   * cancelled export does, which shows no error. The selected rows are
-   * read as the view shows them: they are positions in it, which bringing
-   * it up to date could give to other rows.
+   * read up to date (`beforeExport`). The selected rows are read as the view
+   * shows them: they are positions in it, which bringing it up to date could
+   * give to other rows.
    */
   private async prepareRows(scope: ExportScope, signal: AbortSignal): Promise<void> {
-    if (scope !== 'filtered' || !this.beforeExport) return;
-    try {
-      await this.beforeExport(signal);
-    } catch (error) {
-      if (signal.aborted) throw new DOMException('Export aborted', 'AbortError');
-      throw error;
-    }
+    if (scope === 'filtered') await this.beforeExport?.(signal);
   }
 
   private getExportFilename(ext: string): string {
@@ -928,6 +962,7 @@ export class ExportDialog {
 
   private resetExportState(): void {
     this.exporting = false;
+    this.lastClickAt = -Infinity;
     this.exportBtn.textContent = this.messages.export.downloadButton;
     this.exportBtn.classList.remove(`${this.prefix}-export-btn--loading`);
     this.copyBtn.disabled = false;

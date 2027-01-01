@@ -207,6 +207,7 @@ export const frenchMessages: DeepPartial<Strings> = {
     cancelButton: 'Annuler',
     copiedFeedback: 'Copié !',
     exportFailedFallback: "Échec de l'export",
+    dataChanged: "Les données ont changé pendant l'export. Veuillez recommencer.",
     copyFailedFallback: 'Échec de la copie',
     includeSystemColumnsLabel: 'Inclure les colonnes système (par ex. __rowid__)',
     includeHiddenColumnsLabel: 'Inclure les colonnes masquées',

@@ -1,6 +1,7 @@
 /**
  * The export dialog with real clicks, the real worker and real files: which
- * columns a file holds.
+ * columns a file holds, and how an export ends that is cancelled, clicked
+ * twice, or overtaken by new data.
  */
 import { readFile } from 'node:fs/promises';
 
@@ -65,4 +66,102 @@ test('a file holds the columns the grid shows, and the hidden ones when asked', 
   }, parquet.toString('base64'));
   expect(Object.keys(back[0]!)).toEqual(['c0', 'c2', 'c3']);
   expect(back.map((row) => Object.values(row))).toEqual(table([0, 2, 3]));
+});
+
+const openDialog = async (page: Page) => {
+  await page.evaluate(() => (window as unknown as TestWindow).__dt.openExportDialog());
+  const dialog = page.locator('.dt-export-dialog');
+  await expect(dialog).toBeVisible();
+  return dialog;
+};
+
+/** Count the table's `error` events, and the files the page gives, from now on. */
+async function watchOutcome(
+  page: Page,
+): Promise<() => Promise<{ files: number; errors: string[] }>> {
+  let files = 0;
+  page.on('download', () => files++);
+  const errors = await page.evaluateHandle(() => {
+    const seen: string[] = [];
+    (window as unknown as TestWindow).__dt.on('error', ({ error, source }) => {
+      seen.push(`${source}: ${error.code}`);
+    });
+    return seen;
+  });
+  return async () => ({ files, errors: await errors.jsonValue() });
+}
+
+test.describe('a large export', () => {
+  // Four reads, each held for 0.4 s, so that there is time to act while they
+  // run, however fast the machine is.
+  test.beforeEach(async ({ page }) => {
+    await mountTable(page, { columns: 4, rows: 30_000 });
+    await page.evaluate(() => {
+      const { bridge } = (window as unknown as TestWindow).__dt;
+      const query = bridge.query.bind(bridge);
+      bridge.query = (async (...args: Parameters<typeof query>) => {
+        if (args[1]) await new Promise((resolve) => setTimeout(resolve, 400));
+        return query(...args);
+      }) as typeof bridge.query;
+    });
+  });
+
+  test('that is cancelled ends without an error', async ({ page }) => {
+    const outcome = await watchOutcome(page);
+    const dialog = await openDialog(page);
+    await dialog.getByRole('button', { name: 'Download' }).click();
+    await page.waitForTimeout(600);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog.getByRole('button', { name: 'Download' })).toBeVisible();
+    await expect(dialog.locator('.dt-export-error')).toBeHidden();
+    await page.waitForTimeout(1_500);
+    expect(await outcome()).toEqual({ files: 0, errors: [] });
+  });
+
+  test('is started by a double click, and cancelled by one', async ({ page }) => {
+    const outcome = await watchOutcome(page);
+    const dialog = await openDialog(page);
+    const button = dialog.locator('.dt-export-btn');
+    const file = page.waitForEvent('download');
+    await button.dblclick();
+    await expect(button).toHaveText('Cancel');
+    const csv = (await readFile(await (await file).path())).toString();
+    expect(csv.split('\n')).toHaveLength(30_001);
+    await expect(dialog).toBeHidden();
+
+    await openDialog(page);
+    await button.click();
+    await page.waitForTimeout(600);
+    await button.dblclick();
+    await expect(button).toHaveText('Download');
+    await page.waitForTimeout(2_000);
+    await expect(button).toHaveText('Download');
+    expect(await outcome()).toEqual({ files: 1, errors: [] });
+  });
+
+  test('stops when new data is loaded, and says so', async ({ page }) => {
+    const outcome = await watchOutcome(page);
+    const dialog = await openDialog(page);
+    await dialog.getByRole('button', { name: 'Download' }).click();
+    await page.waitForTimeout(600);
+    await page.evaluate(async () => {
+      const csv = ['c0,c1,c2,c3', ...Array.from({ length: 30_000 }, () => '-1,new,-1,-1')];
+      await (window as unknown as TestWindow).__dt.loadData(csv.join('\n'), {
+        sourceFormat: 'csv',
+        tableName: 'generated',
+      });
+    });
+    await expect(dialog.locator('.dt-export-error')).toHaveText(
+      'The data changed while it was being exported. Export it again.',
+    );
+    expect(await outcome()).toEqual({ files: 0, errors: ['export: EXPORT_DATA_CHANGED'] });
+
+    const [file] = await Promise.all([
+      page.waitForEvent('download'),
+      dialog.getByRole('button', { name: 'Download' }).click(),
+    ]);
+    const rows = (await readFile(await file.path())).toString().split('\n').slice(1);
+    expect(rows).toHaveLength(30_000);
+    expect(new Set(rows)).toEqual(new Set(['-1,new,-1,-1']));
+  });
 });

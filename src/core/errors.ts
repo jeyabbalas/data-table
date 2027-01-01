@@ -236,8 +236,10 @@ export class AnnotationError extends DataTableError {
  * Export-pipeline failure (CSV / JSON / Parquet / clipboard).
  *
  * The export helpers of `/advanced` reject with it, or with a `QueryError`
- * when reading the rows fails. No `error` event fires, and the export dialog
- * shows its own failures.
+ * when reading the rows fails, and fire no event. The export dialog shows its
+ * failures, and the table emits an `error` event for each, with `source:
+ * 'export'`. `EXPORT_DATA_CHANGED` says that the data changed while an export
+ * was reading it: export again.
  *
  * @example
  * try { download(await exportFromState(table.state, table.bridge)); }

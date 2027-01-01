@@ -318,6 +318,9 @@ again for the same column, until that column's filter changes.
   number or date, a regular expression or UUID that does not read as one. The
   filter in force stays, and the browser says at the box what is wrong, in
   its own language unless the text is one of `messages.filters.validation`.
+- **A time typed for a `TIMESTAMP WITH TIME ZONE` column is UTC,** as the
+  cells show it, whatever `sourceOptions.timezone` is: `2024-01-05T12:00`
+  becomes the bound `'2024-01-05T12:00:00Z'`.
 - **"Between"** keeps its upper bound, and a brush over a chart's inner bars
   leaves it out. The boxes show the same two numbers for both, and applying
   them after a change includes the bound.

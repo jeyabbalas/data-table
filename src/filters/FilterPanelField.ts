@@ -10,7 +10,7 @@
 
 import type { StateActions } from '../core/Actions';
 import { isCompositionKey } from '../core/composition';
-import { isTimeWithTimeZone } from '../core/duckdbType';
+import { isTimestampWithTimeZone, isTimeWithTimeZone } from '../core/duckdbType';
 import type { TableState } from '../core/State';
 import { type Strings, defaultStrings } from '../core/Strings';
 import type { ColumnSchema } from '../core/types';
@@ -726,11 +726,24 @@ export class FilterPanelField {
     return null;
   }
 
+  /**
+   * What a typed time takes after it: `Z` for a TIMESTAMP WITH TIME ZONE
+   * column, whose cells show UTC. DuckDB reads a time without a zone in the
+   * session's, which `sourceOptions.timezone` sets, and one with a zone only
+   * with its seconds.
+   */
+  private typedZone(): string {
+    return isTimestampWithTimeZone(this.column.originalType) ? 'Z' : '';
+  }
+
   private buildDateFilter(): ControlsFilter {
     const mode = this.controlsContainer.querySelector('select')!.value;
     const texts = this.readBoxes(this.boxes().slice(0, mode === 'between' ? 2 : 1));
     if (texts === null || texts === 'incomplete') return texts;
-    const [val1 = '', val2 = ''] = texts;
+    const zone = this.typedZone();
+    const [val1 = '', val2 = ''] = texts.map((text) =>
+      zone && text.length === 16 ? `${text}:00${zone}` : text + zone,
+    );
 
     const col = this.column.name;
 
@@ -741,12 +754,12 @@ export class FilterPanelField {
       case 'eq':
         if (this.column.type === 'timestamp') {
           // datetime-local may include seconds in some browsers; truncate to minute
-          const base = val1.length <= 16 ? val1 : val1.slice(0, 16); // YYYY-MM-DDTHH:MM
+          const base = texts[0]!.slice(0, 16); // YYYY-MM-DDTHH:MM
           return {
             type: 'range',
             column: col,
-            min: base + ':00',
-            max: base + ':59.999999',
+            min: `${base}:00${zone}`,
+            max: `${base}:59.999999${zone}`,
             maxInclusive: true,
           };
         }
@@ -1024,11 +1037,14 @@ export class FilterPanelField {
       if (minIsOpen && maxIsOpen) return false;
       if (!minIsOpen && !maxIsOpen) {
         // What the panel's own "=" makes on a timestamp: the whole minute.
+        // Without its zone too, as it was written before 0.12.
         const minute = String(filter.min).slice(0, 16);
         if (
           this.column.type === 'timestamp' &&
-          filter.min === `${minute}:00` &&
-          filter.max === `${minute}:59.999999`
+          ['', this.typedZone()].some(
+            (zone) =>
+              filter.min === `${minute}:00${zone}` && filter.max === `${minute}:59.999999${zone}`,
+          )
         ) {
           this.setMode('eq');
           return fill(input1, minute);

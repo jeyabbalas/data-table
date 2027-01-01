@@ -119,7 +119,8 @@ bridge keep their tables and continue working.
 
 - The bridge's query cache (keyed by SQL text) is shared. Usually a benefit —
   identical queries from both tables hit the cache once. But a load, a
-  `table.clearSession()` or a filter change in one table empties it for every
+  `table.clearSession()`, a filter change in one table, or a statement of
+  your own through `bridge.query()` that is not a query empties it for every
   table sharing the bridge, briefly slowing their queries until it rewarms.
 - DuckDB-WASM is single-threaded inside one worker. If table A runs a slow
   query, table B's queries queue behind it. In practice this is usually a win

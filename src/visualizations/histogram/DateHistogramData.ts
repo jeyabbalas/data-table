@@ -18,6 +18,7 @@ import {
   quoteIdentifier,
 } from '../../filters/FilterSQL';
 import type { RangeFilter } from '../../filters/FilterTypes';
+import { chartQuery } from '../chartQuery';
 import type { TimeInterval } from './DateFormatters';
 
 // Re-export TimeInterval for convenience
@@ -360,14 +361,16 @@ export async function fetchDateStats(
 
   let row: DateStatsResult | undefined;
   if (allChartable === false) {
-    [row] = await bridge.query<DateStatsResult>(perValueSQL);
+    [row] = await chartQuery<DateStatsResult>(bridge, perValueSQL);
   } else {
     // `-infinity` sorts below every date and `infinity` above, so when the
     // minimum and maximum can be drawn, every value can. MIN and MAX of the
     // values themselves then answer, as fast as before; testing each value's
     // epoch costs about five times as much, so only a column holding a value
     // the chart leaves out pays for it.
-    [row] = await bridge.query<DateStatsResult>(`
+    [row] = await chartQuery<DateStatsResult>(
+      bridge,
+      `
       SELECT
         EXTRACT(EPOCH FROM MIN(${col})) * 1000 as min_ms,
         EXTRACT(EPOCH FROM MAX(${col})) * 1000 as max_ms,
@@ -376,9 +379,10 @@ export async function fetchDateStats(
         0 as non_finite_count
       FROM ${tbl}
       ${whereSQL}
-    `);
+    `,
+    );
     if (row && Number(row.count) > 0 && !(isChartableMs(row.min_ms) && isChartableMs(row.max_ms))) {
-      [row] = await bridge.query<DateStatsResult>(perValueSQL);
+      [row] = await chartQuery<DateStatsResult>(bridge, perValueSQL);
     }
   }
 
@@ -509,7 +513,7 @@ export async function fetchDateHistogramBins(
   allChartable?: boolean,
 ): Promise<DateHistogramBin[]> {
   const sql = buildDateHistogramSQL(tableName, column, interval, filters, allChartable);
-  const binResults = await bridge.query<DateBinResult>(sql);
+  const binResults = await chartQuery<DateBinResult>(bridge, sql);
 
   return binResults.map((result) => {
     const binStart = new Date(Number(result.bin_start_ms));
@@ -559,7 +563,7 @@ export async function fetchDateNumericBins(
     filters,
     allChartable,
   );
-  const binResults = await bridge.query<NumericBinResult>(sql);
+  const binResults = await chartQuery<NumericBinResult>(bridge, sql);
 
   // Create all bins (even empty ones) for consistent visualization. An inner
   // edge falls between milliseconds, and `new Date()` rounds it toward zero,

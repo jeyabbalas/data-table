@@ -591,7 +591,7 @@ export class DerivedColumnManager {
     // vector columns', and one a failed change could not drop.
     for (const tableName of [...this.helperTables.values()]) {
       try {
-        await this.bridge.query(`DROP TABLE IF EXISTS ${quoteIdentifier(tableName)}`);
+        await this.query(`DROP TABLE IF EXISTS ${quoteIdentifier(tableName)}`);
       } catch {
         // Best-effort cleanup
       }
@@ -709,6 +709,11 @@ export class DerivedColumnManager {
 
   // --- Private implementation ---
 
+  /** Send `sql`, about the VIEW and the tables it reads, which whoever changes them accounts for. */
+  private query<T = Record<string, unknown>>(sql: string): Promise<T[]> {
+    return this.bridge.query<T>(sql, undefined, { own: true });
+  }
+
   /**
    * Table name to use for validation and type detection queries.
    * Uses the VIEW (which includes all existing derived columns) when available,
@@ -731,7 +736,7 @@ export class DerivedColumnManager {
   private async validateExpressionSQL(expression: string, alias: string): Promise<void> {
     const sql = bindOnly(layerSelect(expression, alias, quoteIdentifier(this.validationTableName)));
     try {
-      await this.bridge.query(sql);
+      await this.query(sql);
     } catch (err) {
       if (/must appear in the GROUP BY clause/i.test(errorText(err))) {
         throw new DerivedColumnError(AGGREGATE_MESSAGE, { code: 'EXPRESSION_INVALID', cause: err });
@@ -821,7 +826,7 @@ export class DerivedColumnManager {
         const preflightCTE = `WITH __dt_preflight AS (SELECT * REPLACE (CAST(${quoteIdentifier(oldName)} AS ${duckdbType}) AS ${quoteIdentifier(oldName)}) FROM ${quoteIdentifier(this.validationTableName)})`;
         const sql = `${preflightCTE} ${bindOnly(`SELECT (${depExpr}) AS ${quoteIdentifier(depInfo.def.name)} FROM __dt_preflight`)}`;
         try {
-          await this.bridge.query(sql);
+          await this.query(sql);
         } catch (err) {
           reasons[depInfo.def.name] = this.cleanErrorMessage(err);
         }
@@ -845,7 +850,7 @@ export class DerivedColumnManager {
       // Validate the dependent's expression against the previous layer.
       const validateSql = `WITH ${cteLayers.join(', ')} ${bindOnly(`SELECT (${depExpr}) AS ${quoteIdentifier(depInfo.def.name)} FROM ${prevLayer}`)}`;
       try {
-        await this.bridge.query(validateSql);
+        await this.query(validateSql);
       } catch (err) {
         reasons[depInfo.def.name] = this.cleanErrorMessage(err);
         // Continue validating remaining dependents; the failed layer will
@@ -888,7 +893,7 @@ export class DerivedColumnManager {
     const describe = `DESCRIBE SELECT (${expression}) AS v FROM ${quoteIdentifier(this.validationTableName)}`;
     let rows: { column_name: string; column_type: string }[];
     try {
-      rows = await this.bridge.query(
+      rows = await this.query(
         `${describe} QUALIFY row_number() OVER () > 0 AND (${expression}) IS NOT NULL`,
       );
     } catch (err) {
@@ -900,7 +905,7 @@ export class DerivedColumnManager {
         });
       }
       if (!/STAR expression is not supported here/i.test(text)) throw err;
-      rows = await this.bridge.query(describe);
+      rows = await this.query(describe);
     }
     const originalType = rows[0]?.column_type ?? 'VARCHAR';
     return {
@@ -931,10 +936,10 @@ export class DerivedColumnManager {
     this.helperTables.set(info, tableName);
 
     // Dropped first, as a CREATE TABLE of a name taken fails.
-    await this.bridge.query(`DROP TABLE IF EXISTS ${quoteIdentifier(tableName)}`);
+    await this.query(`DROP TABLE IF EXISTS ${quoteIdentifier(tableName)}`);
 
     // Create table
-    await this.bridge.query(
+    await this.query(
       `CREATE TABLE ${quoteIdentifier(tableName)} (__rowid__ BIGINT, ${quoteIdentifier(def.name)} ${duckdbType})`,
     );
 
@@ -948,9 +953,7 @@ export class DerivedColumnManager {
       for (let j = i; j < end; j++) {
         parts.push(`(${j}, ${vectorValueSQL(values[j], def.vectorType)})`);
       }
-      await this.bridge.query(
-        `INSERT INTO ${quoteIdentifier(tableName)} VALUES ${parts.join(', ')}`,
-      );
+      await this.query(`INSERT INTO ${quoteIdentifier(tableName)} VALUES ${parts.join(', ')}`);
     }
     return info;
   }
@@ -1000,7 +1003,7 @@ export class DerivedColumnManager {
   private async redetectTypesBeside(edited: DerivedColumnInfo): Promise<void> {
     if (!this.columns.some((c) => c !== edited && c.def.kind === 'expression')) return;
     try {
-      const rows = await this.bridge.query<{ column_name: string; column_type: string }>(
+      const rows = await this.query<{ column_name: string; column_type: string }>(
         `DESCRIBE ${quoteIdentifier(this.viewName)}`,
       );
       const types = new Map(rows.map((row) => [row.column_name, row.column_type]));
@@ -1023,7 +1026,7 @@ export class DerivedColumnManager {
     for (const [info, tableName] of [...this.helperTables]) {
       if (this.columns.includes(info)) continue;
       try {
-        await this.bridge.query(`DROP TABLE IF EXISTS ${quoteIdentifier(tableName)}`);
+        await this.query(`DROP TABLE IF EXISTS ${quoteIdentifier(tableName)}`);
         this.helperTables.delete(info);
       } catch {
         // Stays listed.
@@ -1108,7 +1111,7 @@ export class DerivedColumnManager {
     if (sortedExpressions.length === 0) {
       // Only vector columns — single CTE, no layering needed
       const sql = `CREATE OR REPLACE VIEW ${quoteIdentifier(this.viewName)} AS WITH ${baseCTE} SELECT * FROM __dt_base`;
-      await this.bridge.query(sql);
+      await this.query(sql);
       return;
     }
 
@@ -1124,12 +1127,12 @@ export class DerivedColumnManager {
     }
 
     const sql = `CREATE OR REPLACE VIEW ${quoteIdentifier(this.viewName)} AS WITH ${cteParts.join(', ')} SELECT * FROM ${prevLayer}`;
-    await this.bridge.query(sql);
+    await this.query(sql);
   }
 
   /** DROP VIEW IF EXISTS */
   private async dropView(): Promise<void> {
-    await this.bridge.query(`DROP VIEW IF EXISTS ${quoteIdentifier(this.viewName)}`);
+    await this.query(`DROP VIEW IF EXISTS ${quoteIdentifier(this.viewName)}`);
   }
 
   /** Extract a clean error message from a DuckDB error */

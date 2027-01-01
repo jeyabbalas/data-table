@@ -13,6 +13,7 @@ import { QueryError } from '../../core/errors';
 import type { Filter } from '../../core/types';
 import type { WorkerBridge } from '../../data/WorkerBridge';
 import { filtersToWhereClause, quoteIdentifier } from '../../filters/FilterSQL';
+import { chartQuery } from '../chartQuery';
 
 /**
  * The counts a nested column's summary chart draws: rows and non-NULL
@@ -93,7 +94,7 @@ export async function fetchNestedSummaryData(
   bridge: WorkerBridge,
 ): Promise<NestedSummaryData> {
   try {
-    const rows = await bridge.query<CountsRow>(nestedSummarySQL(tableName, column, filters));
+    const rows = await chartQuery<CountsRow>(bridge, nestedSummarySQL(tableName, column, filters));
     const counts = (row: CountsRow | undefined) => ({
       total: Number(row?.total ?? 0),
       nonNullCount: Number(row?.non_null ?? 0),

@@ -181,27 +181,44 @@ in 0.41 s where they took 1.11 s, and a 128-row grid block of 30 columns in
 
 ### Query cache
 
-`WorkerBridge` has an LRU query cache, default size 100 entries, each kept
-for 30 seconds. Cached queries return instantly. The table empties it
-whenever its filters, its sort, its derived columns, its row count or its
-data change.
+`WorkerBridge` has an LRU query cache of 100 results. What the built-in
+header charts read is kept for 30 minutes, any other `SELECT` for 30
+seconds. A cached query returns instantly. The cache is emptied when it may
+no longer be right:
 
-**Implication:** a chart that is built again soon after, as when its column
-scrolls back into view, finds its results there. After a filter change every
-chart in view asks DuckDB again.
+- when a table's filters, sort, derived columns, row count or data change;
+- by a statement of your own through `bridge.query()` that is not a query,
+  such as an `UPDATE`, an `INSERT` or a `SET`, or by several statements in one
+  text, also when it fails;
+- by `bridge.loadData()` and `bridge.dropTable()`.
+
+Where tables share a bridge, each of these empties it for all of them, which
+costs time and nothing else.
+
+**Implication:** a chart that is built again later, as when its column
+scrolls back into view, finds its results there. At 5 million rows × 24
+columns, scrolling back sideways after 31 seconds took 20 queries and 4.0 s
+on an Apple M5 Pro, and takes none. After a filter change every chart in view
+asks DuckDB again.
 
 Taking the last filter off is the exception. Each built-in chart keeps the
 unfiltered data it drew before the first filter, for the faded bars behind
-the filtered ones, and draws that again without a query. **If you change a
-table that is on screen with SQL of your own, call
-`table.bridge.clearQueryCache()` afterwards:** the charts then read the
-table again when the last filter goes. They also do after an `INSERT`,
-`UPDATE`, `DELETE` or other statement that changes rows and goes through
-`bridge.query()`.
+the filtered ones, and draws that again without a query, unless a statement
+of yours may have changed rows meanwhile.
+
+**What the bridge cannot see** is a change outside DuckDB. A `SELECT` of your
+own over a file at a URL, or one that calls `now()`, gives its old result for
+up to 30 seconds: pass `{ cache: false }` with it, or call
+`table.bridge.clearQueryCache()` once the file has changed. The chart of a
+derived column whose expression reads such a file or the clock can be 30
+minutes old, unless a filter, a sort or that call intervenes. A chart class
+of your own reads through `bridge.query()` too, so its results are kept for
+30 seconds; `bridgeOptions: { cache: { ttlMs } }` sets one time for
+everything.
 
 Viewport row fetches deliberately bypass this cache (`cache: false` on
 `WorkerBridge.query` — see `QueryOptions`,
-`src/data/WorkerBridge.ts:54`). The block-based row cache in `TableBody`
+`src/data/WorkerBridge.ts`). The block-based row cache in `TableBody`
 is the authoritative store for scroll data, invalidated in lockstep with
 the fetch epoch; a second SQL-keyed copy would only add a second
 staleness domain. Keeping scroll SQL out of the LRU also means a fast
@@ -510,8 +527,10 @@ actually bounds the work.
 ### Query cache size
 
 Pass `bridgeOptions: { cache: { maxEntries: 200 } }` to increase the cache.
-The default, 100, is fine for most apps; raise if you have many
-visualizations driving lots of repeated queries.
+The default, 100, is fine for most apps. A header chart takes two or three
+results, so raise it for a wide table whose users scroll back and forth over
+more than some 40 columns with charts. Each chart result is small, a row for
+each bar; a result of your own `SELECT` is as large as you make it.
 
 ### Scroll fetch pipeline: `fetchBlockSize`, `rowCacheRows`, `prefetch`
 

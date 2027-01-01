@@ -19,6 +19,7 @@ import { QueryError } from '../../core/errors';
 import type { Filter } from '../../core/types';
 import type { WorkerBridge } from '../../data/WorkerBridge';
 import { filtersToWhereClause, quoteIdentifier } from '../../filters/FilterSQL';
+import { chartQuery } from '../chartQuery';
 import type { TimeInterval } from './DateFormatters';
 
 // Re-export TimeInterval for convenience
@@ -318,7 +319,7 @@ export async function fetchTimeStats(
     ${whereSQL}
   `;
 
-  const results = await bridge.query<TimeStatsResult>(sql);
+  const results = await chartQuery<TimeStatsResult>(bridge, sql);
 
   if (results.length === 0) {
     return { minSeconds: null, maxSeconds: null, count: 0, nullCount: 0 };
@@ -435,7 +436,7 @@ async function fetchTimeHistogramWithNumericBinning(
     stats.maxSeconds,
     filters,
   );
-  const binResults = await bridge.query<NumericBinResult>(sql);
+  const binResults = await chartQuery<NumericBinResult>(bridge, sql);
 
   // Create all bins (even empty ones) for consistent visualization
   const bins: TimeHistogramBin[] = [];
@@ -490,7 +491,7 @@ export async function fetchTimeHistogramBins(
   bridge: WorkerBridge,
 ): Promise<TimeHistogramBin[]> {
   const sql = buildTimeHistogramSQL(tableName, column, interval, filters);
-  const binResults = await bridge.query<TimeBinResult>(sql);
+  const binResults = await chartQuery<TimeBinResult>(bridge, sql);
   return binsFromResults(binResults, interval);
 }
 
@@ -520,7 +521,7 @@ export async function fetchTimeNumericBins(
   const binWidth = (maxSec - minSec) / numBins;
 
   const sql = buildNumericTimeHistogramSQL(tableName, column, numBins, minSec, maxSec, filters);
-  const binResults = await bridge.query<NumericBinResult>(sql);
+  const binResults = await chartQuery<NumericBinResult>(bridge, sql);
 
   // Create all bins (even empty ones) for consistent visualization
   const bins: TimeHistogramBin[] = [];
@@ -640,7 +641,7 @@ export async function fetchTimeHistogramData(
 
     // Step 3: Fetch binned data using EPOCH extraction
     const sql = buildTimeHistogramSQL(tableName, column, interval, filters);
-    const binResults = await bridge.query<TimeBinResult>(sql);
+    const binResults = await chartQuery<TimeBinResult>(bridge, sql);
 
     // Step 4: Convert results to TimeHistogramBin format
     const bins = binsFromResults(binResults, interval);

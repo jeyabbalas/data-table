@@ -149,7 +149,7 @@ export interface AnnotationNavigatorHost {
 }
 
 /** Navigation queries: someone is waiting on them, and nothing reads them twice. */
-const QUERY_OPTIONS = { cache: false, priority: 'elevated' } as const;
+const QUERY_OPTIONS = { cache: false, priority: 'elevated', own: true } as const;
 
 /**
  * How many times a navigation searches a view that an in-place refresh

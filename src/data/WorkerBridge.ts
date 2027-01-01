@@ -39,6 +39,12 @@ export interface LoadOptions extends SourceOptions {
    * to read it as when it is not UTF-8.
    */
   charset?: string | undefined;
+  /**
+   * The library loads a table of its own; see {@link QueryOptions.own}.
+   *
+   * @internal
+   */
+  own?: boolean | undefined;
 }
 
 /**
@@ -83,6 +89,17 @@ export interface QueryOptions {
    * priority.
    */
   priority?: 'high' | 'elevated' | 'normal';
+  /**
+   * The library sends this about the tables it keeps, and accounts for what
+   * it does. A `SELECT` reads those tables alone, so its result is kept for
+   * longer: whatever changes them empties the cache. Any other statement
+   * changes nothing that has been cached, or what sends it empties the cache
+   * itself. Without it, a statement is the app's, which may have changed
+   * anything: see {@link WorkerBridge.query}.
+   *
+   * @internal
+   */
+  own?: boolean;
 }
 
 /**
@@ -482,10 +499,14 @@ export class WorkerBridge {
    * Execute a SQL query.
    *
    * SELECT results are served from and stored into the bridge's LRU+TTL
-   * cache unless `options.cache === false`. `options.priority: 'high'`
-   * makes the worker run this query ahead of queued normal-priority work
-   * (viewport row fetches use this so they are not stuck behind
-   * stats/histogram fan-outs).
+   * cache unless `options.cache === false`. The array is yours to sort or to
+   * cut, but the row objects in it are shared with everyone who gets the
+   * same result from the cache: copy a row before changing it. A statement
+   * that is not a query, or several in one text, empties the cache, as it may
+   * have changed what the cached results were read from, also when it fails.
+   * `options.priority: 'high'` makes the worker run this query ahead of
+   * queued normal-priority work (viewport row fetches use this so they are
+   * not stuck behind stats/histogram fan-outs).
    *
    * Each row is a plain object whose own properties are its columns,
    * `__proto__` included. Integers arrive as numbers, the nearest one past
@@ -544,7 +565,8 @@ export class WorkerBridge {
    *
    * @param sql SQL text to execute.
    * @param signal Optional abort signal; aborting rejects with
-   *   `QUERY_ABORTED` and posts a targeted cancel to the worker.
+   *   `QUERY_ABORTED` and posts a targeted cancel to the worker. With one
+   *   aborted already, nothing is sent, and nothing comes from the cache.
    * @param options Cache and priority behavior — see {@link QueryOptions}.
    *
    * @example
@@ -561,16 +583,7 @@ export class WorkerBridge {
   ): Promise<T[]> {
     this.ensureInitialized();
 
-    if (changesRows(sql)) this.changesFromOutside++;
-
-    // Only cache SELECT queries, and only when not explicitly bypassed.
-    const cacheable = options?.cache !== false && this.isCacheable(sql);
-    if (cacheable) {
-      const cached = this.queryCache.get<T>(sql);
-      if (cached !== undefined) {
-        return cached;
-      }
-    }
+    if (signal?.aborted) throw new QueryError('Operation aborted', { code: 'QUERY_ABORTED' });
 
     // Conditional spread keeps the wire payload minimal (and satisfies
     // exactOptionalPropertyTypes — no explicit `priority: undefined`).
@@ -578,18 +591,44 @@ export class WorkerBridge {
       sql,
       ...(options?.priority !== undefined ? { priority: options.priority } : {}),
     };
+    const send = async (): Promise<T[]> => {
+      const result = await this.sendMessage('query', payload, undefined, signal);
+      return (result as { rows: T[] }).rows;
+    };
+
+    if (!isSelect(sql)) {
+      if (options?.own || isOtherRead(sql)) return send();
+      if (changesRows(sql)) this.changesFromOutside++;
+      return this.emptyingCache(send);
+    }
+
+    if (options?.cache === false) return send();
+    const cached = this.queryCache.get<T>(sql);
+    if (cached !== undefined) return cached;
+
     // A result in flight across a `clearQueryCache()` is not stored: the
     // clear says the data the query read may have changed under it.
     const generation = this.queryCache.generation;
-    const result = await this.sendMessage('query', payload, undefined, signal);
-    const rows = (result as { rows: T[] }).rows;
+    const rows = await send();
 
-    // Store in cache if cacheable and not aborted
-    if (cacheable && !signal?.aborted) {
-      this.queryCache.set(sql, rows, generation);
-    }
+    if (!signal?.aborted) this.queryCache.set(sql, rows, generation, options?.own);
 
     return rows;
+  }
+
+  /**
+   * Run `change`, which may change what the cached results were read from:
+   * as it is sent, for the reads sent after it, which the worker runs after
+   * it, and again once it has ended, for what was read while it waited. Also
+   * when it fails: what ran before the failure stays.
+   */
+  private async emptyingCache<T>(change: () => Promise<T>): Promise<T> {
+    this.queryCache.clear();
+    try {
+      return await change();
+    } finally {
+      this.queryCache.clear();
+    }
   }
 
   /**
@@ -608,6 +647,8 @@ export class WorkerBridge {
    * code is `LOAD_INVALID_OPTIONS` or `LOAD_INVALID_TIMEZONE`. Each format's
    * options go in its own entry, `{ format: 'csv', csv: { delimiter: ';' } }`:
    * any other key here, such as a `delimiter` next to `format`, is ignored.
+   *
+   * Empties the query cache, as the load may replace a table of that name.
    */
   async loadData(
     source: ArrayBuffer | string | Blob,
@@ -618,11 +659,14 @@ export class WorkerBridge {
     this.ensureInitialized();
 
     // Only these: other keys were always ignored here.
-    const { format, tableName, charset, timezone, csv, json, parquet } = options;
+    const { format, tableName, charset, timezone, csv, json, parquet, own } = options;
     const sourceOptions: SourceOptions = { timezone, csv, json, parquet };
     validateSourceOptions(sourceOptions);
     const payload: LoadPayload = { data: source, format, tableName, charset, ...sourceOptions };
-    const result = (await this.sendMessage('load', payload, onProgress, signal)) as LoadDataResult;
+    if (!own) this.changesFromOutside++;
+    const result = (await this.emptyingCache(() =>
+      this.sendMessage('load', payload, onProgress, signal),
+    )) as LoadDataResult;
 
     return {
       tableName: result.tableName,
@@ -682,9 +726,11 @@ export class WorkerBridge {
    * its result to its caller without storing it, since it may have read
    * the data from before whatever change the clear is for.
    *
-   * Call it after changing a table that is on screen with SQL of your own.
-   * Its header charts, which draw the unfiltered data they hold when the
-   * last filter is taken off, then read the table again.
+   * A statement through {@link query} that is not a query empties the cache
+   * by itself. Call this after a change the bridge cannot see: one to
+   * what your own queries read outside DuckDB, such as a file at a URL. The
+   * header charts of a table on screen, which draw the unfiltered data they
+   * hold when the last filter is taken off, then read the table again too.
    */
   clearQueryCache(): void {
     this.queryCache.clear();
@@ -693,11 +739,12 @@ export class WorkerBridge {
 
   /**
    * Goes up when the rows of a table may have changed by other means than
-   * the library's: the app called {@link clearQueryCache}, or sent a
-   * statement that changes rows. A header chart notes it as it fetches its
-   * unfiltered data, and draws that data again, instead of fetching it, only
-   * while it is the same. The library empties the cache for changes of its
-   * own with {@link invalidateQueries}, which leaves this as it is.
+   * the library's: the app called {@link clearQueryCache} or
+   * {@link loadData}, or sent a statement that changes rows. A header chart
+   * notes it as it fetches its unfiltered data, and draws that data again,
+   * instead of fetching it, only while it is the same. The library empties
+   * the cache for changes of its own with {@link invalidateQueries}, which
+   * leaves this as it is.
    *
    * @internal
    */
@@ -732,7 +779,9 @@ export class WorkerBridge {
   async dropTable(tableName: string): Promise<void> {
     this.ensureInitialized();
     const quoted = `"${tableName.replace(/"/g, '""')}"`;
-    await this.query(`DROP TABLE IF EXISTS ${quoted}`);
+    await this.emptyingCache(() =>
+      this.query(`DROP TABLE IF EXISTS ${quoted}`, undefined, { own: true }),
+    );
   }
 
   /**
@@ -816,10 +865,6 @@ export class WorkerBridge {
       payload: { targetId },
     };
     this.worker?.postMessage(cancelMessage);
-  }
-
-  private isCacheable(sql: string): boolean {
-    return isSelect(sql);
   }
 
   private generateId(): string {
@@ -975,22 +1020,35 @@ export class WorkerBridge {
   }
 }
 
-/** Whether `sql` starts as a SELECT, whose result can be cached. */
+/** Quoted text and names, and comments: where a `;` ends no statement. */
+const NOT_CODE = /'[^']*'|"[^"]*"|--[^\n]*|\/\*[\s\S]*?\*\//g;
+
+/** Whether `sql` holds one statement, and not several. */
+function isOneStatement(sql: string): boolean {
+  return !sql.includes(';') || !/;\s*\S/.test(sql.replace(NOT_CODE, ''));
+}
+
+/** Whether `sql` is one `SELECT`, whose result can be cached. */
 function isSelect(sql: string): boolean {
-  return sql.trimStart().toUpperCase().startsWith('SELECT');
+  return /^\s*SELECT\b/i.test(sql) && isOneStatement(sql);
+}
+
+/** Whether `sql` is one query that only reads, in a form that is not cached: `WITH … SELECT`. */
+function isOtherRead(sql: string): boolean {
+  return (
+    /^\s*(?:WITH|FROM|VALUES|DESCRIBE|SHOW|SUMMARIZE|EXPLAIN)\b/i.test(sql) &&
+    isOneStatement(sql) &&
+    !changesRows(sql)
+  );
 }
 
 /**
- * Whether `sql` may change the rows of a table that is there: a word that
- * does, anywhere but in a SELECT, where it is a filter's text. It leaves out
- * what the library sends while a table is on screen: the `CREATE OR REPLACE
- * TEMP TABLE` of its annotated rows, and a DROP of a table no longer shown.
+ * Whether `sql`, a statement of the app that is not a `SELECT`, may change
+ * the rows of a table that is there: it holds a word that does. What only
+ * adds a table or drops one, or changes a setting, does not.
  */
 function changesRows(sql: string): boolean {
-  return (
-    !isSelect(sql) &&
-    /\b(?:INSERT|UPDATE|DELETE|MERGE|TRUNCATE|ALTER|COPY|CREATE\s+(?:OR\s+REPLACE\s+)?TABLE)\b/i.test(
-      sql,
-    )
+  return /\b(?:INSERT|UPDATE|DELETE|MERGE|TRUNCATE|ALTER|COPY|EXECUTE|ROLLBACK|IMPORT|CREATE\s+(?:OR\s+REPLACE\s+)?TABLE)\b/i.test(
+    sql,
   );
 }

@@ -588,6 +588,7 @@ export class AnnotatedRowsTable implements AnnotatedRowsSource {
         await this.bridge.query(sql, sync.controller.signal, {
           cache: false,
           priority: 'elevated',
+          own: true,
         });
       }
     } catch (caught) {

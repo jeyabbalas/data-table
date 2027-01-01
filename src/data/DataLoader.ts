@@ -136,6 +136,7 @@ export class DataLoader {
       tableName: options.tableName,
       ...options.sourceOptions,
       ...(charset && { charset }),
+      own: true,
     };
     const result = await (options.onProgress
       ? this.bridge.loadData(data, loadOptions, options.onProgress)

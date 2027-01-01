@@ -11,6 +11,7 @@ import { QueryError } from '../../core/errors';
 import type { Filter } from '../../core/types';
 import type { WorkerBridge } from '../../data/WorkerBridge';
 import { filtersToWhereClause, quoteIdentifier } from '../../filters/FilterSQL';
+import { chartQuery } from '../chartQuery';
 
 // Re-export for backward compatibility
 export { filtersToWhereClause, formatSQLValue } from '../../filters/FilterSQL';
@@ -276,7 +277,7 @@ export async function fetchColumnStats(
     FROM ${from}
   `;
 
-  const results = await bridge.query<StatsResult>(sql);
+  const results = await chartQuery<StatsResult>(bridge, sql);
 
   if (results.length === 0) {
     return {
@@ -340,7 +341,7 @@ export async function fetchDiscreteValues(
     ORDER BY 1
   `;
 
-  return bridge.query<DiscreteResult>(sql);
+  return chartQuery<DiscreteResult>(bridge, sql);
 }
 
 /**
@@ -474,7 +475,7 @@ export async function fetchHistogramBins(
   if (!layout) return [];
 
   const sql = buildHistogramSQL(tableName, column, numBins, min, layout, filters, checkFinite);
-  const binResults = await bridge.query<BinResult>(sql);
+  const binResults = await chartQuery<BinResult>(bridge, sql);
 
   const binWidth = layout.width;
   // Edge i is `min + i * binWidth`. A scaled range halves each term first,

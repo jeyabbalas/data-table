@@ -333,8 +333,9 @@ test('a drag ends without a drop, and lets go of its column, when the window los
   const root = page.locator(`#${HOST_ID} .dt-root`);
   const handle = (await header(page, 'c150').locator('.dt-col-drag-handle').boundingBox())!;
   await dragTo(page, 'c150', handle.x + 20, handle.y + handle.height / 2);
-  // Held while dragged, however far the wheel takes it.
-  await wheelBy(page, 3_000, { over: 'pointer' });
+  // Held while dragged, however far the wheel takes it: far enough that
+  // nothing but the drag keeps it mounted (see `wheelBy`).
+  await wheelBy(page, 6_000, { over: 'pointer' });
   expect(await probe(page, 'mounted')).toContain('c150');
 
   // What an alt-tab does to the page.

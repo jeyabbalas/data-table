@@ -136,6 +136,18 @@ export async function mountBigTable(
     BIG_TABLE_HOST_ID,
     { timeout: 90_000 },
   );
+  // The row of hidden columns, with `__rowid__` in it, slides open after a
+  // load and takes 36px off the view. A scroll to the end meanwhile lands
+  // short of it, or leaves the content that much taller.
+  await page.waitForFunction(
+    (hostId) =>
+      !document
+        .getElementById(hostId)!
+        .getAnimations({ subtree: true })
+        .some((animation) => animation instanceof CSSTransition),
+    BIG_TABLE_HOST_ID,
+    { timeout: 10_000 },
+  );
 }
 
 /**

@@ -329,7 +329,7 @@ describe('fetchHistogramData', () => {
     expect(result.nonFiniteCount).toBe(0);
   });
 
-  it('keeps the bin query of an ordinary range as it was', async () => {
+  it('compares each value with the edges its bar has, as the bar’s filter does', async () => {
     const mockBridge = createMockBridge({
       stats: [{ min: 0, max: 100, count: 100, null_count: 0, q1: 25, q3: 75, distinct_count: 100 }],
       bins: [],
@@ -338,12 +338,11 @@ describe('fetchHistogramData', () => {
     await fetchHistogramData('test_table', 'price', 5, [], mockBridge);
 
     const binsSQL = (mockBridge.query as ReturnType<typeof vi.fn>).mock.calls[1]![0] as string;
-    expect(binsSQL).toContain(
-      'LEAST(FLOOR((CAST("price" AS DOUBLE) - 0) / 20)::INTEGER, 4) as bin_idx',
-    );
+    for (const edge of [20, 40, 60, 80]) expect(binsSQL).toContain(`WHEN "price" < ${edge} THEN`);
+    expect(binsSQL).not.toContain('FLOOR');
   });
 
-  it('divides before subtracting when the range passes Number.MAX_VALUE', async () => {
+  it('has finite edges when the range passes Number.MAX_VALUE', async () => {
     const mockBridge = createMockBridge({
       stats: [
         {
@@ -364,10 +363,6 @@ describe('fetchHistogramData', () => {
     const binsSQL = (mockBridge.query as ReturnType<typeof vi.fn>).mock.calls[1]![0] as string;
     // `max - min` is Infinity, which DuckDB would read as a column name.
     expect(binsSQL).not.toMatch(/Infinity|NaN/);
-    const width = 1e308 / 15 - -1e308 / 15;
-    expect(binsSQL).toContain(
-      `LEAST(FLOOR(CAST("price" AS DOUBLE) / ${width} - ${-1e308 / width})::INTEGER, 14) as bin_idx`,
-    );
     expect(result.bins).toHaveLength(15);
     expect(result.bins[0]!.x0).toBe(-1e308);
     expect(result.bins[14]!.x1).toBe(1e308);

@@ -10,8 +10,10 @@
 import { QueryError } from '../../core/errors';
 import type { Filter } from '../../core/types';
 import type { WorkerBridge } from '../../data/WorkerBridge';
-import { filtersToWhereClause, quoteIdentifier } from '../../filters/FilterSQL';
+import { filtersToWhereClause, formatSQLValue, quoteIdentifier } from '../../filters/FilterSQL';
+import { readExactNumber } from '../../filters/typedNumbers';
 import { chartQuery } from '../chartQuery';
+import { barIndexSQL } from './barSQL';
 
 // Re-export for backward compatibility
 export { filtersToWhereClause, formatSQLValue } from '../../filters/FilterSQL';
@@ -33,6 +35,17 @@ export interface HistogramBin {
   x1: number;
   /** Number of values in this bin */
   count: number;
+  /**
+   * The least value of the bin, for its filter, when `x0` rounds it: the
+   * digits of a whole number past 2^53, or of a DECIMAL of more than 15
+   * digits, as text.
+   */
+  minValue?: number | string | undefined;
+  /**
+   * The greatest value of the bin, which its filter takes in, when `x1` does
+   * not say it exactly.
+   */
+  maxValue?: number | string | undefined;
 }
 
 /**
@@ -85,6 +98,10 @@ export interface ColumnStats {
   q3: number | null;
   median: number | null;
   distinctCount: number;
+  /** The digits of `min` as text, when the number rounds it. */
+  minValue?: string | undefined;
+  /** The digits of `max` as text, when the number rounds it. */
+  maxValue?: string | undefined;
 }
 
 /**
@@ -100,6 +117,8 @@ interface StatsResult {
   q3: number | null;
   median: number | null;
   distinct_count: number;
+  min_text?: string | null;
+  max_text?: string | null;
 }
 
 /**
@@ -116,6 +135,7 @@ interface BinResult {
 interface DiscreteResult {
   value: number;
   count: number;
+  text?: string;
 }
 
 // =========================================
@@ -181,6 +201,16 @@ export function calculateOptimalBins(
 function clampBins(numBins: number, maxBins = 100): number {
   const MIN_BINS = 5;
   return Math.max(MIN_BINS, Math.min(maxBins, numBins));
+}
+
+/**
+ * The digits of a value, from DuckDB's text of it, when a `number` would lose
+ * some: `'1790000000000000350'`. Undefined when a number says it, and for the
+ * text of a FLOAT or DOUBLE, which is not asked for.
+ */
+function digitsOf(text: string | null | undefined): string | undefined {
+  const exact = typeof text === 'string' ? readExactNumber(text) : undefined;
+  return typeof exact === 'string' ? exact : undefined;
 }
 
 // =========================================
@@ -261,13 +291,21 @@ export async function fetchColumnStats(
   // `APPROX_QUANTILE(price, 0.5)` gives a whole number.
   const quartiles = `(APPROX_QUANTILE(${f}, [0.25, 0.5, 0.75]))`;
 
+  // An integer or DECIMAL can have more digits than a number holds, which a
+  // bar's filter needs; a FLOAT or DOUBLE is a number as it is.
+  const digitsSQL = checkFinite
+    ? ''
+    : `CAST(MIN(${f}) AS VARCHAR) as min_text,
+      CAST(MAX(${f}) AS VARCHAR) as max_text,
+      `;
+
   // CAST to DOUBLE ensures consistent JavaScript number types regardless of
   // source column type (DECIMAL, FLOAT, HUGEINT from parquet, etc.)
   const sql = `
     SELECT
       CAST(MIN(${f}) AS DOUBLE) as min,
       CAST(MAX(${f}) AS DOUBLE) as max,
-      COUNT(${v}) as count,
+      ${digitsSQL}COUNT(${v}) as count,
       COUNT(*) - COUNT(${v}) as null_count,
       COUNT(${v}) - COUNT(${f}) as non_finite_count,
       CAST(${quartiles}[1] AS DOUBLE) as q1,
@@ -304,6 +342,8 @@ export async function fetchColumnStats(
     q3: row.q3,
     median: row.median ?? null,
     distinctCount: Number(row.distinct_count),
+    minValue: digitsOf(row.min_text),
+    maxValue: digitsOf(row.max_text),
   };
 }
 
@@ -314,9 +354,11 @@ export async function fetchColumnStats(
  * The cast to DOUBLE gives a DECIMAL as the number its digits read as, as
  * {@link fetchColumnStats} does: the bridge converts one to
  * 19.990000000000002 for 19.99, and a click on that bar kept no rows.
- * `checkFinite: false` skips that test, for an integer or DECIMAL column.
- * Ordered by position: by name, a column called `count` would be the alias
- * of `COUNT(*)`, and its bars go by their number of rows.
+ * `checkFinite: false` skips that test, for an integer or DECIMAL column, and
+ * asks for the value's text too: two ids of 19 digits can be one number.
+ * The value is ordered by with its table's name: alone, a column called
+ * `count` would be the alias of `COUNT(*)`, and its bars go by their number
+ * of rows.
  */
 export async function fetchDiscreteValues(
   tableName: string,
@@ -334,113 +376,79 @@ export async function fetchDiscreteValues(
     : `WHERE ${baseCondition}`;
 
   const sql = `
-    SELECT CAST(${col} AS DOUBLE) as value, COUNT(*) as count
+    SELECT CAST(${col} AS DOUBLE) as value,
+      ${checkFinite ? '' : `CAST(${col} AS VARCHAR) as text,`}
+      COUNT(*) as count
     FROM ${tbl}
     ${whereSQL}
     GROUP BY ${col}
-    ORDER BY 1
+    ORDER BY ${tbl}.${col}
   `;
 
   return chartQuery<DiscreteResult>(bridge, sql);
 }
 
 /**
- * Equal bins from `min` to `max`: each one's `width`, and whether the range
- * is `scaled`. Null when there are none a query can count.
+ * The edges of `numBins` equal bins from `min` to `max`, `numBins + 1` of
+ * them, or null when no bins can be drawn between the two. Both must be
+ * finite, with `min` below `max`, the bin count finite and at least 1, and the
+ * width above 0: a range of a few subnormal steps has a width that rounds to 0.
  */
-interface BinLayout {
-  width: number;
-  /**
-   * `max - min` passes `Number.MAX_VALUE` (-1e308 to 1e308), so `width` is
-   * `max / numBins - min / numBins`, and the bin index and the edges divide
-   * each term before subtracting.
-   */
-  scaled: boolean;
-}
-
-/**
- * Lay out `numBins` equal bins from `min` to `max`, or return null when no
- * bin query can be built for them. The query must never print a non-finite
- * number, which DuckDB reads as a column name (`Binder Error: Referenced
- * column "Infinity" not found`), nor divide by a width of 0, which gives
- * `inf` and fails the cast to INTEGER. So both bounds must be finite, with
- * `min` below `max`, the bin count finite and at least 1, and the width
- * finite and above 0: a range of a few subnormal steps has a width that
- * rounds to 0.
- */
-function binLayout(min: number, max: number, numBins: number): BinLayout | null {
+function equalEdges(min: number, max: number, numBins: number): number[] | null {
   if (!Number.isFinite(min) || !Number.isFinite(max) || !(min < max)) return null;
   if (!Number.isFinite(numBins) || !(numBins >= 1)) return null;
+  // A range can pass Number.MAX_VALUE (-1e308 to 1e308), as can `i * width`.
+  // There each term is divided, or halved, before the sum.
   const scaled = !Number.isFinite(max - min);
   const width = scaled ? max / numBins - min / numBins : (max - min) / numBins;
-  return Number.isFinite(width) && width > 0 ? { width, scaled } : null;
+  if (!Number.isFinite(width) || !(width > 0)) return null;
+  const edges: number[] = [];
+  for (let i = 0; i < numBins; i++) {
+    edges.push(scaled ? 2 * (min / 2 + i * (width / 2)) : min + i * width);
+  }
+  return [...edges, max];
 }
 
 /**
- * Build SQL query for histogram binning
+ * Count the rows of each of `bins`, which hold a range of values each, in
+ * ascending order and without a gap.
  *
- * Uses manual bin calculation with FLOOR since DuckDB WASM doesn't support WIDTH_BUCKET.
- * Formula: bin_idx = FLOOR((value - min) / binWidth)
- * Values at max are clamped to the last bin (numBins - 1).
- *
- * The value is cast to DOUBLE before `min` is subtracted. DuckDB binds an
- * integer literal to the other operand's type when it fits, so `col - -28775`
- * on a SMALLINT column is SMALLINT arithmetic, which overflows once a value
- * is more than 32,767 above the minimum (and likewise for every integer
- * width, and for a DECIMAL spanning most of its precision). `min`, `max` and
- * `binWidth` are DOUBLEs from {@link fetchColumnStats}, so the cast also
- * rounds each value as the minimum was rounded: past 2^53 a value can no
- * longer fall below a minimum that rounded up, which threw on UBIGINT and
- * dropped the row on BIGINT.
- *
- * A `scaled` layout computes `FLOOR(value / binWidth - min / binWidth)`
- * instead: there `value - min` can pass `Number.MAX_VALUE` and give `inf`,
- * while each quotient stays under the bin count.
+ * A row is counted by comparing its value with the bins' own bounds, as their
+ * filters do (see `barSQL.ts`). One that lies outside them all, in data that
+ * has changed since, is counted in the first bin or the last.
  *
  * The bins are grouped by position, not by their alias: DuckDB takes a column
  * of the table named `bin_idx`, in any letter case, before it. And no HAVING
- * keeps the index in range. DuckDB would run it as a filter on the scan and
- * work out every row's bin twice, and {@link fetchHistogramBins} skips an
- * index out of range. The date, time and interval bins do the same.
+ * keeps the index in range: DuckDB would run it as a filter on the scan and
+ * work out every row's bin twice. The date, time and interval bins do the same.
  */
-function buildHistogramSQL(
+async function countHistogramBins(
   tableName: string,
   column: string,
-  numBins: number,
-  min: number,
-  layout: BinLayout,
+  bins: HistogramBin[],
   filters: Filter[],
+  bridge: WorkerBridge,
   checkFinite: boolean,
-): string {
+): Promise<HistogramBin[]> {
   const col = quoteIdentifier(column);
   const tbl = quoteIdentifier(tableName);
   const whereClause = filtersToWhereClause(filters);
-  const binWidth = layout.width;
-
-  // Build WHERE clause - always exclude nulls and, unless the column cannot
-  // hold one, non-finite values; add user filters if present
   const baseCondition = chartedSQL(col, checkFinite);
-  const whereSQL = whereClause
-    ? `WHERE ${baseCondition} AND ${whereClause}`
-    : `WHERE ${baseCondition}`;
-
-  // Manual bin calculation using FLOOR
-  // Use LEAST to clamp the max value to the last bin (numBins - 1)
-  // This handles the edge case where value == max
-  const binIndex = layout.scaled
-    ? `FLOOR(CAST(${col} AS DOUBLE) / ${binWidth} - ${min / binWidth})`
-    : `FLOOR((CAST(${col} AS DOUBLE) - ${min}) / ${binWidth})`;
+  const starts = bins.slice(1).map((bin) => formatSQLValue(bin.minValue ?? bin.x0));
   const sql = `
     SELECT
-      LEAST(${binIndex}::INTEGER, ${numBins - 1}) as bin_idx,
+      ${barIndexSQL(col, starts)} as bin_idx,
       COUNT(*) as count
     FROM ${tbl}
-    ${whereSQL}
+    WHERE ${whereClause ? `${baseCondition} AND ${whereClause}` : baseCondition}
     GROUP BY 1
     ORDER BY 1
   `;
-
-  return sql;
+  for (const result of await chartQuery<BinResult>(bridge, sql)) {
+    const bin = bins[Number(result.bin_idx)];
+    if (bin) bin.count = Number(result.count);
+  }
+  return bins;
 }
 
 /**
@@ -457,6 +465,7 @@ function buildHistogramSQL(
  * @param bridge - WorkerBridge for executing queries
  * @param checkFinite - Leave out `NaN` and `±Infinity` (default). `false`
  *   skips the test on every row, for a column that cannot hold them.
+ * @param exact - `min` and `max` themselves, where the numbers round them
  * @returns Array of HistogramBin with aligned edges; none, without a query,
  *   when the bounds cannot be binned: not finite, `min` not below `max`, or
  *   `numBins` not a finite count of at least 1.
@@ -470,37 +479,26 @@ export async function fetchHistogramBins(
   filters: Filter[],
   bridge: WorkerBridge,
   checkFinite = true,
+  exact: Pick<HistogramBin, 'minValue' | 'maxValue'> = {},
 ): Promise<HistogramBin[]> {
-  const layout = binLayout(min, max, numBins);
-  if (!layout) return [];
+  const edges = equalEdges(min, max, numBins);
+  if (!edges) return [];
+  const bins = edges.slice(1).map((x1, i): HistogramBin => ({ x0: edges[i]!, x1, count: 0 }));
+  if (exact.minValue !== undefined) bins[0]!.minValue = exact.minValue;
+  if (exact.maxValue !== undefined) bins[bins.length - 1]!.maxValue = exact.maxValue;
+  return countHistogramBins(tableName, column, bins, filters, bridge, checkFinite);
+}
 
-  const sql = buildHistogramSQL(tableName, column, numBins, min, layout, filters, checkFinite);
-  const binResults = await chartQuery<BinResult>(bridge, sql);
+/** The bin of a single value, given as a number or as its digits. */
+function discreteBin(value: number | string, count: number): HistogramBin {
+  const x = Number(value);
+  const bin: HistogramBin = { x0: x, x1: x, count };
+  return typeof value === 'number' ? bin : { ...bin, minValue: value, maxValue: value };
+}
 
-  const binWidth = layout.width;
-  // Edge i is `min + i * binWidth`. A scaled range halves each term first,
-  // as `i * binWidth` alone can pass Number.MAX_VALUE.
-  const edge = layout.scaled
-    ? (i: number): number => 2 * (min / 2 + i * (binWidth / 2))
-    : (i: number): number => min + i * binWidth;
-  const bins: HistogramBin[] = [];
-
-  // Create all bins (even empty ones) for consistent visualization
-  for (let i = 0; i < numBins; i++) {
-    const x0 = edge(i);
-    const x1 = i === numBins - 1 ? max : edge(i + 1);
-    bins.push({ x0, x1, count: 0 });
-  }
-
-  // Fill in counts from query results
-  for (const result of binResults) {
-    const idx = Number(result.bin_idx);
-    if (idx >= 0 && idx < bins.length) {
-      bins[idx]!.count = Number(result.count);
-    }
-  }
-
-  return bins;
+/** The value a row of {@link fetchDiscreteValues} is of, exactly. */
+function exactValue({ value, text }: DiscreteResult): number | string {
+  return digitsOf(text) ?? value;
 }
 
 /**
@@ -510,7 +508,8 @@ export async function fetchHistogramBins(
  *
  * @param tableName - Name of the DuckDB table
  * @param column - Name of the column
- * @param discreteValues - The discrete values to count (from background stats)
+ * @param discreteValues - The discrete values to count (from the background's
+ *   bins): numbers, or the digits of one that a number rounds
  * @param filters - Filters to apply
  * @param bridge - WorkerBridge for executing queries
  * @param checkFinite - Leave out `NaN` and `±Infinity` (default). `false`
@@ -520,23 +519,19 @@ export async function fetchHistogramBins(
 export async function fetchDiscreteBins(
   tableName: string,
   column: string,
-  discreteValues: number[],
+  discreteValues: (number | string)[],
   filters: Filter[],
   bridge: WorkerBridge,
   checkFinite = true,
 ): Promise<HistogramBin[]> {
   const rawResults = await fetchDiscreteValues(tableName, column, filters, bridge, checkFinite);
-  const countMap = new Map<number, number>();
+  const countMap = new Map<number | string, number>();
   for (const dv of rawResults) {
-    countMap.set(dv.value, Number(dv.count));
+    countMap.set(exactValue(dv), Number(dv.count));
   }
 
   // Build bins matching the reference discrete values (from background)
-  return discreteValues.map((v) => ({
-    x0: v,
-    x1: v,
-    count: countMap.get(v) ?? 0,
-  }));
+  return discreteValues.map((v) => discreteBin(v, countMap.get(v) ?? 0));
 }
 
 /**
@@ -591,7 +586,7 @@ export async function fetchHistogramData(
     // Handle edge case: all same value (single value column)
     if (stats.min === stats.max) {
       return {
-        bins: [{ x0: stats.min, x1: stats.min, count: finiteCount }],
+        bins: [discreteBin(stats.minValue ?? stats.min, finiteCount)],
         nullCount: stats.nullCount,
         min: stats.min,
         max: stats.max,
@@ -615,11 +610,7 @@ export async function fetchHistogramData(
       );
 
       // Create one bin per unique value (x0 = x1 = value)
-      const bins: HistogramBin[] = discreteValues.map((dv) => ({
-        x0: dv.value,
-        x1: dv.value,
-        count: Number(dv.count),
-      }));
+      const bins = discreteValues.map((dv) => discreteBin(exactValue(dv), Number(dv.count)));
 
       return {
         bins,
@@ -637,7 +628,7 @@ export async function fetchHistogramData(
 
     // Step 3: Fetch histogram bins using shared helper. A range too narrow
     // to split, a few subnormal steps whose bin width rounds to 0, takes one.
-    const numBins = binLayout(stats.min, stats.max, actualBins) ? actualBins : 1;
+    const numBins = equalEdges(stats.min, stats.max, actualBins) ? actualBins : 1;
     const bins = await fetchHistogramBins(
       tableName,
       column,
@@ -647,6 +638,7 @@ export async function fetchHistogramData(
       filters,
       bridge,
       checkFinite,
+      stats,
     );
 
     return {

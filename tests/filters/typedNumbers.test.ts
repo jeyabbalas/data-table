@@ -6,7 +6,41 @@ import { describe, expect, it } from 'vitest';
 
 import type { ColumnSchema, Filter } from '@/core/types';
 import { mapDuckDBType } from '@/data/SchemaDetector';
-import { numbersThatFit, readTypedNumber } from '@/filters/typedNumbers';
+import {
+  compareNumbers,
+  numbersThatFit,
+  readExactNumber,
+  readTypedNumber,
+} from '@/filters/typedNumbers';
+
+describe('readExactNumber', () => {
+  it.each([
+    ['42', 42],
+    ['19.990', 19.99],
+    ['1790000000000000300', 1790000000000000300],
+    ['1790000000000000350', '1790000000000000350'],
+    ['-64.95865087295948712345', '-64.95865087295948712345'],
+  ])('reads %s, as text only when a number would lose digits', (text, expected) => {
+    expect(readExactNumber(text)).toBe(expected);
+  });
+});
+
+describe('compareNumbers', () => {
+  it.each([
+    [1, 2, -1],
+    [-1, -2, 1],
+    [0.5, '0.50', 0],
+    ['1790000000000000350', '1790000000000000351', -1],
+    ['1790000000000000350', 1790000000000000300, 1],
+    ['-0.10000000000000000002', '-0.10000000000000000001', -1],
+    [1e300, '5', 1],
+    [-Infinity, '5', -1],
+    [3, Infinity, -1],
+    [NaN, 5, NaN],
+  ])('%s and %s', (a, b, expected) => {
+    expect(compareNumbers(a, b)).toBe(expected);
+  });
+});
 
 describe('readTypedNumber', () => {
   it.each([

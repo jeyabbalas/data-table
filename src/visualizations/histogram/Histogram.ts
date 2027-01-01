@@ -32,6 +32,7 @@
 import { DataTableError, QueryError } from '../../core/errors';
 import type { ColumnSchema, Filter } from '../../core/types';
 import type { RangeFilter } from '../../filters/FilterTypes';
+import { compareNumbers } from '../../filters/typedNumbers';
 import type { NumericColumnStats } from '../../statistics/ColumnStatsTypes';
 import type { VisualizationOptions } from '../BaseVisualization';
 import {
@@ -40,7 +41,7 @@ import {
   fetchHistogramBins,
   fetchDiscreteBins,
 } from './HistogramData';
-import type { ColumnStats, HistogramData } from './HistogramData';
+import type { ColumnStats, HistogramBin, HistogramData } from './HistogramData';
 import { SharedHistogramBase, FONTS, PADDING, LAYOUT } from './SharedHistogramBase';
 
 // =========================================
@@ -90,13 +91,20 @@ function formatAxisValue(value: number): string {
 }
 
 /**
- * Where a filter's value lies on the axis. Digits given as text count as the
- * number they say: the filter panel keeps those of a long id that way, since
- * a number would lose some. `NaN` for a value that is no number.
+ * A filter's value as the axis reads it. Digits given as text count as the
+ * number they say: the filter panel, and a bar, keep those of a long id that
+ * way, since a number would lose some. `NaN` for a value that is no number.
  */
-function numberOnAxis(value: unknown): number {
+function numberOnAxis(value: unknown): number | string {
   if (typeof value === 'number') return value;
-  return typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
+  if (typeof value !== 'string' || value.trim() === '') return NaN;
+  const text = value.trim();
+  return Number.isNaN(Number(text)) ? NaN : text;
+}
+
+/** The least value of a bin and the greatest, each exactly. */
+function binBounds(bin: HistogramBin): [least: number | string, greatest: number | string] {
+  return [bin.minValue ?? bin.x0, bin.maxValue ?? bin.x1];
 }
 
 /** The smallest and largest value of some rows, or nulls when there is none. */
@@ -199,7 +207,7 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
     }
 
     if (initial.isDiscrete) {
-      const discreteVals = initial.bins.map((b) => b.x0);
+      const discreteVals = initial.bins.map((b) => binBounds(b)[0]);
       const [fgDiscreteBins, fgStats] = await Promise.all([
         fetchDiscreteBins(tableName, col, discreteVals, filters, bridge, checkFinite),
         fetchColumnStats(tableName, col, filters, bridge, checkFinite),
@@ -232,6 +240,10 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
           filters,
           bridge,
           checkFinite,
+          {
+            minValue: initial.bins[0]!.minValue,
+            maxValue: initial.bins[initial.bins.length - 1]!.maxValue,
+          },
         ),
         fetchColumnStats(tableName, col, filters, bridge, checkFinite),
       ]);
@@ -463,17 +475,13 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
           this.options.onFilterChange?.({
             column: this.column.name,
             type: 'point',
-            value: startBin.x0,
+            value: binBounds(startBin)[0],
           });
         } else {
-          const values = [];
-          for (let i = startIdx; i <= endIdx; i++) {
-            values.push(this.data.bins[i]!.x0);
-          }
           this.options.onFilterChange?.({
             column: this.column.name,
             type: 'set',
-            values: values,
+            values: this.data.bins.slice(startIdx, endIdx + 1).map((bin) => binBounds(bin)[0]),
           });
         }
       } else {
@@ -482,8 +490,8 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
         this.options.onFilterChange?.({
           column: this.column.name,
           type: 'range',
-          min: startBin.x0,
-          max: endBin.x1,
+          min: binBounds(startBin)[0],
+          max: binBounds(endBin)[1],
           ...(isLastBin && { maxInclusive: true }),
         });
       }
@@ -518,22 +526,15 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
         this.selectedNull = false;
         let found = false;
         for (let i = 0; i < data.bins.length; i++) {
-          const bin = data.bins[i]!;
-          if (bin.x0 === bin.x1) {
-            // Discrete bin: exact match
-            if (value === bin.x0) {
-              this.setBrushFromBinRange(i, i);
-              found = true;
-              break;
-            }
-          } else {
-            // Continuous bin: range match (last bin is inclusive on both ends)
-            const isLast = i === data.bins.length - 1;
-            if (value >= bin.x0 && (isLast ? value <= bin.x1 : value < bin.x1)) {
-              this.setBrushFromBinRange(i, i);
-              found = true;
-              break;
-            }
+          const [least, greatest] = binBounds(data.bins[i]!);
+          // A discrete bin holds its one value. A continuous one leaves its
+          // end out, except the last bin.
+          const closed = least === greatest || i === data.bins.length - 1;
+          const end = compareNumbers(value, greatest);
+          if (compareNumbers(value, least) >= 0 && (closed ? end <= 0 : end < 0)) {
+            this.setBrushFromBinRange(i, i);
+            found = true;
+            break;
           }
         }
         if (!found) {
@@ -550,7 +551,7 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
           let maxIdx = -Infinity;
           for (const val of values) {
             for (let i = 0; i < data.bins.length; i++) {
-              if (data.bins[i]!.x0 === val) {
+              if (compareNumbers(val, binBounds(data.bins[i]!)[0]) === 0) {
                 minIdx = Math.min(minIdx, i);
                 maxIdx = Math.max(maxIdx, i);
                 break;
@@ -587,17 +588,18 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
     }
   }
 
-  private syncBrushFromNumericRange(filter: RangeFilter, bins: { x0: number; x1: number }[]): void {
+  private syncBrushFromNumericRange(filter: RangeFilter, bins: HistogramBin[]): void {
     const min = numberOnAxis(filter.min);
     const max = numberOnAxis(filter.max);
-    const filterMin = Number.isFinite(min) ? min : -Infinity;
-    const filterMax = Number.isFinite(max) ? max : Infinity;
+    const filterMin = Number.isFinite(Number(min)) ? min : -Infinity;
+    const filterMax = Number.isFinite(Number(max)) ? max : Infinity;
 
     let startIdx = -1;
     let endIdx = -1;
 
     for (let i = 0; i < bins.length; i++) {
-      if (bins[i]!.x1 > filterMin && bins[i]!.x0 < filterMax) {
+      const [least, greatest] = binBounds(bins[i]!);
+      if (compareNumbers(greatest, filterMin) > 0 && compareNumbers(least, filterMax) < 0) {
         if (startIdx === -1) startIdx = i;
         endIdx = i;
       }

@@ -69,12 +69,29 @@ function readAs(
 }
 
 /**
- * The number `text` says, for a filter on a column of `originalType`: a
- * `number`, or its digits as text when a `number` would lose some and the
- * column can hold them all. `NaN` when `text` does not start with a number.
+ * The number `text` says: a `number`, or its digits as text when a `number`
+ * would lose some. `NaN` when `text` does not start with a number.
  *
  * Up to 15 digits a `number` is always exact, and a longer whole number is
- * when it prints as it was typed.
+ * when it prints as it was written.
+ *
+ * For DuckDB's text of a column's own value, which the column can hold. What
+ * a user types goes through {@link readTypedNumber}.
+ */
+export function readExactNumber(text: string): number | string {
+  const number = parseFloat(text);
+  const digits = readDigits(text);
+  if (!digits) return number;
+  const { negative, whole, fraction } = digits;
+  if ((whole + fraction).replace(/^0+/, '').length <= 15) return number;
+  const exact = `${negative ? '-' : ''}${whole || '0'}${fraction && `.${fraction}`}`;
+  return fraction === '' && String(number) === exact ? number : exact;
+}
+
+/**
+ * The number `text` says, for a filter on a column of `originalType`: as
+ * {@link readExactNumber} reads it, but digits as text only when the column
+ * can hold them all.
  *
  * @example
  * ```ts
@@ -86,14 +103,25 @@ function readAs(
  * ```
  */
 export function readTypedNumber(text: string, originalType: string | undefined): number | string {
-  const number = parseFloat(text);
-  const digits = readDigits(text);
-  if (!digits) return number;
-  const { negative, whole, fraction } = digits;
-  if ((whole + fraction).replace(/^0+/, '').length <= 15) return number;
-  const exact = `${negative ? '-' : ''}${whole || '0'}${fraction && `.${fraction}`}`;
-  if (fraction === '' && String(number) === exact) return number;
-  return readAs(digits, originalType) === 'exact' ? exact : number;
+  const exact = readExactNumber(text);
+  if (typeof exact === 'number') return exact;
+  return readAs(readDigits(exact)!, originalType) === 'exact' ? exact : Number(exact);
+}
+
+/**
+ * Whether `a` is less than (-1), equal to (0) or greater than (1) `b`, each a
+ * number or its digits as text, compared by every digit: two ids of 19 digits
+ * can be the same `number`. `NaN` when either is no number.
+ */
+export function compareNumbers(a: number | string, b: number | string): number {
+  const [x, y] = [readDigits(String(a)), readDigits(String(b))];
+  if (!x || !y) return Math.sign(Number(a) - Number(b));
+  const places = Math.max(x.fraction.length, y.fraction.length);
+  const [p, q] = [x, y].map(({ negative, whole, fraction }) => {
+    const size = BigInt(whole + fraction.padEnd(places, '0'));
+    return negative ? -size : size;
+  }) as [bigint, bigint];
+  return p < q ? -1 : p > q ? 1 : 0;
 }
 
 /**

@@ -38,6 +38,24 @@ filters: brushing a range or clicking a category emits a filter that's
 applied to the underlying data and propagated to every other visualization.
 The nested summary makes none.
 
+### What a bar's filter keeps
+
+The filter a selection of bars makes keeps exactly the rows those bars show.
+The query that counts the bars compares each value with the same bounds, so
+nothing is rounded in one of the two places only. A bound that a JavaScript
+number would round, such as an id of 19 digits, is its digits as text:
+
+```ts
+// The first bar of a column of 19-digit ids:
+{ type: 'range', column: 'id', min: '1728000612345678901', max: 1728066666666666800 }
+// A bar of a column with at most five different ids:
+{ type: 'point', column: 'id', value: '1790000000000000350' }
+```
+
+So code that reads a bar's filter should take a `string` for a bound or a value
+of a `BIGINT`, `HUGEINT` or long `DECIMAL` column. The filter panel has written
+such numbers as text since `0.11`.
+
 ### Time columns
 
 `TimeHistogram` places each value at its time of day, the seconds since

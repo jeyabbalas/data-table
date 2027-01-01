@@ -115,7 +115,8 @@ your `loadComplete` listener.
 With `createDataTable({ source })`, the whole initial load, from `loadStart` to
 `loadComplete` or `loadError`, happens before the returned promise settles, so
 a listener added after `await createDataTable(...)` sees none of it; only
-`ready` is replayed to late subscribers. To watch the initial load, create the
+`ready`, and the [warnings](#warning--non-fatal-degradation) raised until
+then, are replayed to late subscribers. To watch the initial load, create the
 table without `source`, subscribe, then call
 `loadData(source, { tableName, sourceFormat, sourceOptions })`, as
 [`examples/02-load-from-url`](../../examples/02-load-from-url/) does.
@@ -255,10 +256,15 @@ table.on('warning', ({ code, message }) => {
 });
 ```
 
-A `warning` of the initial load fires before `createDataTable({ source })`
-resolves, so no listener hears it: to hear one, leave `source` out and call
-`loadData()` after subscribing. `DERIVED_COLUMN_NOT_RESTORED` is logged to the
-console too.
+Some warnings are raised before `createDataTable()` resolves, when nothing can
+listen yet: `STYLESHEET_MISSING`, `PERSISTENCE_UNAVAILABLE` and those of the
+initial load. They are replayed, a microtask after it subscribes, to the
+first `warning` listener, once. Subscribe to `warning` with one handler that
+sees every code, right after `createDataTable()` resolves; a second listener
+added later hears only what comes after.
+
+A warning that nobody listens for goes to the console, as `console.warn`.
+`DERIVED_COLUMN_NOT_RESTORED` is logged there either way.
 
 ## Handler cleanup
 

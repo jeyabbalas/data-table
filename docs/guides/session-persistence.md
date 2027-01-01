@@ -347,8 +347,10 @@ See also the [Multi-table guide](./multi-table.md) for patterns sharing
 ## Handling IndexedDB unavailability
 
 `SessionStore.open()` returns `Promise<boolean>` — `false` when IndexedDB
-isn't available or blocked. The facade catches this and emits a `warning`
-event:
+isn't available, or does not open within 5 seconds, as while another tab
+blocks the database. The table then works without persistence, and emits a
+`warning` event, which the first listener hears though it was raised before
+`createDataTable()` resolved:
 
 ```ts
 table.on('warning', ({ code, message }) => {
@@ -363,8 +365,12 @@ Common causes:
 - Private / incognito browsing (Firefox in particular)
 - Storage blocked by the user (Safari's Intelligent Tracking Prevention)
 - Quota exceeded (unusual in practice; snapshots are small)
+- Another tab that holds the database: one still open on an old release of
+  this library, while something deletes or upgrades it. Close that tab and
+  reload.
 
-The table continues working; only persistence is disabled.
+The table continues working; only persistence is disabled, until the page is
+loaded again.
 
 `table.isPersistenceActive()` returns `false` when persistence was opted
 out, when IDB was unavailable at init, _or_ while the table shows data loaded

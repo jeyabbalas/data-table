@@ -765,7 +765,7 @@ table.loadData() ← swap data while keeping worker + UI alive
 table.destroy()  ← tear down DOM, worker (if owned), store (if owned)
 ```
 
-`ready` is replayed in a microtask to listeners subscribing after init (src/DataTable.ts, `on('ready', …)` path). No other event is: the initial load's `loadStart` / `loadComplete` / `loadError` fire before `createDataTable()` resolves, so no consumer listener sees them.
+`ready` is replayed in a microtask to listeners subscribing after init (src/DataTable.ts, `on('ready', …)` path). The `warning` events raised before `createDataTable()` resolved, those of the initial load included, are replayed once, to the first `warning` listener; a warning nobody listens for goes to the console. No other event is replayed: the initial load's `loadStart` / `loadComplete` / `loadError` fire before `createDataTable()` resolves, so no consumer listener sees them.
 
 If the initial load fails, `createDataTable()` first tears down what it built, as `destroy()` would: its DOM and listeners, and a worker or session store it created (a `bridge` or `sessionStore` you passed in stays open). Then it rejects with the load's error (a `DataTableError`, usually `LoadError`; `LOAD_ABORTED` if the `signal` option aborted it). The container is left as it was, ready for another `createDataTable()`. To watch the initial load, or to keep the table through a failed load and retry, omit `source` and call `await table.loadData(source, { tableName, sourceFormat, sourceOptions })` after subscribing, inside `try`. The `tableName`, `sourceFormat` and `sourceOptions` given to `createDataTable` apply to `source` only; a load without a `tableName` gets a generated one, so no saved session is restored.
 

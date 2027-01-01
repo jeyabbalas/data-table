@@ -40,6 +40,7 @@ import type {
   VectorDataType,
   CompletionContext,
 } from './types';
+import { sameVector } from './vectorValues';
 
 /** Batch size for vector INSERT statements */
 const VECTOR_BATCH_SIZE = 1000;
@@ -183,6 +184,13 @@ export function toDerivedColumnError(err: unknown): DerivedColumnError {
  */
 const nextManagerNumbers = new WeakMap<object, number>();
 
+/** The DuckDB table a vector column's values are stored in. */
+interface HelperTable {
+  readonly table: string;
+  /** The column of the values: the name the vector column had as they were stored. */
+  readonly column: string;
+}
+
 /**
  * Owns derived-column lifecycle: validates SQL expressions through DuckDB
  * (binding, without reading a row, the column each would be in the VIEW),
@@ -208,7 +216,9 @@ export class DerivedColumnManager {
    * drops the one no column reads once the VIEW is built, or, when the VIEW
    * cannot be, the new one.
    */
-  private helperTables = new Map<DerivedColumnInfo, string>();
+  private helperTables = new Map<DerivedColumnInfo, HelperTable>();
+  /** The vector columns {@link rebuildColumns} replaces, whose values it may take over. */
+  private replaced: DerivedColumnInfo[] = [];
   /** `__dt_vec_<n>_`, `n` this manager's number on its bridge */
   private readonly helperTablePrefix: string;
 
@@ -269,7 +279,7 @@ export class DerivedColumnManager {
     } else {
       // Vector column: create helper table
       this.assertVectorLength(def);
-      info = await this.vectorColumnInfo(def);
+      info = this.takeStoredValues(def) ?? (await this.vectorColumnInfo(def));
     }
 
     await this.commitColumns([...this.columns, info]);
@@ -528,8 +538,33 @@ export class DerivedColumnManager {
   }
 
   /**
-   * Recreate all derived columns from saved definitions (for session restore / undo).
-   * Creates helper tables for vectors, then creates VIEW.
+   * Make `defs` the derived columns, in place of those there are, for an undo
+   * or a redo: {@link restoreColumns}, but that the stored values of a vector
+   * column of this manager serve the one of `defs` that has the same, under
+   * whatever name. Storing them takes a statement for each thousand, and the
+   * VIEW, which is built anew, next to nothing.
+   */
+  async rebuildColumns(
+    defs: DerivedColumnDef[],
+    columnNames?: readonly string[],
+    onSkipped?: (def: DerivedColumnDef, error: DerivedColumnError) => void,
+  ): Promise<ColumnSchema[]> {
+    this.replaced = this.columns.filter((info) => info.def.kind === 'vector');
+    this.columns = [];
+    try {
+      await this.dropView().catch(() => {
+        // Best-effort: the first column replaces it.
+      });
+      return await this.restoreColumns(defs, columnNames, onSkipped);
+    } finally {
+      this.replaced = [];
+      await this.dropUnusedHelperTables();
+    }
+  }
+
+  /**
+   * Recreate all derived columns from saved definitions, for a session
+   * restore. Creates helper tables for vectors, then creates VIEW.
    *
    * Each column is added once the ones its expression reads are there, since
    * an edit can make a column read one after it in the list. The columns
@@ -589,9 +624,9 @@ export class DerivedColumnManager {
   async destroy(): Promise<void> {
     // Drop every helper table this manager made and has not dropped: its
     // vector columns', and one a failed change could not drop.
-    for (const tableName of [...this.helperTables.values()]) {
+    for (const { table } of [...this.helperTables.values()]) {
       try {
-        await this.query(`DROP TABLE IF EXISTS ${quoteIdentifier(tableName)}`);
+        await this.query(`DROP TABLE IF EXISTS ${quoteIdentifier(table)}`);
       } catch {
         // Best-effort cleanup
       }
@@ -933,7 +968,7 @@ export class DerivedColumnManager {
     };
     const sanitized = def.name.replace(/[^a-zA-Z0-9]/g, '_');
     const tableName = `${this.helperTablePrefix}${sanitized}_${this.nextHelperTableId++}__`;
-    this.helperTables.set(info, tableName);
+    this.helperTables.set(info, { table: tableName, column: def.name });
 
     // Dropped first, as a CREATE TABLE of a name taken fails.
     await this.query(`DROP TABLE IF EXISTS ${quoteIdentifier(tableName)}`);
@@ -958,16 +993,27 @@ export class DerivedColumnManager {
     return info;
   }
 
+  /** `def` over the values stored for one of the {@link replaced} columns, if they are its own. */
+  private takeStoredValues(def: VectorColumnDef): DerivedColumnInfo | undefined {
+    const index = this.replaced.findIndex((info) => sameVector(info.def as VectorColumnDef, def));
+    if (index === -1) return undefined;
+    const [stored] = this.replaced.splice(index, 1);
+    const info = { ...stored!, def };
+    this.helperTables.set(info, this.helperTableOf(stored!));
+    this.helperTables.delete(stored!);
+    return info;
+  }
+
   /** The helper table of a vector column, by its info. */
-  private helperTableOf(info: DerivedColumnInfo): string {
-    const tableName = this.helperTables.get(info);
-    if (tableName === undefined) {
+  private helperTableOf(info: DerivedColumnInfo): HelperTable {
+    const helper = this.helperTables.get(info);
+    if (helper === undefined) {
       throw new ConfigurationError(`No helper table for column "${info.def.name}"`, {
         code: 'INVARIANT',
         details: { column: info.def.name },
       });
     }
-    return tableName;
+    return helper;
   }
 
   /**
@@ -1023,10 +1069,10 @@ export class DerivedColumnManager {
    * DROP fails stays listed, for a later change or {@link destroy} to drop.
    */
   private async dropUnusedHelperTables(): Promise<void> {
-    for (const [info, tableName] of [...this.helperTables]) {
-      if (this.columns.includes(info)) continue;
+    for (const [info, { table }] of [...this.helperTables]) {
+      if (this.columns.includes(info) || this.replaced.includes(info)) continue;
       try {
-        await this.query(`DROP TABLE IF EXISTS ${quoteIdentifier(tableName)}`);
+        await this.query(`DROP TABLE IF EXISTS ${quoteIdentifier(table)}`);
         this.helperTables.delete(info);
       } catch {
         // Stays listed.
@@ -1089,14 +1135,16 @@ export class DerivedColumnManager {
     for (const info of vectors) {
       joinCounter++;
       const alias = `h${joinCounter}`;
-      const helperTable = this.helperTableOf(info);
-      baseSelectParts.push(`${alias}.${quoteIdentifier(info.def.name)}`);
+      const { table, column } = this.helperTableOf(info);
+      const name = quoteIdentifier(info.def.name);
+      const stored = `${alias}.${quoteIdentifier(column)}`;
+      baseSelectParts.push(column === info.def.name ? stored : `${stored} AS ${name}`);
       // Join on the explicit `__rowid__` column synthesized at load time.
       // DuckDB's implicit `rowid` pseudo-column is reassigned whenever a
       // table is rewritten (e.g. by CREATE TABLE AS SELECT), so joining on
       // it is not stable; `__rowid__` survives rewrites.
       joinParts.push(
-        `LEFT JOIN ${quoteIdentifier(helperTable)} ${alias} ON t.__rowid__ = ${alias}.__rowid__`,
+        `LEFT JOIN ${quoteIdentifier(table)} ${alias} ON t.__rowid__ = ${alias}.__rowid__`,
       );
     }
 

@@ -2740,9 +2740,9 @@ export class StateActions {
   }
 
   /**
-   * Reconcile DuckDB VIEW state after undo/redo changes derived columns.
-   * Destroys the existing manager and either recreates with the snapshot's
-   * derived columns, or leaves the table in base-table mode. Resolves with
+   * Reconcile DuckDB VIEW state after undo/redo changes derived columns:
+   * rebuild it for the snapshot's, over the stored values of the vector
+   * columns that stay, or leave the table in base-table mode. Resolves with
    * the names of the snapshot's derived columns that could not be rebuilt,
    * each with why (see `DerivedColumnManager.restoreColumns`): the caller
    * drops their filters, sort and layout, and reports them.
@@ -2751,23 +2751,20 @@ export class StateActions {
     snapshot: StateSnapshot,
     epoch: number,
   ): Promise<Map<string, DerivedColumnError>> {
-    // 1. Destroy existing manager (drops VIEW + helper tables)
-    if (this.derivedManager) {
+    const skipped = new Map<string, DerivedColumnError>();
+    let restoredSchemas: ColumnSchema[] = [];
+    if (snapshot.derivedColumns.length > 0) {
+      // Beside the base table's columns
+      const baseSchema = this.state.schema.get().filter((c) => !c.isDerived);
+      restoredSchemas = await this.ensureDerivedManager().rebuildColumns(
+        snapshot.derivedColumns,
+        baseSchema.map((c) => c.name),
+        (def, error) => skipped.set(def.name, error),
+      );
+    } else if (this.derivedManager) {
       await this.derivedManager.destroy();
       this.derivedManager = null;
     }
-
-    // 2. Create new manager, restore columns beside the base table's
-    const baseSchema = this.state.schema.get().filter((c) => !c.isDerived);
-    const skipped = new Map<string, DerivedColumnError>();
-    const restoredSchemas =
-      snapshot.derivedColumns.length > 0
-        ? await this.ensureDerivedManager().restoreColumns(
-            snapshot.derivedColumns,
-            baseSchema.map((c) => c.name),
-            (def, error) => skipped.set(def.name, error),
-          )
-        : [];
     const restoredNames = new Set(restoredSchemas.map((s) => s.name));
     // New data asked for meanwhile: the load sets the state.
     if (epoch !== this.loadEpoch) return skipped;
@@ -2775,13 +2772,13 @@ export class StateActions {
     // What a listener changes in reaction is part of the step, with no undo
     // entry of its own, which would leave nothing to redo.
     this.withoutUndoCapture(() => {
-      // 3. Update schema: old derived entries out, restored ones in
+      // Update schema: old derived entries out, restored ones in
       this.state.schema.set([
         ...this.state.schema.get().filter((c) => !c.isDerived),
         ...restoredSchemas,
       ]);
 
-      // 4. Update derivedColumns signal (filtered to only successfully restored)
+      // Update derivedColumns signal (filtered to only successfully restored)
       this.state.derivedColumns.set(
         snapshot.derivedColumns.filter((d) => restoredNames.has(d.name)),
       );

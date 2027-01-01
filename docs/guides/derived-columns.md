@@ -518,6 +518,12 @@ signals apply. The library handles this for you — `actions.undo()` and
 `actions.redo()` are `async` precisely because they wait for VIEW
 reconciliation.
 
+The VIEW is built anew. The stored values of a vector column that stays, or
+that only changes its name, are kept, so beside one of any length an undo takes
+about as long as adding an expression column. Only an undo or a redo that
+brings back a vector column, or its earlier values, stores values, and takes as
+long as adding them did.
+
 ```ts
 const undone = await table.actions.undo(); // true if there was something to undo
 const redone = await table.actions.redo();

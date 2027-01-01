@@ -255,7 +255,12 @@ describe('a chart built again long after', () => {
   afterEach(() => vi.useRealTimers());
 
   /** Hide every column but `id`, let `minutes` pass, and show them again. */
-  async function away(table: DataTable, minutes: number, meanwhile?: () => Promise<unknown>) {
+  async function away(
+    table: DataTable,
+    { idle }: DuckDBWorkerBridge,
+    minutes: number,
+    meanwhile?: () => Promise<unknown>,
+  ) {
     const rest = Object.keys(headers(table)).filter((name) => name !== 'id');
     for (const name of rest) table.actions.hideColumn(name);
     await vi.waitFor(() => expect(Object.keys(headers(table))).toEqual(['id']));
@@ -267,15 +272,16 @@ describe('a chart built again long after', () => {
     await vi.waitFor(() => {
       for (const text of Object.values(headers(table))) expect(text).toMatch(/^200 rows/);
     });
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await idle();
   }
 
   it('sends no query while nothing changed the table', async () => {
-    const { bridge, sent } = await duckdbBridge();
+    const made = await duckdbBridge();
+    const { bridge, sent } = made;
     const table = await mount(bridge, 'away_a');
     const before = headers(table);
     sent.length = 0;
-    await away(table, 20);
+    await away(table, made, 20);
     expect(chartQueries(sent, 'away_a')).toEqual([]);
     expect(headers(table)).toEqual(before);
   });
@@ -287,10 +293,11 @@ describe('a chart built again long after', () => {
       (bridge: WorkerBridge) => bridge.query(`UPDATE "away_b" SET price = price + 1000`),
     ],
   ])('reads the table again after %s', async (_how, change) => {
-    const { bridge, sent } = await duckdbBridge();
+    const made = await duckdbBridge();
+    const { bridge, sent } = made;
     const table = await mount(bridge, 'away_b');
     sent.length = 0;
-    await away(table, 1, () => change(bridge));
+    await away(table, made, 1, () => change(bridge));
     for (const name of ['price', 'few', 'seen', 'at', 'took', 'country', 'tags']) {
       expect(
         chartQueries(sent, 'away_b').some((sql) => sql.includes(`"${name}"`)),
@@ -300,7 +307,8 @@ describe('a chart built again long after', () => {
   });
 
   it('sends none after the library’s own work on a derived column’s tables', async () => {
-    const { bridge, sent } = await duckdbBridge();
+    const made = await duckdbBridge();
+    const { bridge, sent } = made;
     const table = await mount(bridge, 'away_c');
     const other = await mount(bridge, 'away_d');
     await other.actions.addDerivedColumn({
@@ -309,11 +317,11 @@ describe('a chart built again long after', () => {
       expression: 'id * 2',
     });
     await table.actions.getCellValue(3, 'price');
-    await away(table, 0);
+    await away(table, made, 0);
     sent.length = 0;
     // What only binds an expression, or reads, leaves the results there.
     await table.actions.validateExpression('id * 3');
-    await away(table, 1);
+    await away(table, made, 1);
     expect(chartQueries(sent, 'away_c').filter((sql) => !/LIMIT 0|^DESCRIBE/.test(sql))).toEqual(
       [],
     );

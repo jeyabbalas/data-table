@@ -28,6 +28,8 @@ export interface DuckDBWorkerBridge {
   sent: string[];
   /** The same in the order the worker ran it. */
   ran: string[];
+  /** Resolves once the worker has run all it was sent, and what its answers made the page send. */
+  idle(): Promise<void>;
 }
 
 /** The place of a message's priority in the worker's queue. */
@@ -95,5 +97,11 @@ export async function duckdbWorkerBridge(
   });
   const bridge = new WorkerBridge({ ...options, workerFactory: () => mock.worker });
   await bridge.initialize();
-  return { bridge, sent, ran };
+  const idle = async (): Promise<void> => {
+    // An answer is taken up in promises, and some work waits for a frame.
+    for (let quiet = 0; quiet < 3; quiet = running ? 0 : quiet + 1) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  };
+  return { bridge, sent, ran, idle };
 }

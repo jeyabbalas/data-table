@@ -740,6 +740,11 @@ table = await createDataTable({ container, source: largeSource3 });
 
 ### Deep undo stacks with big vector columns
 
+An undo or a redo keeps the values DuckDB has stored for the vector columns
+it does not change: beside two of them at 500,000 rows, taking back an
+expression column takes about 10 ms (Apple M5 Pro). It took 2.5 s when every
+vector was stored again.
+
 The undo entries share a vector column's values with the table, in memory
 and in the saved session, so sorts and filters add next to nothing. Each
 change of the values keeps the older ones, though, while an undo entry has

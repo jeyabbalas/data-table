@@ -318,6 +318,8 @@ const TIMESTAMP_NAMES = new Set([
   'TIMESTAMP_NS',
   'TIMESTAMP_US',
 ]);
+/** TIMESTAMP WITH TIME ZONE, by each name DuckDB gives it. */
+const TIMESTAMPTZ_NAMES: ReadonlySet<string> = new Set(['TIMESTAMP WITH TIME ZONE', 'TIMESTAMPTZ']);
 /** TIME WITH TIME ZONE, by each name DuckDB gives it. */
 const TIMETZ_NAMES: ReadonlySet<string> = new Set(['TIME WITH TIME ZONE', 'TIMETZ']);
 /** The times `CAST(… AS TIME)` keeps whole: all but TIME_NS, which it rounds. */
@@ -861,6 +863,16 @@ export function holdsVariant(node: DuckDBTypeNode): boolean {
  */
 export function needsTextMatch(node: DuckDBTypeNode): boolean {
   return containsKind(node, ['union', 'variant', 'unknown']);
+}
+
+/**
+ * Whether `originalType` is TIMESTAMP WITH TIME ZONE (`TIMESTAMPTZ`): an
+ * instant, whose day and hour DuckDB works out in the session's time zone. A
+ * `ColumnSchema` built by hand may leave `originalType` out, which is not one.
+ */
+export function isTimestampWithTimeZone(originalType: string | undefined): boolean {
+  const node = parseDuckDBType(originalType ?? '');
+  return node.kind === 'scalar' && TIMESTAMPTZ_NAMES.has(node.name);
 }
 
 /**

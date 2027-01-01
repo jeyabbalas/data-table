@@ -56,6 +56,24 @@ So code that reads a bar's filter should take a `string` for a bound or a value
 of a `BIGINT`, `HUGEINT` or long `DECIMAL` column. The filter panel has written
 such numbers as text since `0.11`.
 
+A bar of a date column covers a second, a minute, an hour, a day, a week, a
+month, a quarter or a year, with the start of the next bar left out. A period
+without rows is a bar of height 0, so a gap in the data shows. Over more than
+15 years the bars are of equal width instead, each starting at a whole day on a
+`DATE` column. The bounds are instants with their zone, whatever zone the
+session works in later:
+
+```ts
+// January 2024 on a TIMESTAMP WITH TIME ZONE column loaded with `timezone: 'Asia/Tokyo'`:
+{ type: 'range', column: 'at', min: '2023-12-31T15:00:00.000Z', max: '2024-01-31T15:00:00.000Z' }
+```
+
+The hours, days and months of a `TIMESTAMP WITH TIME ZONE` column are those of
+the clocks in DuckDB's time zone as the chart is built
+([`sourceOptions.timezone`](./loading-data.md#how-a-source-is-read), UTC unless
+given), and the labels name them so: the bar above reads "Jan". Bars of equal
+width, the cells and the range in the stats line stay in UTC.
+
 ### Time columns
 
 `TimeHistogram` places each value at its time of day, the seconds since

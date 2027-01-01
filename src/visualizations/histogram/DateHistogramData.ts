@@ -3,13 +3,15 @@
  *
  * This module provides:
  * - Automatic time interval detection based on data range
- * - DATE_TRUNC-based temporal binning via DuckDB
+ * - Bars of a calendar unit, whose bounds DuckDB gives
  * - Filter to SQL conversion (shared with numeric histogram)
  * - The range filter a brush over the bins applies
  */
 
+import { isTimestampWithTimeZone } from '../../core/duckdbType';
 import { QueryError } from '../../core/errors';
 import type { Filter } from '../../core/types';
+import { mapDuckDBType } from '../../data/SchemaDetector';
 import type { WorkerBridge } from '../../data/WorkerBridge';
 import {
   dateToSQLLiteral,
@@ -19,6 +21,7 @@ import {
 } from '../../filters/FilterSQL';
 import type { RangeFilter } from '../../filters/FilterTypes';
 import { chartQuery } from '../chartQuery';
+import { barIndexSQL } from './barSQL';
 import type { TimeInterval } from './DateFormatters';
 
 // Re-export TimeInterval for convenience
@@ -32,12 +35,21 @@ export type { TimeInterval } from './DateFormatters';
  * A single date histogram bin with date range and count
  */
 export interface DateHistogramBin {
-  /** Start of the bin (truncated timestamp) */
+  /** Start of the bin */
   binStart: Date;
-  /** End of the bin (exclusive) - computed from interval */
+  /** End of the bin (exclusive), where the next one starts */
   binEnd: Date;
   /** Number of values in this bin */
   count: number;
+  /**
+   * What the clock shows at `binStart` in the session's time zone, in the UTC
+   * fields of a `Date`, as the labels read one. For a TIMESTAMP WITH TIME ZONE
+   * column, when the zone is not UTC: the bar that starts at
+   * `2023-12-31T15:00Z` is January's in Tokyo.
+   */
+  clockStart?: Date | undefined;
+  /** What the clock shows at `binEnd`; set with `clockStart`. */
+  clockEnd?: Date | undefined;
 }
 
 /**
@@ -86,10 +98,19 @@ interface DateStatsResult {
 }
 
 /**
- * Bin query result: the bin's start in epoch milliseconds
+ * Where a calendar bar starts, in epoch milliseconds, and what the clock
+ * shows then in the session's time zone, as if it were UTC.
  */
-interface DateBinResult {
-  bin_start_ms: number;
+interface DateBarResult {
+  start_ms: number;
+  clock_ms: number;
+}
+
+/**
+ * SQL query result for the bins' counts
+ */
+interface BinResult {
+  bin_idx: number;
   count: number;
 }
 
@@ -211,71 +232,38 @@ export function detectTimeInterval(min: Date, max: Date): TimeInterval {
   }
 }
 
-/**
- * Map TimeInterval to DuckDB DATE_TRUNC part name
- */
-function intervalToDateTruncPart(interval: TimeInterval): string {
-  // DuckDB DATE_TRUNC supports these exact names
-  const mapping: Record<TimeInterval, string> = {
-    second: 'second',
-    minute: 'minute',
-    hour: 'hour',
-    day: 'day',
-    week: 'week',
-    month: 'month',
-    quarter: 'quarter',
-    year: 'year',
-  };
-  return mapping[interval];
+/** What to add, in DuckDB's INTERVAL, to get from one bar's start to the next. */
+const BAR_LENGTH: Record<TimeInterval, string> = {
+  second: '1 second',
+  minute: '1 minute',
+  hour: '1 hour',
+  day: '1 day',
+  week: '7 days',
+  month: '1 month',
+  quarter: '3 months',
+  year: '1 year',
+};
+
+/** Whether a column's values are whole days: a DATE, of this DuckDB type. */
+export function isDateType(originalType: string | undefined): boolean {
+  return mapDuckDBType(originalType ?? '') === 'date';
 }
 
-/**
- * Compute the end date of a bin given its start and interval
- *
- * Uses UTC methods to avoid timezone-related date shifts at boundaries.
- */
-function computeBinEnd(binStart: Date, interval: TimeInterval): Date {
-  const end = new Date(binStart);
-
-  switch (interval) {
-    case 'second':
-      end.setUTCSeconds(end.getUTCSeconds() + 1);
-      break;
-    case 'minute':
-      end.setUTCMinutes(end.getUTCMinutes() + 1);
-      break;
-    case 'hour':
-      end.setUTCHours(end.getUTCHours() + 1);
-      break;
-    case 'day':
-      end.setUTCDate(end.getUTCDate() + 1);
-      break;
-    case 'week':
-      end.setUTCDate(end.getUTCDate() + 7);
-      break;
-    case 'month':
-      end.setUTCMonth(end.getUTCMonth() + 1);
-      break;
-    case 'quarter':
-      end.setUTCMonth(end.getUTCMonth() + 3);
-      break;
-    case 'year':
-      end.setUTCFullYear(end.getUTCFullYear() + 1);
-      break;
-  }
-
-  return end;
+/** Whether a unit is counted on a clock, whatever the calendar says. */
+function isClockUnit(interval: TimeInterval): boolean {
+  return interval === 'second' || interval === 'minute' || interval === 'hour';
 }
 
 /**
  * The most seconds from 1970, either way, of a value the chart draws: about
  * 270,000 years, inside the ±8.64e12 s a JavaScript `Date` holds (271821 BC
  * to 275760 AD), with room for a bin's end. DuckDB's DATE reaches 5881580 AD
- * and its TIMESTAMP 290309 BC. Past this a `Date` is invalid, and
- * `DATE_TRUNC` fails on a DATE past TIMESTAMP's range (`Date and time not in
- * timestamp range`).
+ * and its TIMESTAMP 290309 BC. Past this a `Date` is invalid.
  */
 const CHART_EPOCH_LIMIT_SECONDS = 8.6e12;
+
+/** Milliseconds in a day. */
+const DAY_MS = 86_400_000;
 
 /**
  * SQL that is true for a value the chart can draw: one whose epoch is within
@@ -332,6 +320,8 @@ export async function fetchDateStats(
 ): Promise<{
   min: Date | null;
   max: Date | null;
+  /** The maximum's millisecond, where `max` may be the next one. */
+  lastMs?: number | undefined;
   count: number;
   nullCount: number;
   nonFiniteCount: number;
@@ -400,6 +390,7 @@ export async function fetchDateStats(
   return {
     min: minMs === null ? null : new Date(Math.floor(minMs)),
     max: maxMs === null ? null : new Date(maxMs === minMs ? Math.floor(maxMs) : Math.ceil(maxMs)),
+    ...(maxMs !== null && { lastMs: Math.floor(maxMs) }),
     count: Number(row.count),
     nullCount: Number(row.null_count),
     nonFiniteCount: Number(row.non_finite_count ?? 0),
@@ -407,122 +398,118 @@ export async function fetchDateStats(
 }
 
 /**
- * Build SQL query for date histogram binning using DATE_TRUNC
+ * The bars of `interval` from the one that holds `minMs` to the one that
+ * holds `lastMs`, without a gap and without their counts.
+ *
+ * DuckDB gives the bounds, as only it knows the session's time zone: where a
+ * TIMESTAMP WITH TIME ZONE column's days start, and which of them has 23
+ * hours. Days and longer units are stepped through on that zone's clock, and
+ * turned into instants then: adding days to an instant goes on at 01:00 after
+ * a night that had no midnight (Cairo). Shorter ones are stepped through as
+ * instants, so that each bar lasts as long as the others.
  */
-function buildDateHistogramSQL(
-  tableName: string,
-  column: string,
+async function fetchDateBars(
+  bridge: WorkerBridge,
   interval: TimeInterval,
-  filters: Filter[],
-  allChartable: boolean | undefined,
-): string {
-  const col = quoteIdentifier(column);
-  const tbl = quoteIdentifier(tableName);
-  // Only the values the chart can draw, unless the column holds nothing
-  // else: `DATE_TRUNC` fails on a DATE past TIMESTAMP's range, and
-  // `infinity` would make a bin of its own.
-  const whereSQL = binWhereSQL(col, filters, allChartable);
-  const truncPart = intervalToDateTruncPart(interval);
-  // The CASE repeats the WHERE's test because DuckDB works out DATE_TRUNC's
-  // range from the column's minimum and maximum while planning, before any
-  // row is filtered: a date at the type's ends (5877642 BC) failed the query
-  // with `Date out of range`. A CASE's range is unknown. A column whose
-  // values can all be drawn has no such ends.
-  const value = allChartable === true ? col : `CASE WHEN ${chartableSQL(col)} THEN ${col} END`;
-
-  // Use DATE_TRUNC for temporal binning. Each bin's start comes back as
-  // epoch milliseconds, computed once per bin, where DuckDB's text
-  // (`0044-01-01 (BC) 00:00:00`) is not one `new Date()` can read. The
-  // subquery's aliases are ones a filter cannot name by mistake.
-  return `
-    SELECT EXTRACT(EPOCH FROM __dt_bin) * 1000 as bin_start_ms, __dt_n as count
+  minMs: number,
+  lastMs: number,
+  zoned: boolean,
+): Promise<DateHistogramBin[]> {
+  const onClock = zoned && !isClockUnit(interval);
+  const at = (ms: number): string => {
+    const micros = BigInt(ms) * 1000n;
+    if (!zoned) return `make_timestamp(${micros})`;
+    return onClock
+      ? `CAST(make_timestamptz(${micros}) AS TIMESTAMP)`
+      : `make_timestamptz(${micros})`;
+  };
+  // A bar's start as an instant. Of a midnight that comes twice, when the
+  // clocks go back to it (Havana), the cast gives the second.
+  const instant = 'CAST(bar AS TIMESTAMP WITH TIME ZONE)';
+  const hourBefore = `${instant} - INTERVAL '1 hour'`;
+  const start = onClock
+    ? `CASE WHEN CAST(${hourBefore} AS TIMESTAMP) = bar THEN ${hourBefore} ELSE ${instant} END`
+    : 'bar';
+  const length = `INTERVAL '${BAR_LENGTH[interval]}'`;
+  const rows = await chartQuery<DateBarResult>(
+    bridge,
+    `
+    SELECT
+      EXTRACT(EPOCH FROM ${start}) * 1000 as start_ms,
+      EXTRACT(EPOCH FROM ${zoned && !onClock ? 'CAST(bar AS TIMESTAMP)' : 'bar'}) * 1000 as clock_ms
     FROM (
-      SELECT DATE_TRUNC('${truncPart}', ${value}) as __dt_bin, COUNT(*) as __dt_n
-      FROM ${tbl}
-      ${whereSQL}
-      GROUP BY 1
+      SELECT unnest(generate_series(
+        DATE_TRUNC('${interval}', ${at(minMs)}), ${at(lastMs)} + ${length}, ${length}
+      )) as bar
     )
     ORDER BY 1
-  `;
+  `,
+  );
+
+  const bins: DateHistogramBin[] = [];
+  for (let i = 0; i + 1 < rows.length; i++) {
+    const [start, end] = [rows[i]!, rows[i + 1]!];
+    if (Number(start.start_ms) > lastMs) break;
+    const bin: DateHistogramBin = {
+      binStart: new Date(Number(start.start_ms)),
+      binEnd: new Date(Number(end.start_ms)),
+      count: 0,
+    };
+    if (start.clock_ms !== start.start_ms || end.clock_ms !== end.start_ms) {
+      bin.clockStart = new Date(Number(start.clock_ms));
+      bin.clockEnd = new Date(Number(end.clock_ms));
+    }
+    bins.push(bin);
+  }
+  return bins;
 }
 
 /**
- * SQL query result for numeric binning
- */
-interface NumericBinResult {
-  bin_idx: number;
-  count: number;
-}
-
-/**
- * Build SQL query for numeric date histogram binning
+ * Count the rows of each of `bins`, which follow each other without a gap.
+ * Used for crossfilter alignment: the foreground is counted in the
+ * background's own bins.
  *
- * Used as a fallback when interval-based binning exceeds maxBins.
- * Treats dates as epoch milliseconds and divides into equal-width bins.
- */
-function buildNumericDateHistogramSQL(
-  tableName: string,
-  column: string,
-  numBins: number,
-  minMs: number,
-  maxMs: number,
-  filters: Filter[],
-  allChartable: boolean | undefined,
-): string {
-  const col = quoteIdentifier(column);
-  const tbl = quoteIdentifier(tableName);
-  // Only the values the chart can draw, unless the column holds nothing
-  // else: `LEAST` ignores the NULL epoch of `infinity`, which would land in
-  // the last bin, as would a date past what a JavaScript `Date` holds.
-  const whereSQL = binWhereSQL(col, filters, allChartable);
-
-  const binWidth = (maxMs - minMs) / numBins;
-
-  // Use EPOCH to convert timestamp to seconds, then multiply by 1000 for milliseconds
-  return `
-    SELECT
-      LEAST(FLOOR((EXTRACT(EPOCH FROM ${col}) * 1000 - ${minMs}) / ${binWidth})::INTEGER, ${numBins - 1}) as bin_idx,
-      COUNT(*) as count
-    FROM ${tbl}
-    ${whereSQL}
-    GROUP BY 1
-    ORDER BY 1
-  `;
-}
-
-/**
- * Fetch date histogram bins using DATE_TRUNC with a pre-determined interval.
- * Used for crossfilter alignment: both background and foreground use the
- * same interval so their bin edges match exactly.
+ * A row is counted by comparing its value with the bins' bounds, written as
+ * {@link dateBrushFilter} writes them: with their zone. So a bar shows what
+ * its filter keeps, and goes on doing so when another table's load changes
+ * the session's time zone, which `DATE_TRUNC` would follow.
  *
  * @param tableName - Name of the DuckDB table
  * @param column - Name of the column
- * @param interval - Time interval to use for DATE_TRUNC binning
+ * @param bins - The bins to count, in order
  * @param filters - Filters to apply
  * @param bridge - WorkerBridge for executing queries
  * @param allChartable - `true` when the column's unfiltered fetch found only
  *   values the chart can draw, so no value needs testing
- * @returns Array of DateHistogramBin with aligned edges
+ * @returns The same bins with their counts
  */
 export async function fetchDateHistogramBins(
   tableName: string,
   column: string,
-  interval: TimeInterval,
+  bins: readonly DateHistogramBin[],
   filters: Filter[],
   bridge: WorkerBridge,
   allChartable?: boolean,
 ): Promise<DateHistogramBin[]> {
-  const sql = buildDateHistogramSQL(tableName, column, interval, filters, allChartable);
-  const binResults = await chartQuery<DateBinResult>(bridge, sql);
-
-  return binResults.map((result) => {
-    const binStart = new Date(Number(result.bin_start_ms));
-    return {
-      binStart,
-      binEnd: computeBinEnd(binStart, interval),
-      count: Number(result.count),
-    };
-  });
+  const col = quoteIdentifier(column);
+  const starts = bins.slice(1).map((bin) => formatSQLValue(bin.binStart));
+  // Only the values the chart can draw, unless the column holds nothing
+  // else: `infinity` would be counted in the last bin.
+  const sql = `
+    SELECT
+      ${barIndexSQL(col, starts)} as bin_idx,
+      COUNT(*) as count
+    FROM ${quoteIdentifier(tableName)}
+    ${binWhereSQL(col, filters, allChartable)}
+    GROUP BY 1
+    ORDER BY 1
+  `;
+  const counted = bins.map((bin) => ({ ...bin, count: 0 }));
+  for (const result of await chartQuery<BinResult>(bridge, sql)) {
+    const bin = counted[Number(result.bin_idx)];
+    if (bin) bin.count = Number(result.count);
+  }
+  return counted;
 }
 
 /**
@@ -540,6 +527,9 @@ export async function fetchDateHistogramBins(
  * @param bridge - WorkerBridge for executing queries
  * @param allChartable - `true` when the column's unfiltered fetch found only
  *   values the chart can draw, so no value needs testing
+ * @param wholeDays - `true` for a DATE column: an edge within a day moves to
+ *   the next, where the bin's first date is. DuckDB reads a bound beside a
+ *   DATE without its time of day, so the day before would be taken in.
  * @returns Array of DateHistogramBin with aligned edges
  */
 export async function fetchDateNumericBins(
@@ -551,45 +541,17 @@ export async function fetchDateNumericBins(
   filters: Filter[],
   bridge: WorkerBridge,
   allChartable?: boolean,
+  wholeDays = false,
 ): Promise<DateHistogramBin[]> {
   const binWidth = (maxMs - minMs) / numBins;
-
-  const sql = buildNumericDateHistogramSQL(
-    tableName,
-    column,
-    numBins,
-    minMs,
-    maxMs,
-    filters,
-    allChartable,
-  );
-  const binResults = await chartQuery<NumericBinResult>(bridge, sql);
-
-  // Create all bins (even empty ones) for consistent visualization. An inner
-  // edge falls between milliseconds, and `new Date()` rounds it toward zero,
-  // so the brush's bound for it can sit up to 1 ms from the edge the query
-  // counted to, and a value in that millisecond is filtered as though it were
-  // in the neighbouring bar. That is older than 0.9.
+  const edge = (i: number): Date => {
+    if (i === numBins) return new Date(maxMs);
+    const ms = minMs + i * binWidth;
+    return new Date(wholeDays ? Math.ceil(ms / DAY_MS) * DAY_MS : ms);
+  };
   const bins: DateHistogramBin[] = [];
-  for (let i = 0; i < numBins; i++) {
-    const binStartMs = minMs + i * binWidth;
-    const binEndMs = i === numBins - 1 ? maxMs : minMs + (i + 1) * binWidth;
-    bins.push({
-      binStart: new Date(binStartMs),
-      binEnd: new Date(binEndMs),
-      count: 0,
-    });
-  }
-
-  // Fill in counts from query results
-  for (const result of binResults) {
-    const idx = Number(result.bin_idx);
-    if (idx >= 0 && idx < bins.length) {
-      bins[idx]!.count = Number(result.count);
-    }
-  }
-
-  return bins;
+  for (let i = 0; i < numBins; i++) bins.push({ binStart: edge(i), binEnd: edge(i + 1), count: 0 });
+  return fetchDateHistogramBins(tableName, column, bins, filters, bridge, allChartable);
 }
 
 /**
@@ -604,6 +566,8 @@ export async function fetchDateNumericBins(
  * @param allChartable - What the column's unfiltered fetch found: `true` when
  *   it holds only values the chart can draw, `false` when it holds others.
  *   Unknown (`undefined`) without filters, the fetch finds out itself.
+ * @param originalType - The column's DuckDB type: a DATE has no bar shorter
+ *   than a day, and a TIMESTAMP WITH TIME ZONE its bars in the session's zone
  * @returns DateHistogramData with bins and metadata
  */
 export async function fetchDateHistogramData(
@@ -613,7 +577,9 @@ export async function fetchDateHistogramData(
   bridge: WorkerBridge,
   maxBins = 15,
   allChartable?: boolean,
+  originalType?: string,
 ): Promise<DateHistogramData> {
+  const wholeDays = isDateType(originalType);
   try {
     // Step 1: Fetch column statistics
     const stats = await fetchDateStats(tableName, column, filters, bridge, allChartable);
@@ -641,7 +607,8 @@ export async function fetchDateHistogramData(
 
     // Step 2: Detect optimal time interval, then adjust for maxBins
     const initialInterval = detectTimeInterval(stats.min, stats.max);
-    const interval = adjustIntervalForMaxBins(stats.min, stats.max, initialInterval, maxBins);
+    const adjusted = adjustIntervalForMaxBins(stats.min, stats.max, initialInterval, maxBins);
+    const interval = wholeDays && isClockUnit(adjusted) ? 'day' : adjusted;
 
     // Step 2.5: Check if even the adjusted interval exceeds maxBins
     // If so, fall back to numeric binning
@@ -656,6 +623,7 @@ export async function fetchDateHistogramData(
         filters,
         bridge,
         chartable,
+        wholeDays,
       );
       return {
         bins,
@@ -670,37 +638,19 @@ export async function fetchDateHistogramData(
       };
     }
 
-    // Handle edge case: single value (all same timestamp)
-    if (stats.min.getTime() === stats.max.getTime()) {
-      const binEnd = computeBinEnd(stats.min, interval);
-      return {
-        bins: [
-          {
-            binStart: stats.min,
-            binEnd: binEnd,
-            count: finiteCount,
-          },
-        ],
-        nullCount: stats.nullCount,
-        min: stats.min,
-        max: stats.max,
-        total: stats.count + stats.nullCount,
-        interval,
-        isSingleValue: true,
-        isNumericBinning: false,
-        nonFiniteCount,
-      };
-    }
-
-    // Step 3: Fetch binned data using DATE_TRUNC
-    const bins = await fetchDateHistogramBins(
-      tableName,
-      column,
-      interval,
-      filters,
+    // Step 3: Lay out the bars, then count their rows. All the rows of a
+    // single value are in its one bar: its day, or the second it falls in.
+    const isSingleValue = stats.min.getTime() === stats.max.getTime();
+    const bars = await fetchDateBars(
       bridge,
-      chartable,
+      interval,
+      stats.min.getTime(),
+      stats.lastMs ?? stats.max.getTime(),
+      isTimestampWithTimeZone(originalType),
     );
+    const bins = isSingleValue
+      ? bars.map((bar) => ({ ...bar, count: finiteCount }))
+      : await fetchDateHistogramBins(tableName, column, bars, filters, bridge, chartable);
 
     return {
       bins,
@@ -709,7 +659,7 @@ export async function fetchDateHistogramData(
       max: stats.max,
       total: stats.count + stats.nullCount,
       interval,
-      isSingleValue: false,
+      isSingleValue,
       isNumericBinning: false,
       nonFiniteCount,
     };

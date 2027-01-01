@@ -70,7 +70,7 @@ digits as text:
 
 So code that reads a bar's filter should take a `string` for a bound or a value
 of a `BIGINT`, `HUGEINT` or long `DECIMAL` column. The filter panel has written
-such numbers as text since `0.11`.
+such numbers as text since `0.10.2`.
 
 A bar of a date column covers a second, a minute, an hour, a day, a week, a
 month, a quarter or a year, with the start of the next bar left out. Where that

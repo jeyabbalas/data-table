@@ -6,13 +6,16 @@
 > silence: queries, filters that no longer run, and a browser that keeps no
 > sessions. A saved session no longer puts vector columns and annotations on
 > rows they were not made for, and exported files hold what the table shows.
-> A vector column of integers refuses fractions.
+> A vector column of integers refuses fractions. And the header charts draw
+> bars whose filters keep exactly the rows they show.
 > The first three do not affect an app that loads only Parquet files, nor one
 > whose files are even, hold ISO dates, and have columns of one kind
 > throughout. The next three affect an app that shows or reports every `error`
 > or `warning` event, the seventh an app with vector columns or annotations
 > whose data changes between visits, the eighth whoever reads the files that
-> your users export, and the last one an app that adds vector columns.
+> your users export, the ninth an app that adds vector columns, and the last
+> one whoever counts the bars of a header chart, reads their labels, or reads
+> the filters they make.
 
 **Released:** with `0.12.0` — see the [CHANGELOG](../../CHANGELOG.md) for the date.
 **Affected versions:** from `v0.11.*`
@@ -47,9 +50,12 @@ These changes can break an integration:
    when the data changes while it runs.
 9. An `integer` vector column that is given a fraction, such as `1.5`, is
    refused. It was rounded.
+10. Header charts draw other bars, with other labels, and some make other
+    filters. A time typed in the filter panel of a `TIMESTAMP WITH TIME ZONE`
+    column is read as UTC.
 
-In the first three cases and the last three the table, or the file, held wrong
-values, too few or too many, without a sign; in the others the table showed no
+In the first three cases and the last four the table, the file or the chart
+held wrong values, too few or too many, without a sign; in the others the table showed no
 rows, or saved nothing, without one.
 What is stored has the same form as before, with two more fields, which older
 versions ignore.
@@ -443,6 +449,65 @@ See [Vector columns](../guides/derived-columns.md#vector-columns).
 
 **Automated migration.** N/A.
 
+### 10. Header charts draw other bars
+
+**What changed.** A bar and the filter that a click on it makes were worked out
+apart, one in SQL and one in JavaScript, and differed at the edges. Now both
+use the same bounds. So that the bounds are exact, and the chart shows what is
+in the data, these charts look different:
+
+- **Whole numbers.** Each bar holds as many numbers as the others, and up to 15
+  numbers get a bar each. The label names them, "2 – 3". Only the last bar,
+  which ends at the column's maximum, can hold fewer.
+- **Short times.** A day is in bars of 2 hours, 20 minutes are in bars of 2
+  minutes, where each was one bar. A chart of dates or times takes several
+  seconds, minutes or hours, or two days, where a unit would leave fewer than
+  five bars.
+- **Gaps.** A period without rows is a bar of height 0.
+- **Time zones.** With `sourceOptions.timezone` set, the months, days and hours
+  of a `TIMESTAMP WITH TIME ZONE` column are those of that zone, and are named
+  so.
+
+These bars make other filters:
+
+- A bar of whole numbers names the first and the last number it holds, with
+  `maxInclusive: true`, and a bar of one number is a `point` filter.
+- A number that a JavaScript number would round, such as an id of 19 digits, is
+  text. A filter from the filter panel has held such numbers as text since
+  `0.10.2`.
+
+And a time typed in the filter panel of a `TIMESTAMP WITH TIME ZONE` column is
+written with a `Z`, `'2024-01-05T12:00:00Z'`, as the cells show UTC.
+
+**Who is affected.** Apps and tests that count bars, click on a bar by its
+position, read a label, or read `state.filters` after a click. Filters in saved
+sessions and presets stay valid and keep the rows they kept. One that was typed
+in the panel on a `TIMESTAMP WITH TIME ZONE` column has no `Z`, and DuckDB
+still reads it in the time zone of the session.
+
+**Why.** A click could keep other rows than the bar showed, or none. The hours 0
+to 23, each as often, were drawn with every other bar twice as high, and an
+outage of six days could not be seen.
+
+**Before**
+
+```ts
+// A click on the second bar of a column of hours, 0 to 23:
+table.state.filters.get();
+// [{ type: 'range', column: 'hour', min: 1.5333333333333334, max: 3.066666666666667 }]
+```
+
+**After**
+
+```ts
+table.state.filters.get();
+// [{ type: 'range', column: 'hour', min: 2, max: 3, maxInclusive: true }]
+```
+
+See [What a bar's filter keeps](../guides/visualizations.md#what-a-bars-filter-keeps).
+
+**Automated migration.** N/A.
+
 ## Non-breaking but recommended
 
 - **Name the types a guess gets wrong.** A column of `F` still loads as
@@ -480,6 +545,9 @@ See [Vector columns](../guides/derived-columns.md#vector-columns).
       and intervals as text in Parquet.
 - [ ] Values given to an `integer` vector column are whole, and the result of the
       call is looked at.
+- [ ] Tests that count the bars of header charts or read their labels updated,
+      and code that reads a bar's filter takes a `string` for a bound of a long
+      id.
 - [ ] `npm run build` passes.
 - [ ] Manual smoke test: load a file of each kind your users load, and compare
       the column types and the number of rows.

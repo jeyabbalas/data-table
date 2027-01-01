@@ -21,7 +21,7 @@ export interface RangeFilter {
   column: string;
   min: number | string | Date;
   max: number | string | Date;
-  /** When true, upper bound uses <= instead of <. Used for last histogram bin. */
+  /** When true, upper bound uses <= instead of <. For the last histogram bin, and bins of whole numbers. */
   maxInclusive?: boolean;
   /** When true, lower bound uses > instead of >=. Used for strict greater-than filters. */
   minExclusive?: boolean;

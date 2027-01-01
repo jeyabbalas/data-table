@@ -286,12 +286,18 @@ selection label) to bin boundaries; line 1 always reflects the exact
 filter.
 
 **Clicks and drags.** On a histogram, a click on a bar selects it, and a drag
-over bars selects them. A drag that starts inside the selection slides it, and
-a double click inside it clears it. A press is a drag once the pointer has
-moved 3 pixels. The filter changes only when the selected bars do: a click
-inside the selection, or a slide that comes back to where it started, leaves a
-range typed in the filter panel as it was typed. Results that arrive during a slide, as
-after a filter on another column, leave the brush under the pointer.
+over bars selects them. With a selection there already, both replace it, in one
+change of the filter: one `filterChange`, and one undo brings the old selection
+back. A drag that starts inside the selection slides it. A double click inside
+it clears it, and so does a click where there is no bar, or on a bar that the
+filters of other columns left without rows.
+
+A press changes nothing by itself. It is a drag once the pointer has moved 3
+pixels, and the filter changes when the button is let go, if the selected bars
+did: a click inside the selection, or a slide that comes back to where it
+started, leaves a range typed in the filter panel as it was typed. Results that
+arrive during a drag, as after a filter on another column, leave the brush under
+the pointer.
 
 **Values a chart leaves out.** A chart draws the values that have a place
 on its axis. A numeric column's `NaN`, `Infinity` and `-Infinity` have

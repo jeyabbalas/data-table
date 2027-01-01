@@ -170,12 +170,17 @@ export abstract class SharedHistogramBase<
   // A result landed during a slide, and the filter may ask for other bars
   private syncDue = false;
 
-  // Flag to prevent handleClick from acting after handleMouseDown cleared something
+  // The bars as the other columns' filters leave them, as far as the chart has
+  // them: which bars a click can select
+  private clickable: { others: Filter[]; data: TData } | null = null;
+
+  // The press did something itself, so the click that ends it does nothing
   protected clickConsumedByMouseDown = false;
 
   // Brush state for range selection
   protected brushState = {
     active: false, // True while creating new brush (dragging)
+    replaces: null as 'brush' | 'selection' | null, // What the new brush is drawn over, its filter still in force
     committed: false, // True after mouseup, brush stays visible
     sliding: false, // True while sliding existing brush
     slideFromBinIndex: -1, // First bin of the brush as the slide started
@@ -966,11 +971,13 @@ export abstract class SharedHistogramBase<
       return;
     }
 
-    // If creating a new brush (not yet committed)
-    if (this.brushState.startX !== 0 && !this.brushState.committed) {
-      if (this.brushState.active || this.isDrag(x, y)) this.updateBrush(x);
-      // Skip hover logic while actively brushing
-      if (this.brushState.active) return;
+    // A press outside the brush draws a new one, once it is a drag
+    if (this.brushState.startX !== 0) {
+      if (!this.brushState.active && this.isDrag(x, y)) this.startBrush();
+      if (this.brushState.active) {
+        this.updateBrush(x);
+        return; // No hover while brushing
+      }
     }
 
     // If brush is committed, set cursor based on position but still allow hover
@@ -1047,14 +1054,14 @@ export abstract class SharedHistogramBase<
   }
 
   /**
-   * Handle click - create filter via one-bin brush or null selection
+   * Handle click - select the bar or the null bar, as the one change of the
+   * column's filter, or clear the selection when there is none to select.
    *
-   * Option A: A quick click on a histogram bar is treated as a one-bin brush,
-   * creating a range filter. The brush is the sole interaction for continuous data.
-   * Null bar click creates a null filter (separate from brush).
+   * A press changes nothing by itself: what it was for is known only when it
+   * ends, here or in a drag. A click on a bar is a one-bin brush.
    */
   protected handleClick(x: number, y: number, _event?: MouseEvent): void {
-    // If handleMouseDown already handled this click (double-click clear), skip
+    // The press was a drag, a slide or a double click
     if (this.clickConsumedByMouseDown) {
       this.clickConsumedByMouseDown = false;
       return;
@@ -1078,71 +1085,79 @@ export abstract class SharedHistogramBase<
       return;
     }
 
-    // If brush is active or committed, clicks are handled by mousedown/mouseup
-    if (this.brushState.committed || this.brushState.active) return;
-
-    // Skip if brush was just started (will be handled by mouseup)
-    if (this.brushState.startBinIndex !== -1) return;
-
-    // Check if click is in the chart area
-    if (y < PADDING.top || y > this.height - PADDING.bottom) return;
+    if (this.brushState.active || this.isInsideBrush(x, y)) return;
 
     // Gaps map to the nearest slot for consistency with hover
-    const hit = this.hitTestX(x);
+    const inChart = y >= PADDING.top && y <= this.height - PADDING.bottom;
+    const hit = inChart ? this.hitTestX(x) : null;
 
-    // Check null bar click. A null bar crossfiltered to zero is hoverable but
-    // inert here, exactly like a ghost histogram bar.
+    // A bar that the other columns' filters left without rows is hoverable but
+    // inert, the null bar like any other.
+    const { bins, nullCount } = this.clickable?.data ?? this.data;
     if (hit?.kind === 'null') {
-      if (this.data.nullCount > 0) {
-        if (this.selectedNull) {
-          // Already selected -> toggle off
-          this.clearSelection();
-        } else {
-          // Select null and create null filter
-          this.selectedBin = null;
-          this.selectedNull = true;
-          this.hoveredBin = null;
-          this.hoveredNull = false;
-          this.render();
-          this.updateSelectedStats();
-          this.options.onSelectionChange?.(this.column.name, true);
-          this.emitFilter({
-            column: this.column.name,
-            type: 'null',
-          });
-        }
+      if (this.selectedNull) {
+        // Already selected -> toggle off
+        this.clearSelection();
+        return;
       }
+      if (nullCount > 0) {
+        this.selectNull();
+        return;
+      }
+    } else if (hit && (bins[hit.binIndex]?.count ?? 0) > 0) {
+      this.selectBar(hit.binIndex);
       return;
     }
 
-    // Check histogram bars - click creates a one-bin brush with range filter
-    if (hit) {
-      const bin = this.data.bins[hit.binIndex];
-      if (bin && bin.count > 0) {
-        // Clear any null selection first
-        if (this.selectedNull) {
-          this.clearSelection();
-        }
-
-        // Create a committed one-bin brush
-        this.brushState.committed = true;
-        this.brushState.startBinIndex = hit.binIndex;
-        this.brushState.endBinIndex = hit.binIndex;
-        this.hoveredBin = null;
-        this.hoveredNull = false;
-        this.render();
-        this.canvas.style.cursor = 'grab';
-        this.updateBrushStats();
-        this.options.onBrushCommit?.(this.column.name);
-        this.emitBrushFilter();
-      }
-      return;
-    }
-
-    // Clicked empty area in chart (outside the plot's extent) -> clear any selection
-    if (this.selectedNull) {
+    // Nothing to select there -> clear any selection
+    if (this.brushState.committed) {
+      this.clearBrush();
+    } else if (this.selectedNull || this.selectedBin !== null) {
       this.clearSelection();
     }
+  }
+
+  /** Select the null bar, in place of any other selection. */
+  private selectNull(): void {
+    if (this.brushState.committed) {
+      this.clearBrushStateOnly();
+      this.options.onBrushClear?.(this.column.name);
+    }
+    this.selectedBin = null;
+    this.selectedNull = true;
+    this.hoveredBin = null;
+    this.hoveredNull = false;
+    this.render();
+    this.updateSelectedStats();
+    this.options.onSelectionChange?.(this.column.name, true);
+    this.emitFilter({ column: this.column.name, type: 'null' });
+  }
+
+  /** Select one bar with a one-bin brush, in place of any other selection. */
+  private selectBar(binIndex: number): void {
+    this.brushState.startBinIndex = binIndex;
+    this.brushState.endBinIndex = binIndex;
+    this.commitBrush();
+  }
+
+  /** Commit the brush over the bars it has, and filter by them. */
+  private commitBrush(): void {
+    const overSelection =
+      this.brushState.replaces === 'selection' || this.selectedNull || this.selectedBin !== null;
+    this.brushState.active = false;
+    this.brushState.replaces = null;
+    this.brushState.committed = true;
+    this.selectedBin = null;
+    this.selectedNull = false;
+    // Clear any hover state so bars render uniformly within brush
+    this.hoveredBin = null;
+    this.hoveredNull = false;
+    this.render();
+    this.canvas.style.cursor = 'grab';
+    this.updateBrushStats();
+    if (overSelection) this.options.onSelectionChange?.(this.column.name, false);
+    this.options.onBrushCommit?.(this.column.name);
+    this.emitBrushFilter();
   }
 
   /**
@@ -1172,6 +1187,11 @@ export abstract class SharedHistogramBase<
    * Clear single bar selection (public for LIFO handling)
    */
   public clearSelection(): void {
+    // Under a new brush that is being drawn: that ends too.
+    if (this.brushState.replaces === 'selection') {
+      this.clearBrush();
+      return;
+    }
     const hadSelection = this.selectedBin !== null || this.selectedNull;
     this.selectedBin = null;
     this.selectedNull = false;
@@ -1225,30 +1245,13 @@ export abstract class SharedHistogramBase<
     this.clickConsumedByMouseDown = false;
     if (!this.data || this.data.bins.length === 0) return;
 
+    // A context menu or another window can take the release of a press.
+    if (this.brushState.active || this.brushState.sliding) this.drawOwnFilter();
+
     const now = Date.now();
 
-    // Gaps map to the nearest slot, so a press between bars starts a brush
-    // instead of doing nothing
-    const hit = this.hitTestX(x);
-
-    // If null is selected, let handleClick handle toggle on null bar;
-    // for other areas, clear null selection so brush can start
-    if (this.selectedNull) {
-      const onNullBar =
-        this.data.nullCount > 0 &&
-        hit?.kind === 'null' &&
-        y >= PADDING.top &&
-        y <= this.height - PADDING.bottom;
-      if (onNullBar) {
-        // Let handleClick toggle null selection
-        return;
-      }
-      // Clear null selection to allow brush/new interaction
-      this.clearSelection();
-    }
-
     // Check for double-click inside committed brush to clear it
-    if (this.brushState.committed && this.isInsideBrush(x, y)) {
+    if (this.isInsideBrush(x, y)) {
       const timeSinceLastClick = now - this.brushState.lastClickTime;
       const distance = Math.hypot(x - this.brushState.lastClickX, y - this.brushState.lastClickY);
 
@@ -1261,6 +1264,7 @@ export abstract class SharedHistogramBase<
       }
 
       // Not a double-click, start sliding
+      this.clickConsumedByMouseDown = true;
       this.brushState.sliding = true;
       this.brushState.slideStartX = x;
       this.brushState.lastClickTime = now;
@@ -1280,43 +1284,39 @@ export abstract class SharedHistogramBase<
       return;
     }
 
-    // Update click tracking for potential future double-click
-    this.brushState.lastClickTime = now;
+    // Where a drag would start. The time stays out: the second click of a
+    // double click on a bar that was not selected does not clear it again.
+    this.brushState.lastClickTime = 0;
     this.brushState.lastClickX = x;
     this.brushState.lastClickY = y;
 
-    // If clicking outside committed brush, clear it and let handleClick create new interaction
-    if (this.brushState.committed) {
-      this.resetBrush();
-      this.render();
-      // Don't consume click - let handleClick create a new one-bin brush or null selection
-      return;
-    }
-
-    // Only start brush in chart area (not on the null slot or outside)
+    // Only start brush in chart area (not on the null slot or outside). Gaps
+    // map to the nearest slot, so a press between bars starts one too.
     if (y < PADDING.top || y > this.height - PADDING.bottom) return;
-    if (hit?.kind !== 'bar') return;
+    if (this.hitTestX(x)?.kind !== 'bar') return;
 
-    // `startX` doubles as handleMouseUp's "a brush was started" sentinel, so it
-    // must never be 0. A bar hit implies x >= chartArea.x (= PADDING.left).
-    this.brushState = {
-      active: false, // Becomes true once the press moves as far as a drag
-      committed: false,
-      sliding: false,
-      slideFromBinIndex: -1,
-      slideMoved: false,
-      slideStartX: 0,
-      slideVisualOffset: 0,
-      slideClickOffset: 0,
-      startX: x,
-      currentX: x, // Track current position for smooth animation
-      startBinIndex: -1, // Will be set when brush becomes active
-      endBinIndex: -1,
-      lastClickTime: now,
-      lastClickX: x,
-      lastClickY: y,
-    };
+    // `startX` doubles as the "a brush may start" sentinel, so it must never
+    // be 0. A bar hit implies x >= chartArea.x (= PADDING.left).
+    this.brushState.startX = x;
+    this.brushState.currentX = x;
     // Immediate cursor feedback for brush creation
+    this.canvas.style.cursor = 'crosshair';
+  }
+
+  /**
+   * The press outside the brush has become a drag: draw a new brush. What was
+   * selected is no longer drawn, but its filter stays in force until the new
+   * brush's takes its place.
+   */
+  private startBrush(): void {
+    const { committed } = this.brushState;
+    const selected = this.selectedNull || this.selectedBin !== null;
+    this.brushState.replaces = committed ? 'brush' : selected ? 'selection' : null;
+    this.brushState.active = true;
+    this.brushState.committed = false;
+    this.selectedBin = null;
+    this.selectedNull = false;
+    this.clickConsumedByMouseDown = true;
     this.canvas.style.cursor = 'crosshair';
   }
 
@@ -1337,43 +1337,34 @@ export abstract class SharedHistogramBase<
         this.syncVisualStateFromFilter();
         this.emitCommittedStats();
       }
-      this.syncDue = false;
       this.render(); // Re-render to show snapped position
       if (moved) this.emitBrushFilter();
       return;
     }
 
-    // Commit brush after creating it - only if at least one full bin is selected
-    if (this.brushState.active) {
-      if (this.brushState.startBinIndex !== -1 && this.brushState.endBinIndex !== -1) {
-        // At least one bin is fully within the brush - commit it
-        this.brushState.active = false;
-        this.brushState.committed = true;
-        // Clear any hover state so bars render uniformly within brush
-        this.hoveredBin = null;
-        this.hoveredNull = false;
-        this.render();
-        this.canvas.style.cursor = 'grab';
-        this.updateBrushStats();
-        // Notify callback that brush was committed
-        this.options.onBrushCommit?.(this.column.name);
-        // Emit range filter for the brushed range
-        this.emitBrushFilter();
-        return;
-      } else {
-        // No full bin selected - cancel the brush
-        this.resetBrush();
-        this.render();
-        return;
-      }
+    // Every chart hears of every release, also of a press it had no part in.
+    if (this.brushState.startX === 0) return;
+    this.brushState.startX = 0;
+    this.canvas.style.cursor = 'default';
+    if (!this.brushState.active) return; // A click: handleClick follows
+
+    if (this.brushState.startBinIndex !== -1 && this.brushState.endBinIndex !== -1) {
+      this.commitBrush();
+      return;
     }
 
-    // Was just a click (no drag), reset brush state
-    // Note: Also check !committed to prevent clearing committed brushes from
-    // window mouseup events triggered by clicks on other histograms
-    if (this.brushState.startX !== 0 && !this.brushState.committed) {
-      this.resetBrush();
-    }
+    // A drag within the gap between two bars has none to select. What was
+    // selected is again, and the click takes the nearest bar.
+    this.clickConsumedByMouseDown = false;
+    this.drawOwnFilter();
+  }
+
+  /** Put the selection back to what this column's filter says, ending a drag or a slide. */
+  private drawOwnFilter(): void {
+    this.clearBrushStateOnly();
+    this.syncVisualStateFromFilter();
+    this.emitCommittedStats();
+    this.render();
   }
 
   /**
@@ -1389,17 +1380,6 @@ export abstract class SharedHistogramBase<
    * Update brush selection during mouse move
    */
   private updateBrush(x: number): void {
-    // Check if we have a potential brush started (startX is set but not active yet)
-    const hasPotentialBrush = this.brushState.startX !== 0 && !this.brushState.committed;
-
-    if (!hasPotentialBrush && !this.brushState.active) return;
-
-    // Activate brush once the press has become a drag
-    if (!this.brushState.active) {
-      this.brushState.active = true;
-      this.canvas.style.cursor = 'crosshair';
-    }
-
     // Update current position for smooth overlay
     this.brushState.currentX = x;
 
@@ -1437,10 +1417,11 @@ export abstract class SharedHistogramBase<
    * Reset brush state
    */
   protected resetBrush(): void {
-    const wasCommitted = this.brushState.committed; // Check BEFORE clearing
+    const { committed, replaces } = this.brushState; // Check BEFORE clearing
 
     this.brushState = {
       active: false,
+      replaces: null,
       committed: false,
       sliding: false,
       slideFromBinIndex: -1,
@@ -1459,9 +1440,11 @@ export abstract class SharedHistogramBase<
     this.canvas.style.cursor = 'default';
     this.options.onStatsChange?.(null); // Restore default stats
 
-    // Notify callback if brush was committed (for state cleanup in demo)
-    if (wasCommitted && !this.destroyed) {
-      this.options.onBrushClear?.(this.column.name);
+    // Notify callback if a filter goes with it: the brush's own, or that of
+    // the selection a new brush was being drawn over
+    if ((committed || replaces) && !this.destroyed) {
+      if (replaces === 'selection') this.options.onSelectionChange?.(this.column.name, false);
+      else this.options.onBrushClear?.(this.column.name);
       // Signal filter removal
       this.emitFilter(null);
     }
@@ -1476,6 +1459,7 @@ export abstract class SharedHistogramBase<
   protected clearBrushStateOnly(): void {
     this.brushState = {
       active: false,
+      replaces: null,
       committed: false,
       sliding: false,
       slideFromBinIndex: -1,
@@ -1632,17 +1616,38 @@ export abstract class SharedHistogramBase<
   }
 
   /**
+   * Note which bars a click can select, from the bars that just arrived.
+   *
+   * Under this column's own filter every bar outside it is empty, which says
+   * nothing: a click there replaces that filter. What counts is what the other
+   * columns' filters leave, known from the last result without the own one.
+   * When they have changed since, every bar that has rows at all can be
+   * selected.
+   */
+  private noteClickable(): void {
+    const { filters } = this.options;
+    const others = filters.filter((f) => f.column !== this.column.name);
+    if (others.length < filters.length) {
+      const known = this.clickable?.others;
+      if (known?.length === others.length && known.every((f, i) => f === others[i])) return;
+    }
+    const data = others.length < filters.length ? (this.backgroundData ?? this.data) : this.data;
+    this.clickable = data && { others, data };
+  }
+
+  /**
    * Show this column's filter on the bars that just arrived: as the brush or
    * the selected bar, and as the detail text. Subclasses call this from
    * `fetchData`.
    *
-   * A slide goes on where the pointer has it. The result can be of any
-   * column's filter, and drawing this column's own would put the brush back
-   * to where the slide started; it is drawn once the slide ends, unless that
-   * changes it.
+   * A slide goes on where the pointer has it, and so does a new brush. The
+   * result can be of any column's filter, and drawing this column's own would
+   * put the brush back to where the slide started; it is drawn once the slide
+   * ends, unless that changes it.
    */
   protected settleSelection(): void {
-    this.syncDue = this.brushState.sliding;
+    this.noteClickable();
+    this.syncDue = this.brushState.sliding || this.brushState.active;
     if (!this.syncDue && (this.isFilterUpdate || this.options.filters.length > 0)) {
       this.syncVisualStateFromFilter();
     }

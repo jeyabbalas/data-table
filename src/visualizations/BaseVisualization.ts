@@ -124,7 +124,10 @@ export interface VisualizationOptions {
   messages?: Strings;
   /** Maximum number of histogram bins (default: 15) */
   maxBins?: number;
-  /** Callback when brush is committed (column name passed) */
+  /**
+   * Callback when brush is committed (column name passed). A brush that takes
+   * the place of another one is committed without an `onBrushClear` between.
+   */
   onBrushCommit?: (columnName: string) => void;
   /** Callback when brush is cleared (column name passed) */
   onBrushClear?: (columnName: string) => void;

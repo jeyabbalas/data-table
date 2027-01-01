@@ -9,7 +9,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import type { Filter } from '@/core/types';
 
-import { ChartInTable, COLUMNS } from '../../helpers/chartInTable';
+import { ChartInTable, COLUMNS, ON_LABELS } from '../../helpers/chartInTable';
 import { harness } from '../../helpers/everyBar';
 
 beforeAll(async () => {
@@ -204,3 +204,271 @@ it.each(Object.keys(COLUMNS) as (keyof typeof COLUMNS)[])(
     expect(table.selected).toEqual([2, 2]);
   },
 );
+
+describe('a selection is moved in one change', () => {
+  const KINDS = Object.keys(COLUMNS) as (keyof typeof COLUMNS)[];
+
+  it.each(KINDS)('by a click on another bar: %s', async (kind) => {
+    table = await ChartInTable.draw(COLUMNS[kind]);
+    table.click(1);
+    await table.settle();
+    const first = table.own;
+    table.click(3);
+    expect(table.changes).toHaveLength(2);
+    expect(table.changes[1]).not.toBeNull();
+    expect(table.changes[1]).not.toEqual(first);
+    expect(table.selected).toEqual([3, 3]);
+    await table.settle();
+    expect(table.selected).toEqual([3, 3]);
+    expect(table.detail).toMatch(/^Bin: /);
+  });
+
+  it.each(KINDS)(
+    'by a click while the bars of the first are still on their way: %s',
+    async (kind) => {
+      table = await ChartInTable.draw(COLUMNS[kind]);
+      const release = table.hold();
+      table.click(1);
+      table.click(3);
+      table.click(2);
+      expect(table.changes).toHaveLength(3);
+      expect(table.selected).toEqual([2, 2]);
+      await release();
+      expect(table.selected).toEqual([2, 2]);
+      expect(table.changes).toHaveLength(3);
+    },
+  );
+
+  it.each(KINDS)('by a drag over other bars: %s', async (kind) => {
+    table = await ChartInTable.draw(COLUMNS[kind]);
+    table.click(0);
+    await table.settle();
+    table.drag(1, 3, { release: false });
+    // The old filter stays in force until the new one is there.
+    expect(table.changes).toHaveLength(1);
+    expect(table.selected).toEqual([1, 3]);
+    table.release(table.x(3));
+    expect(table.changes).toHaveLength(2);
+    expect(table.selected).toEqual([1, 3]);
+    await table.settle();
+    expect(table.selected).toEqual([1, 3]);
+  });
+
+  it('to the null bar and back', async () => {
+    table = await ChartInTable.draw(COLUMNS.number, { nulls: true });
+    table.click(2);
+    await table.settle();
+    table.click('nulls');
+    expect(table.changes.slice(1)).toEqual([{ type: 'null', column: 'v' }]);
+    expect(table.selected).toBe('nulls');
+    await table.settle();
+    table.click(4);
+    expect(table.changes).toHaveLength(3);
+    expect(table.selected).toEqual([4, 4]);
+    expect(table.told).toEqual(['brush', 'no brush', 'selection', 'no selection', 'brush']);
+
+    await table.settle();
+    table.click('nulls');
+    await table.settle();
+    table.drag(3, 6);
+    expect(table.changes).toHaveLength(5);
+    expect(table.selected).toEqual([3, 6]);
+    expect(table.told.slice(-2)).toEqual(['no selection', 'brush']);
+
+    await table.settle();
+    table.click('nulls');
+    await table.settle();
+    table.click('nulls');
+    expect(table.own).toBeNull();
+    expect(table.selected).toBeNull();
+  });
+
+  it('by a click that follows Escape on a drag, as one that starts anew', async () => {
+    table = await ChartInTable.draw(COLUMNS.number);
+    table.click(1);
+    await table.settle();
+    table.drag(3, 6, { release: false });
+    table.chart.clearBrush();
+    expect(table.own).toBeNull();
+    table.release(table.x(6));
+    await table.settle();
+    expect(table.selected).toBeNull();
+  });
+
+  it('not by a press alone', async () => {
+    table = await ChartInTable.draw(COLUMNS.number, { nulls: true });
+    table.click(1);
+    await table.settle();
+    for (const from of [4, 'nulls'] as const) {
+      table.press(table.x(from));
+      expect(table.changes).toHaveLength(1);
+      expect(table.selected).toEqual([1, 1]);
+      table.release(table.x(from), 300);
+      expect(table.changes).toHaveLength(1);
+      expect(table.selected).toEqual([1, 1]);
+    }
+  });
+
+  it('to nothing by a click on no bar: the sides, the labels', async () => {
+    table = await ChartInTable.draw(COLUMNS.number, { nulls: true });
+    for (const select of [1, 'nulls'] as const) {
+      for (const [x, y] of [
+        [1, 20],
+        [table.x(3), ON_LABELS],
+      ] as const) {
+        table.click(select);
+        await table.settle();
+        const before = table.changes.length;
+        table.press(x, y);
+        table.release(x, y);
+        expect(table.changes.slice(before)).toEqual([null]);
+        expect(table.selected).toBeNull();
+        await table.settle();
+        expect(table.detail).toBeNull();
+      }
+    }
+  });
+});
+
+describe('a bar without rows', () => {
+  // A tenth of the numbers, 40 to 49, only where `other` is 6.
+  const GAP = { where: 'i % 100 NOT BETWEEN 40 AND 49 OR i % 7 = 6', nulls: true };
+  let emptied: number;
+  const draw = async (): Promise<void> => {
+    table = await ChartInTable.draw(COLUMNS.number, GAP);
+    table.setOther(5);
+    await table.settle();
+    emptied = table.counts.indexOf(0);
+    expect(emptied).toBeGreaterThan(0);
+  };
+
+  it('that another filter emptied takes no click', async () => {
+    await draw();
+    table.click(emptied);
+    expect(table.changes).toEqual([]);
+    expect(table.selected).toBeNull();
+  });
+
+  it('takes none when it is the null bar, and still shows what it is', async () => {
+    table = await ChartInTable.draw(`CASE WHEN i % 7 < 6 THEN i % 100 END`);
+    table.setOther(5);
+    await table.settle();
+    expect(table.chart.data!.nullCount).toBe(0);
+    table.move(table.x('nulls'));
+    const detail = table.detail;
+    expect(detail).toMatch(/^Bin: null/i);
+    table.click('nulls');
+    expect(table.changes).toEqual([]);
+    expect(table.detail).toBe(detail);
+
+    // Selected before the other filter emptied it, it can be taken off.
+    table.setOther(null);
+    await table.settle();
+    table.click('nulls');
+    table.setOther(5);
+    await table.settle();
+    table.click('nulls');
+    expect(table.own).toBeNull();
+  });
+
+  it('under this chart’s filter alone takes one beside another filter, before its rows are counted again', async () => {
+    await draw();
+    table.click(1);
+    await table.settle();
+    expect(table.counts[3]).toBe(0);
+    table.click(3);
+    expect(table.selected).toEqual([3, 3]);
+    expect(table.changes).toHaveLength(2);
+  });
+
+  it('that another filter emptied takes none either once this chart has a selection', async () => {
+    await draw();
+    table.click(1);
+    await table.settle();
+    // Not the bar's own count, 0 under this chart's filter as every bar's is.
+    table.click(emptied);
+    expect(table.selected).toBeNull();
+    expect(table.own).toBeNull();
+
+    await table.settle();
+    table.click(1);
+    table.click(emptied - 2);
+    expect(table.selected).toEqual([emptied - 2, emptied - 2]);
+  });
+
+  it('takes a click while the filter that emptied it is being taken off', async () => {
+    table = await ChartInTable.draw(COLUMNS.number);
+    table.click(1);
+    await table.settle();
+    const release = table.hold();
+    table.setOwn(null);
+    table.click(4);
+    expect(table.own).not.toBeNull();
+    await release();
+    expect(table.selected).toEqual([4, 4]);
+  });
+});
+
+describe('a result that lands during a drag over new bars', () => {
+  it('leaves the drag as it is, and the selection it replaces to be replaced', async () => {
+    table = await ChartInTable.draw(COLUMNS.number);
+    table.click(0);
+    await table.settle();
+    table.drag(2, 4, { release: false });
+    table.setOther(5);
+    await table.settle();
+    expect(table.chart.brushState).toMatchObject({ active: true, committed: false });
+    table.move(table.x(5));
+    table.release(table.x(5));
+    expect(table.selected).toEqual([2, 5]);
+    expect(table.changes).toHaveLength(2);
+  });
+});
+
+describe('a drag that ends between two bars', () => {
+  it('is a click on the nearest, and nothing when let go off the chart', async () => {
+    table = await ChartInTable.draw('(i % 2)::INTEGER');
+    table.click(0);
+    await table.settle();
+    const [first, second] = table.chart.barPositions as [
+      { x: number; width: number },
+      { x: number; width: number },
+    ];
+    const gap = second.x - first.x - first.width;
+    expect(gap).toBeGreaterThan(8);
+    const from = second.x - gap / 2 + 1;
+    table.press(from);
+    table.move(from + 3.5);
+    table.release(from + 3.5, 300);
+    expect(table.selected).toEqual([0, 0]);
+    expect(table.changes).toHaveLength(1);
+
+    table.press(from);
+    table.move(from + 3.5);
+    table.release(from + 3.5);
+    expect(table.selected).toEqual([1, 1]);
+    expect(table.changes).toHaveLength(2);
+  });
+});
+
+describe('a press whose release never came, as after a context menu', () => {
+  it.each([
+    ['a slide', 1],
+    ['a drag over new bars', 2],
+  ])('%s: the next press starts from the selection in force', async (_, from) => {
+    table = await ChartInTable.draw(COLUMNS.number);
+    table.click(1);
+    await table.settle();
+    table.drag(from, 7, { release: false });
+    table.click(4);
+    expect(table.selected).toEqual([4, 4]);
+    expect(table.changes).toHaveLength(2);
+
+    await table.settle();
+    table.drag(from === 1 ? 4 : 2, 7, { release: false });
+    table.press(table.x(4));
+    table.release(table.x(4));
+    expect(table.selected).toEqual([4, 4]);
+    expect(table.changes).toHaveLength(2);
+  });
+});

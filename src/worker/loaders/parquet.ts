@@ -9,6 +9,7 @@ import { ROWID_COLUMN, type ColumnSchema } from '../../core/types';
 import { mapDuckDBType } from '../../data/SchemaDetector';
 import { getDatabase, getConnection } from '../duckdb';
 import {
+  checkColumnsInFile,
   describeSource,
   detectTemporalColumns,
   quoteIdentifier,
@@ -63,29 +64,6 @@ async function resetPrefetch(conn: AsyncDuckDBConnection): Promise<void> {
       // A failed reset leaves a setting that only affects file reads.
     }
   }
-}
-
-/**
- * Reject a column list that names a column twice, or one the file lacks,
- * before DuckDB's binder sees it: the binder matches names whatever their
- * case, and would load a file's `Fare` as `fare` when asked for `fare`.
- */
-function checkColumnsInFile(names: readonly string[], columns: readonly string[]): void {
-  if (new Set(columns).size !== columns.length) {
-    throw invalidOptionError('parquet.columns', 'Parquet columns name a column more than once');
-  }
-  const inFile = new Set(names);
-  const missing = columns.filter((c) => !inFile.has(c));
-  if (missing.length === 0) return;
-  const byLowerCase = new Map(names.map((name) => [name.toLowerCase(), name]));
-  const listed = missing.map((c) => {
-    const near = byLowerCase.get(c.toLowerCase());
-    return near ? `"${c}" (the file has "${near}")` : `"${c}"`;
-  });
-  throw Object.assign(new Error(`Parquet columns not in the file: ${listed.join(', ')}`), {
-    code: 'LOAD_INVALID_OPTIONS',
-    details: { option: 'parquet.columns', missing },
-  });
 }
 
 /**
@@ -150,7 +128,12 @@ export async function loadParquet(
     // The columns to load, as a relation to read from.
     const projection = options.columns?.length ? options.columns : undefined;
     const byName = new Map(rows.map((row) => [String(row['column_name']), row]));
-    if (projection) checkColumnsInFile([...byName.keys()], projection);
+    if (projection) {
+      if (new Set(projection).size !== projection.length) {
+        throw invalidOptionError('parquet.columns', 'Parquet columns name a column more than once');
+      }
+      checkColumnsInFile('parquet.columns', 'Parquet columns', [...byName.keys()], projection);
+    }
     const projected = projection
       ? `(SELECT ${projection.map((c) => quoteIdentifier(c)).join(', ')} FROM ${relation})`
       : relation;

@@ -85,4 +85,38 @@ describe('load warnings', () => {
     });
     expect(events).toEqual(['loadComplete people']);
   });
+
+  it('reports title lines left out and short rows filled, one event each', async () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    table = await createDataTable({
+      container,
+      bridge: bridge(),
+      persistence: false,
+      visualizations: false,
+    });
+    const warnings: unknown[] = [];
+    table.on('warning', ({ code, message, details }) => warnings.push({ code, message, details }));
+
+    const text = ['Report 2024', 'id,n,v', '1,2,3', '4,5', '6,7,8', '9,10'].join('\n');
+    await table.loadData(new File([text], 'report.csv'), { tableName: 'report' });
+
+    expect(table.state.totalRows.get()).toBe(4);
+    expect(await table.actions.getColumnValues('v')).toEqual([3, null, 8, null]);
+    expect(warnings).toEqual([
+      {
+        code: 'LOAD_LINES_SKIPPED',
+        message:
+          'Left out the first line of the CSV, which does not fit the rows below. ' +
+          'Say how many lines to skip with sourceOptions.csv.skip, 0 for none.',
+        details: { tableName: 'report', lines: 1 },
+      },
+      {
+        code: 'LOAD_ROWS_PADDED',
+        message:
+          '2 rows of the CSV have fewer fields than others. The fields missing at the end are null.',
+        details: { tableName: 'report', rows: 2 },
+      },
+    ]);
+  });
 });

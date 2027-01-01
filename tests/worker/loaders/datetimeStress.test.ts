@@ -156,9 +156,21 @@ describe('datetime-stress-tests fixture — type inference', () => {
       expect(types['str_date_compact']).toBe('integer');
     });
 
-    it('ambig_date column stays as VARCHAR (loader does NOT guess US vs EU)', () => {
+    it('ambig_date column stays as VARCHAR (loader does NOT guess US vs EU)', async () => {
       const types = typesMap(result);
       expect(types['ambig_date']).toBe('string');
+
+      // DuckDB reads one date format per file, which the ISO columns claim
+      // here. In a file of its own, the column has DuckDB guess.
+      const values = await harness.conn.query(
+        `SELECT ambig_date AS v FROM "${table}" ORDER BY __rowid__`,
+      );
+      const texts = values.toArray().map((row) => String(row.toJSON().v));
+      const alone = tn('ambiguous');
+      const own = await loadCSV(['ambig_date', ...texts].join('\n'), { tableName: alone }, ctx());
+      expect(typesMap(own)['ambig_date']).toBe('string');
+      const first = await harness.conn.query(`SELECT ambig_date AS v FROM "${alone}" LIMIT 1`);
+      expect(first.toArray()[0]!.toJSON().v).toBe(texts[0]);
     });
 
     it('all_nulls is accepted as a valid empty column', () => {

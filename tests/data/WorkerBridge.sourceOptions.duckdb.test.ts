@@ -150,19 +150,20 @@ describe('WorkerBridge.loadData — source options end to end', () => {
       ]);
     });
 
-    it('detects types from every row with a sample size of -1', async () => {
-      // DuckDB samples 20,480 rows by default, types `n` as BIGINT and then
-      // fails on the text at the end.
+    it('detects types from every row, or from as many as `sampleSize` says', async () => {
       const lines = ['n', ...Array.from({ length: 30_000 }, (_, i) => String(i)), 'x'];
       const csv = lines.join('\n');
 
-      const failed = await loadError(csv, { format: 'csv' });
+      for (const options of [undefined, { sampleSize: -1 }]) {
+        const result = await load(csv, { format: 'csv', csv: options });
+        expect(result.rowCount).toBe(30_001);
+        expect(result.schema.find((c) => c.name === 'n')?.originalType).toBe('VARCHAR');
+      }
+
+      // A sample ends before the text at the end, and the load fails on it.
+      const failed = await loadError(csv, { format: 'csv', csv: { sampleSize: 20_480 } });
       expect(failed.code).toBe('LOAD_PARSE_FAILED');
       expect(failed.message).toMatch(/Could not convert string "x"/);
-
-      const result = await load(csv, { format: 'csv', csv: { sampleSize: -1 } });
-      expect(result.rowCount).toBe(30_001);
-      expect(result.schema.find((c) => c.name === 'n')?.originalType).toBe('VARCHAR');
     }, 30_000);
   });
 
@@ -308,6 +309,45 @@ describe('WorkerBridge.loadData — source options end to end', () => {
       expect(error.message).toBe(
         'Parquet columns not in the file: "fare" (the file has "Fare"), "nope"',
       );
+    });
+  });
+
+  describe('column types', () => {
+    const sources = [
+      ['csv', 'Id,d\n89014103211118510720,03/04/2024\n'],
+      ['json', '[{"Id":89014103211118510720,"d":"03/04/2024"}]'],
+    ] as const;
+
+    it.each(sources)(
+      'reads the columns of a %s source as the types given',
+      async (format, text) => {
+        const options = { types: { Id: 'VARCHAR', d: 'date' }, dateFormat: '%m/%d/%Y' };
+        const result = await load(text, { format, [format]: options });
+        expect(result.schema.map((c) => c.originalType)).toEqual(['BIGINT', 'VARCHAR', 'DATE']);
+        const loaded = await harness.conn.query(
+          `SELECT Id, CAST(d AS VARCHAR) AS d FROM "${result.tableName}"`,
+        );
+        expect(loaded.toArray()[0]?.toJSON()).toEqual({
+          Id: '89014103211118510720',
+          d: '2024-03-04',
+        });
+      },
+    );
+
+    it.each(sources)('names those a %s source lacks', async (format, text) => {
+      const types = { id: 'VARCHAR', d: 'VARCHAR', nope: 'DATE' };
+      const error = await loadError(text, { format, [format]: { types } });
+      expect(error.code).toBe('LOAD_INVALID_OPTIONS');
+      expect(error.details).toMatchObject({ option: `${format}.types`, missing: ['id', 'nope'] });
+      expect(error.message).toBe(
+        `Columns of ${format}.types not in the file: "id" (the file has "Id"), "nope"`,
+      );
+    });
+
+    it.each(sources)('fails a %s load with a value that does not convert', async (format, text) => {
+      const error = await loadError(text, { format, [format]: { types: { d: 'DATE' } } });
+      expect(error.code).toBe('LOAD_PARSE_FAILED');
+      expect(error.message).toContain(`sourceOptions.${format}.dateFormat`);
     });
   });
 

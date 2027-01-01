@@ -85,6 +85,10 @@ const ALLOWLISTED_LITERAL_CODES = new Set<string>([
   // A load read a file that is not UTF-8 in an encoding it guessed.
   // Documented in the "Warning events" table.
   'LOAD_ENCODING_GUESSED',
+  // A CSV load left out title lines, or filled short rows. Documented in the
+  // "Warning events" table.
+  'LOAD_LINES_SKIPPED',
+  'LOAD_ROWS_PADDED',
 ]);
 
 // ---------------------------------------------------------------------------

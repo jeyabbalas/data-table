@@ -22,10 +22,13 @@ import {
 } from './common';
 import {
   datedColumns,
+  dialectWarnings,
+  findDialect,
+  headLines,
   readCSV,
   readCSVAsText,
   readCSVUnaided,
-  sniffCSV,
+  unifyLineEnds,
   type CSVDialect,
 } from './csvDialect';
 import { checkDateFormats, columnsInFormats, uncertainDates, type DateFormats } from './dates';
@@ -88,6 +91,9 @@ export async function loadCSV(
 
   const { bytes, warnings } = textBytes(data, 'csv', options);
 
+  // Before DuckDB takes the bytes over.
+  const lines = headLines(bytes);
+
   // Register file with DuckDB's virtual filesystem
   const fileName = sourceFileName('csv');
   await db.registerFileBuffer(fileName, bytes);
@@ -123,12 +129,9 @@ export async function loadCSV(
       if (n !== -1) sample.push(`sample_size = ${n}`);
     }
 
-    if (options.skip) {
-      const n = Number(options.skip);
-      if (!Number.isInteger(n) || n < 0) {
-        throw invalidOptionError('csv.skip', 'CSV skip must be a non-negative integer');
-      }
-      csvOptions.push(`skip = ${n}`);
+    const skip = options.skip === undefined ? undefined : Number(options.skip);
+    if (skip !== undefined && (!Number.isInteger(skip) || skip < 0)) {
+      throw invalidOptionError('csv.skip', 'CSV skip must be a non-negative integer');
     }
 
     const nullValues: string[] = [];
@@ -148,13 +151,22 @@ export async function loadCSV(
 
     await checkDateFormats(conn, 'csv', options);
 
-    const dialect = await sniffCSV(conn, fileName, [
-      ...csvOptions,
-      ...(sample.length > 0 ? sample : ['sample_size = -1']),
-    ]);
+    const find = () =>
+      findDialect(
+        { db, conn },
+        fileName,
+        [...csvOptions, ...(sample.length > 0 ? sample : ['sample_size = -1'])],
+        skip,
+        lines,
+      );
+    const dialect = (await find()) ?? ((await unifyLineEnds(db, fileName)) ? await find() : null);
     const relation = dialect
       ? await readTypedCSV(conn, fileName, dialect, nullValues, options, sample.length > 0)
-      : await readCSVUnaided(conn, fileName, [...csvOptions, ...sample]);
+      : await readCSVUnaided(conn, fileName, [
+          ...csvOptions,
+          ...(skip === undefined ? [] : [`skip = ${skip}`]),
+          ...sample,
+        ]);
 
     // Inject a synthetic __rowid__ as the first column of a new table.
     // DuckDB silently aliases a duplicate column name in the projection
@@ -165,6 +177,10 @@ export async function loadCSV(
     const source = await describeSource(conn, relation);
     if (source.rows.some((row) => String(row.column_name) === ROWID_COLUMN)) {
       throw makeReservedColumnError();
+    }
+
+    if (dialect) {
+      warnings.push(...(await dialectWarnings(conn, fileName, dialect, lines, skip !== undefined)));
     }
 
     const tbl = quoteIdentifier(tableName);

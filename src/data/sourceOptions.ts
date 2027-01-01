@@ -22,7 +22,11 @@ export interface CSVSourceOptions {
    * to 0, or fails the load if it does not convert.
    */
   sampleSize?: number | undefined;
-  /** Lines to skip at the start of the file, before the header. Default: 0. */
+  /**
+   * Lines to skip at the start of the file, before the header; 0 for none.
+   * Default: detected, with a `LOAD_LINES_SKIPPED` warning for lines left out
+   * that are neither blank nor a `#` comment.
+   */
   skip?: number | undefined;
   /**
    * Field values read as NULL. They replace DuckDB's default, under which
@@ -149,7 +153,13 @@ export interface SourceOptions {
  * emits each as a `warning` event.
  */
 export interface LoadWarning {
-  /** `'LOAD_ENCODING_GUESSED'`: `details.encoding` names the encoding used. */
+  /**
+   * - `'LOAD_ENCODING_GUESSED'`: `details.encoding` names the encoding used.
+   * - `'LOAD_LINES_SKIPPED'`: `details.lines` counts the lines above the table
+   *   in a CSV that were left out.
+   * - `'LOAD_ROWS_PADDED'`: `details.rows` counts the rows of a CSV that have
+   *   fewer fields than others, and NULL for the missing ones.
+   */
   code: string;
   message: string;
   details: Record<string, unknown>;

@@ -151,7 +151,7 @@ one object can go with sources of any format.
 | ---------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `csv.delimiter`        | detected        | The one character between fields; not a line break or NUL.                                                                            |
 | `csv.header`           | detected        | Whether the first row names the columns. Without one, they are `column0`, `column1`, …, or `column00`, `column01`, … from 10 columns. |
-| `csv.skip`             | `0`             | Lines to skip before the header, such as a title line.                                                                                |
+| `csv.skip`             | detected        | Lines to skip before the header, such as title lines; `0` for none. See [Uneven CSV files](#uneven-csv-files).                        |
 | `csv.nullValues`       | `['']`          | Field values read as `null`. They replace the default: include `''` to keep empty fields `null`.                                      |
 | `csv.sampleSize`       | every row       | Rows DuckDB reads to detect the dialect and the column types, such as `20_480`. Fewer load faster; see below.                         |
 | `csv.dateFormat`       | ISO, or certain | The form of the file's dates, such as `'%m/%d/%Y'`. See [Dates in other forms](#dates-in-other-forms).                                |
@@ -204,6 +204,34 @@ the case differs.
   `WorkerBridge`, and every load sets it, to UTC unless given. A name DuckDB
   does not know rejects the load with `LOAD_INVALID_TIMEZONE`, listing the
   zones it suggests, and the table keeps the data it had.
+
+### Uneven CSV files
+
+Hand-made and exported CSVs are not always even. The loader keeps what such a
+file holds, and the table emits a `warning` where it had to decide:
+
+- **Rows of different lengths.** The fields a short row lacks are `null`, and
+  columns the header does not name are `column2`, `column3`, …. The warning is
+  `LOAD_ROWS_PADDED`, with the number of short rows in `details.rows`.
+- **Lines above the table**, such as a title and a date, are left out. The
+  warning is `LOAD_LINES_SKIPPED`, with their number in `details.lines`. Blank
+  lines and `#` comments bring none. Set `csv.skip` to say how many lines to
+  skip, `0` for none; then nothing is guessed and no warning comes.
+- **A header shorter than every row** is one of those lines: R's
+  `write.table()` writes row names without a name for their column, so it is
+  not certain which columns the names belong to. They are `column0`,
+  `column1`, … instead.
+- **Windows and Unix line ends in one file** are read alike.
+
+```ts
+table.on('warning', ({ code, message }) => {
+  if (code === 'LOAD_LINES_SKIPPED' || code === 'LOAD_ROWS_PADDED') showNotice(message);
+});
+```
+
+Two kinds of file stay as they are: one column of text with commas in it loads
+as one column, and a row longer than all of the first 2,000 or so fails the
+load, with an error that names its line.
 
 ### Text in other encodings
 
@@ -443,8 +471,8 @@ takes such dates as dates only when the file itself says which they are:
   reads every row and no other order does. One `03/25/2024` settles the whole
   column. In monthly data, all on the first, no row does, and the column stays
   text. So does a month-first column whose first day above 12 comes after
-  about 2,000 rows: DuckDB has settled on day first by then. Two-digit years have three orders to tell
-  apart, as `14/02/24` may start with its year.
+  about 2,000 rows: DuckDB has settled on day first by then. Two-digit years
+  have three orders to tell apart, as `14/02/24` may start with its year.
 - **In JSON**, they always stay text, inside lists and objects too.
 
 Say what the form is, and they load as dates:

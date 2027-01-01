@@ -222,6 +222,8 @@ practice:
 | `PERSISTENCE_UNAVAILABLE`     | IndexedDB isn't usable (private browsing, blocked storage)                                                                    | Inform the user; session won't persist                                                                                    |
 | `DERIVED_COLUMN_NOT_RESTORED` | A reload, an undo or a redo could not rebuild a derived column, and went on without it. `details`: `{ column, reason, code }` | Tell the user which column is gone and why; keep its expression if it matters                                             |
 | `LOAD_ENCODING_GUESSED`       | A CSV or JSON file was not UTF-8, and its encoding was guessed. `details`: `{ tableName, encoding }`                          | Let the user check the text, and load again with [the encoding](./loading-data.md#text-in-other-encodings) if it is wrong |
+| `LOAD_LINES_SKIPPED`          | Lines above the table in a CSV, such as a title, were left out. `details`: `{ tableName, lines }`                             | Show it, or set [`csv.skip`](./loading-data.md#uneven-csv-files) to the lines to skip, `0` for none                       |
+| `LOAD_ROWS_PADDED`            | Some rows of a CSV have fewer fields than others; those missing are `null`. `details`: `{ tableName, rows }`                  | Show it, as such a file is often cut short or misses a quote                                                              |
 
 ```ts
 table.on('warning', ({ code, message }) => {

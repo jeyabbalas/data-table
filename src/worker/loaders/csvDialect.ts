@@ -8,8 +8,9 @@
  * hands it the answer.
  */
 
-import type { AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
-import { sqlString } from './common';
+import type { AsyncDuckDB, AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
+import type { LoadWarning } from '../../data/sourceOptions';
+import { dropSourceFile, quoteIdentifier, sqlString, type LoaderContext } from './common';
 import type { DatedColumn } from './dates';
 
 /** How one file is read, as `sniff_csv` finds it. */
@@ -29,6 +30,8 @@ export interface CSVDialect {
   /** The one form of dates, and the one of timestamps, that DuckDB reads in a file. */
   dateFormat: string | null;
   timestampFormat: string | null;
+  /** Whether rows shorter than the others are filled with NULLs. */
+  padded: boolean;
 }
 
 /**
@@ -77,7 +80,223 @@ export async function sniffCSV(
     })),
     dateFormat: text(row['DateFormat']),
     timestampFormat: text(row['TimestampFormat']),
+    padded: options.includes(PADDING),
   };
+}
+
+/** The option of `read_csv` that fills short rows. */
+const PADDING = 'null_padding = true';
+
+/** The most lines above a table that are taken for titles when its rows are uneven. */
+const TITLE_LINES = 20;
+
+/** How much of a file {@link headLines} takes. */
+const HEAD_BYTES = 1 << 20;
+
+/** The first lines of a file, as far as they say how its rows are laid out. */
+export function headLines(bytes: Uint8Array): string[] {
+  return new TextDecoder().decode(bytes.subarray(0, HEAD_BYTES)).split(/\r\n|\n|\r/);
+}
+
+/** How many fields a line has, going by `dialect`. */
+function fieldCount(line: string, { delimiter, quote }: CSVDialect): number {
+  const quoted = quote === "'" ? /'[^']*('|$)/g : /"[^"]*("|$)/g;
+  return line.replace(quoted, '').split(delimiter).length;
+}
+
+/** The rows that `lines` hold: a line break inside quotes ends none. */
+function records(lines: readonly string[], { quote }: CSVDialect): string[] {
+  if (quote === '') return [...lines];
+  const rows: string[] = [];
+  let open = false;
+  for (const line of lines) {
+    if (open) rows[rows.length - 1] += `\n${line}`;
+    else rows.push(line);
+    if (line.split(quote).length % 2 === 0) open = !open;
+  }
+  return rows;
+}
+
+/** Whether a line above the table is neither blank nor a `#` comment. */
+function saysSomething(line: string): boolean {
+  return line.trim() !== '' && !line.startsWith('#');
+}
+
+/** Where line `n` of a file starts, counting from 0. */
+function lineStart(bytes: Uint8Array, n: number): number {
+  let i = 0;
+  for (let line = 0; line < n && i < bytes.length; i++) {
+    if (bytes[i] === 0x0a || (bytes[i] === 0x0d && bytes[i + 1] !== 0x0a)) line++;
+  }
+  return i;
+}
+
+/**
+ * {@link sniffCSV} with short rows filled up, from line `skip` on.
+ *
+ * Told to skip lines, DuckDB finds no table whose first rows are the short
+ * ones, so it gets a copy of the file without these lines.
+ */
+async function sniffPadded(
+  { db, conn }: Required<LoaderContext>,
+  fileName: string,
+  options: readonly string[],
+  skip: number,
+): Promise<CSVDialect | null> {
+  if (skip === 0) return sniffCSV(conn, fileName, [...options, PADDING]);
+  const rest = `${fileName}.rest`;
+  try {
+    const bytes = await db.copyFileToBuffer(fileName);
+    await db.registerFileBuffer(rest, bytes.subarray(lineStart(bytes, skip)));
+    const dialect = await sniffCSV(conn, rest, [...options, PADDING]);
+    return dialect && { ...dialect, skip: dialect.skip + skip };
+  } catch {
+    // No room for the copy.
+    return null;
+  } finally {
+    await dropSourceFile(db, rest);
+  }
+}
+
+/**
+ * Find out how to read a file whose rows may differ in length.
+ *
+ * {@link sniffCSV} alone drops the rows above a longer one, as if they were
+ * titles, and puts a file with one short row into a single text column, or
+ * finds no way to read it. Then it looks again with the short rows filled up,
+ * and that answer is taken where the file bears it out.
+ *
+ * @param options - What the app says of the file, as options of `read_csv`.
+ * @param skip - How many lines the app has the loader skip, if it says.
+ * @param lines - The file's {@link headLines}.
+ */
+export async function findDialect(
+  context: Required<LoaderContext>,
+  fileName: string,
+  options: readonly string[],
+  skip: number | undefined,
+  lines: readonly string[],
+): Promise<CSVDialect | null> {
+  const plain = await sniffCSV(
+    context.conn,
+    fileName,
+    skip === undefined ? options : [...options, `skip = ${skip}`],
+  );
+  const dropped =
+    plain && skip === undefined ? lines.slice(0, plain.skip).filter(saysSomething) : [];
+  const oneText = plain?.columns.length === 1 && plain.columns[0]!.type === 'VARCHAR';
+  if (plain && !oneText && dropped.length === 0) return plain;
+
+  let padded = await sniffPadded(context, fileName, options, skip ?? 0);
+  if (padded && skip === undefined) {
+    // With padding, DuckDB takes a title for a short row, and the header for
+    // the next. The table starts with the first line of several fields.
+    const dialect = padded;
+    const first = lines.findIndex((line) => {
+      const fields = fieldCount(line, dialect);
+      return fields > 1 && (saysSomething(line) || fields === dialect.columns.length);
+    });
+    if (first > dialect.skip && first <= TITLE_LINES) {
+      padded = await sniffPadded(context, fileName, options, first);
+    }
+  }
+  if (!padded || padded.columns.length < 2) return plain;
+  if (!plain) return padded;
+
+  const isTyped = (c: { type: string }): boolean => c.type !== 'VARCHAR';
+  if (oneText) {
+    // A table, or one column of text with commas in it? In a table, most
+    // rows have the same number of fields. And with a line above them that
+    // could be the name of the one column, some column is not text.
+    const counts = new Map<number, number>();
+    const rows = records(lines.slice(padded.skip), padded).filter((row) => row.trim() !== '');
+    for (const row of rows) {
+      const fields = fieldCount(row, padded);
+      counts.set(fields, (counts.get(fields) ?? 0) + 1);
+    }
+    const [fields, count] = [...counts].reduce((a, b) => (b[1] > a[1] ? b : a), [0, 0]);
+    const titled = lines.slice(0, padded.skip).some(saysSomething);
+    const isTable =
+      fields > 1 && count * 2 >= rows.length && (!titled || padded.columns.some(isTyped));
+    return isTable ? padded : plain;
+  }
+
+  // Short rows above longer ones, or a header, or a block of names and values
+  // above a table? A header alone that is short names no column for certain:
+  // R writes one without a name for the first. And a block turns the columns
+  // of numbers below it into text. Where all is text, only its length tells.
+  const above = dropped.filter((line) => fieldCount(line, plain) > 1).length;
+  const rowsLost = plain.columns.some(isTyped)
+    ? above > 1 && !plain.columns.some((c, i) => isTyped(c) && !isTyped(padded.columns[i] ?? c))
+    : above > TITLE_LINES;
+  return rowsLost ? padded : plain;
+}
+
+/**
+ * Give a file that mixes Windows and Unix line ends the Unix ones throughout,
+ * as no option has DuckDB read both. The file is in memory twice meanwhile.
+ *
+ * @returns Whether the file had both.
+ */
+export async function unifyLineEnds(db: AsyncDuckDB, fileName: string): Promise<boolean> {
+  const bytes = await db.copyFileToBuffer(fileName);
+  let length = 0;
+  let windows = false;
+  let unix = false;
+  for (let i = 0; i < bytes.length; i++) {
+    const byte = bytes[i]!;
+    if (byte === 0x0d && bytes[i + 1] === 0x0a) {
+      windows = true;
+      continue;
+    }
+    if (byte === 0x0a && bytes[i - 1] !== 0x0d) unix = true;
+    bytes[length++] = byte;
+  }
+  if (!windows || !unix) return false;
+  await db.dropFile(fileName);
+  await db.registerFileBuffer(fileName, bytes.subarray(0, length));
+  return true;
+}
+
+/**
+ * What the app may want to know about a file read as `dialect` says: lines
+ * left out that it did not ask to skip, and rows that were filled.
+ */
+export async function dialectWarnings(
+  conn: AsyncDuckDBConnection,
+  fileName: string,
+  dialect: CSVDialect,
+  lines: readonly string[],
+  skipGiven: boolean,
+): Promise<LoadWarning[]> {
+  const warnings: LoadWarning[] = [];
+  const { skip, columns, padded } = dialect;
+  if (!skipGiven && lines.slice(0, skip).some(saysSomething)) {
+    warnings.push({
+      code: 'LOAD_LINES_SKIPPED',
+      message:
+        `Left out the first ${skip === 1 ? 'line' : `${skip} lines`} of the CSV, which ${skip === 1 ? 'does' : 'do'} not fit the rows below. ` +
+        'Say how many lines to skip with sourceOptions.csv.skip, 0 for none.',
+      details: { lines: skip },
+    });
+  }
+  if (padded) {
+    // Read so that no field is NULL for what it holds, a missing one is.
+    const text = readCSVAsText(fileName, dialect, ["nullstr = '\u0001'"]);
+    const last = quoteIdentifier(columns[columns.length - 1]!.name);
+    const result = await conn.query(
+      `SELECT count(*)::DOUBLE AS n FROM ${text} WHERE ${last} IS NULL`,
+    );
+    const rows = Number(result.toArray()[0]?.toJSON()['n'] ?? 0);
+    if (rows > 0) {
+      warnings.push({
+        code: 'LOAD_ROWS_PADDED',
+        message: `${rows === 1 ? 'One row of the CSV has' : `${rows} rows of the CSV have`} fewer fields than others. The fields missing at the end are null.`,
+        details: { rows },
+      });
+    }
+  }
+  return warnings;
 }
 
 /**
@@ -113,6 +332,8 @@ export function readCSV(
     `columns = {${columns.map((c) => `${sqlString(c.name)}: ${sqlString(c.type)}`).join(', ')}}`,
     ...formatOption('dateformat', dialect.dateFormat),
     ...formatOption('timestampformat', dialect.timestampFormat),
+    // Read in parallel, a padded file must not have line breaks in quotes.
+    ...(dialect.padded ? [PADDING, 'parallel = false'] : []),
     ...options,
   ].join(', ')})`;
 }
@@ -144,7 +365,7 @@ export function datedColumns(dialect: CSVDialect): DatedColumn[] {
 
 /**
  * SQL that reads a file the way DuckDB does by itself: for its error, once
- * {@link sniffCSV} found no way to read the file.
+ * {@link findDialect} found no way to read the file.
  *
  * Types and lines are DuckDB's to find again, from a sample. A row past the
  * sample that does not fit then fails the load, and the error names its line.

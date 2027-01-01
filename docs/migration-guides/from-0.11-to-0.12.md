@@ -86,7 +86,7 @@ dropped, which changed the time.
 **Who is affected.** Apps that load files of more than 20,480 rows, or CSV
 timestamps with offsets. A column
 that was `integer` can be `float` or `string`, and a JSON table can have one
-more column. Loads take longer: a CSV of 72 MiB and 10 columns took 1.0 s
+more column. Loads take longer: a CSV of 72 MiB and 10 columns took 1.1 s
 where it took 0.3 s, one of 67 MiB and 200 columns 1.0 s where it took 0.8 s.
 
 **Why.** The values were changed without a sign.

@@ -22,18 +22,18 @@
  * Current baseline (brotli, re-measured on 2026-12-31, under Vite 8.3.8,
  * whose rolldown, like rolldown 1.0.1 before it, inlines the shared
  * ModalHost code into each modal consumer):
- *   root entry · ESM               10.93 kB   →  12.1 kB cap (10.7 %)
- *   advanced entry · ESM            2.12 kB   →   2.25 kB cap (6.1 %)
+ *   root entry · ESM               11.08 kB   →  12.1 kB cap (9.2 %)
+ *   advanced entry · ESM            2.09 kB   →   2.25 kB cap (7.7 %)
  *   stylesheet                      9.14 kB   →   9.45 kB cap (3.4 %)
- *   worker script                  50.33 kB   →  52.9 kB cap (5.1 %)
- *   shared chunk                  123.11 kB   → 126 kB   cap (2.3 %)
- *   lazy SQLFilterModal chunk       2.55 kB   →   2.6 kB cap (2.0 %)
+ *   worker script                  55.57 kB   →  58 kB   cap (4.4 %)
+ *   shared chunk                  124.06 kB   → 126 kB   cap (1.6 %)
+ *   lazy SQLFilterModal chunk       2.53 kB   →   2.6 kB cap (2.8 %)
  *   lazy DerivedColumnModal         3.84 kB   →   3.95 kB cap (2.9 %)
- *   lazy DerivedColumnEditPanel     3.20 kB   →   3.3 kB cap (3.1 %)
+ *   lazy DerivedColumnEditPanel     3.19 kB   →   3.3 kB cap (3.4 %)
  *   lazy FilterPresetPanel          2.97 kB   →   3.1 kB cap (4.4 %)
  *   lazy CodeMirror editor          5.25 kB   →   5.5 kB cap (4.8 %)
  *   lazy extractExpression chunk    2.78 kB   →   2.95 kB cap (6.1 %)
- *   lazy ValueInspector chunk       8.41 kB   →   8.9 kB cap (5.8 %)
+ *   lazy ValueInspector chunk       8.43 kB   →   8.9 kB cap (5.6 %)
  *   lazy ExtractColumnPanel chunk   4.96 kB   →   5.3 kB cap (6.9 %)
  *   lazy TreeView chunk             2.80 kB   →   2.85 kB cap (1.8 %)
  *   lazy AnnotationNavigator chunk  4.79 kB   →   5.0 kB cap (4.4 %)
@@ -153,7 +153,11 @@
  * Worker history. No budget measured it until 2026-12-30, at 50.33 kB: the
  * library's half that runs beside DuckDB, with DuckDB-WASM's JavaScript built
  * in. An update of `@duckdb/duckdb-wasm` moves it. `dist/worker.js` is the
- * same script under a fixed name, so one budget covers both.
+ * same script under a fixed name, so one budget covers both. Reading text in
+ * other encodings took it to 51.49 kB. Column types from every row, dates
+ * read only in an order that is certain or given, rows of different lengths,
+ * and the types an app gives took it to 55.57 kB, and the cap from 52.9 to
+ * 58 kB.
  *
  * AnnotatedRowsTable chunk history. New with the annotated-rows filter, at
  * 2.25 kB: the DuckDB table of a table's annotated rows, kept current with
@@ -258,7 +262,7 @@ module.exports = [
   {
     name: 'worker script (dist/assets/worker-*.js)',
     path: 'dist/assets/worker-*.js',
-    limit: '52.9 kB',
+    limit: '58 kB',
   },
   {
     name: 'shared chunk, loaded with the root entry · ESM',

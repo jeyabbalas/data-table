@@ -20,6 +20,7 @@ import { DateHistogram } from '@/visualizations/histogram/DateHistogram';
 import { Histogram } from '@/visualizations/histogram/Histogram';
 import { IntervalHistogram } from '@/visualizations/histogram/IntervalHistogram';
 import { TimeHistogram } from '@/visualizations/histogram/TimeHistogram';
+import { ValueCounts } from '@/visualizations/valuecounts/ValueCounts';
 
 import { bridge, harness } from './everyBar';
 
@@ -34,6 +35,8 @@ interface Inside {
   data: { bins: { count: number }[]; nullCount: number } | null;
   backgroundData: { bins: { count: number }[] } | null;
   barPositions: { x: number; width: number }[];
+  /** The bars of a category chart, its nulls and "Other" among them. */
+  segmentPositions?: { x: number; width: number }[];
   nullBarArea: { x: number; width: number };
   brushState: {
     active: boolean;
@@ -63,6 +66,8 @@ const CHARTS = {
   timestamp: DateHistogram,
   time: TimeHistogram,
   interval: IntervalHistogram,
+  string: ValueCounts,
+  boolean: ValueCounts,
 };
 
 export class ChartInTable {
@@ -84,22 +89,22 @@ export class ChartInTable {
   /** Draw the chart of `value`, a SQL expression of `i`, beside `other`, `i % 7`. */
   static async draw(
     value: string,
-    { nulls = false, rows = 1500, where = 'TRUE' } = {},
+    { nulls = false, rows = 1500, where = 'TRUE', width = WIDTH } = {},
   ): Promise<ChartInTable> {
     const v = nulls ? `CASE WHEN i % 10 = 9 THEN NULL ELSE ${value} END` : value;
     await harness.conn.query(
       `CREATE OR REPLACE TABLE t AS SELECT ${v} AS v, i % 7 AS other FROM range(${rows}) r(i) WHERE ${where}`,
     );
     const table = new ChartInTable();
-    await table.mount();
+    await table.mount(width);
     return table;
   }
 
-  private async mount(): Promise<void> {
+  private async mount(width: number): Promise<void> {
     vi.spyOn(Date, 'now').mockImplementation(() => this.now);
     const container = document.createElement('div');
     container.getBoundingClientRect = () =>
-      ({ width: WIDTH, height: HEIGHT, top: 0, left: 0, right: WIDTH, bottom: HEIGHT }) as DOMRect;
+      ({ width, height: HEIGHT, top: 0, left: 0, right: width, bottom: HEIGHT }) as DOMRect;
     document.body.replaceChildren(container);
     const [described] = await bridge.query<{ column_type: string }>('DESCRIBE t');
     const originalType = described!.column_type;
@@ -212,8 +217,8 @@ export class ChartInTable {
 
   /** The middle of a bar, or of the null bar. */
   x(bar: number | 'nulls'): number {
-    const { x, width } =
-      bar === 'nulls' ? this.chart.nullBarArea : this.chart.barPositions.at(bar)!;
+    const { barPositions, segmentPositions = barPositions, nullBarArea } = this.chart;
+    const { x, width } = bar === 'nulls' ? nullBarArea : segmentPositions.at(bar)!;
     return x + width / 2;
   }
 
@@ -227,18 +232,18 @@ export class ChartInTable {
   }
 
   /** Let go: over the chart a click follows, as in a browser. */
-  release(x: number, y = IN_BARS): void {
+  release(x: number, y = IN_BARS, ctrlKey = false): void {
     window.dispatchEvent(new MouseEvent('mouseup', { clientX: x, clientY: y }));
     if (x < 0 || x > WIDTH || y < 0 || y > HEIGHT) return;
-    this.canvas.dispatchEvent(new MouseEvent('click', { clientX: x, clientY: y }));
+    this.canvas.dispatchEvent(new MouseEvent('click', { clientX: x, clientY: y, ctrlKey }));
   }
 
   /** Press a bar and let go, `later` milliseconds after the last press. */
-  click(bar: number | 'nulls', later?: number): void {
+  click(bar: number | 'nulls', later?: number, ctrlKey = false): void {
     const x = this.x(bar);
     this.move(x);
     this.press(x, IN_BARS, later);
-    this.release(x);
+    this.release(x, IN_BARS, ctrlKey);
   }
 
   /** Press one bar, pull to another in steps, and let go there unless `hold` is set. */
@@ -250,7 +255,9 @@ export class ChartInTable {
     if (release) this.release(b);
   }
 
-  destroy(): void {
+  /** Once nothing is being read, so that the next test can have the table. */
+  async destroy(): Promise<void> {
+    await this.settle();
     this.chart.destroy();
     vi.mocked(Date.now).mockRestore?.();
     document.body.replaceChildren();

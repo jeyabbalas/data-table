@@ -42,12 +42,28 @@ The nested summary makes none.
 
 The filter a selection of bars makes keeps exactly the rows those bars show.
 The query that counts the bars compares each value with the same bounds, so
-nothing is rounded in one of the two places only. A bound that a JavaScript
-number would round, such as an id of 19 digits, is its digits as text:
+nothing is rounded in one of the two places only.
+
+On a column of whole numbers, an integer type or a `DECIMAL` without decimals,
+each bar holds as many numbers as the others, and its filter takes in the
+last one. Up to 15 numbers get a bar each. The last bar ends at the column's
+maximum, so it may hold fewer: of the days 1 to 31 in bars of three, it holds
+the 31 alone, and is lower for it.
+
+```ts
+// The bar "2 – 3" of a column of hours, 0 to 23:
+{ type: 'range', column: 'hour', min: 2, max: 3, maxInclusive: true }
+// A bar of one number:
+{ type: 'point', column: 'rating', value: 3 }
+```
+
+A bar of other numbers leaves its upper bound out, except the last one. A
+number that a JavaScript number would round, such as an id of 19 digits, is its
+digits as text:
 
 ```ts
 // The first bar of a column of 19-digit ids:
-{ type: 'range', column: 'id', min: '1728000612345678901', max: 1728066666666666800 }
+{ type: 'range', column: 'id', min: '1728000612345678901', max: '1728067238189300307', maxInclusive: true }
 // A bar of a column with at most five different ids:
 { type: 'point', column: 'id', value: '1790000000000000350' }
 ```

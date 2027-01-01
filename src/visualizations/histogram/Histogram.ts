@@ -29,6 +29,7 @@
  * @see ValueCounts for categorical columns
  */
 
+import { parseDuckDBType } from '../../core/duckdbType';
 import { DataTableError, QueryError } from '../../core/errors';
 import type { ColumnSchema, Filter } from '../../core/types';
 import type { RangeFilter } from '../../filters/FilterTypes';
@@ -107,6 +108,11 @@ function binBounds(bin: HistogramBin): [least: number | string, greatest: number
   return [bin.minValue ?? bin.x0, bin.maxValue ?? bin.x1];
 }
 
+/** Whether the bins from `first` to `last` hold one value between them. */
+function holdsOneValue(first: HistogramBin, last: HistogramBin): boolean {
+  return binBounds(first)[0] === binBounds(last)[1];
+}
+
 /** The smallest and largest value of some rows, or nulls when there is none. */
 type ValueRange = Pick<ColumnStats, 'min' | 'max'>;
 
@@ -146,6 +152,13 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
     return this.column.type !== 'integer' && this.column.type !== 'decimal';
   }
 
+  /** Whether this column holds whole numbers only, by its type. */
+  private get wholeNumbers(): boolean {
+    if (this.column.type !== 'decimal') return this.column.type === 'integer';
+    const type = parseDuckDBType(this.column.originalType ?? '');
+    return type.kind === 'scalar' && type.args[1] === '0';
+  }
+
   /**
    * Ensure initialData is cached (unfiltered fetch).
    * Returns immediately if already cached. Deduplicates concurrent calls.
@@ -166,6 +179,7 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
         [],
         bridge,
         this.checkFinite,
+        this.wholeNumbers,
       )
         .then((data) => {
           this.initialData = data;
@@ -202,7 +216,15 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
     if (initial.bins.length === 0) {
       const maxBins = this.options.maxBins ?? 15;
       return {
-        data: await fetchHistogramData(tableName, col, maxBins, filters, bridge, checkFinite),
+        data: await fetchHistogramData(
+          tableName,
+          col,
+          maxBins,
+          filters,
+          bridge,
+          checkFinite,
+          this.wholeNumbers,
+        ),
       };
     }
 
@@ -255,6 +277,7 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
           total: fgStats.count + fgStats.nullCount,
           isSingleValue: initial.isSingleValue,
           isDiscrete: false,
+          isWholeNumbers: initial.isWholeNumbers,
           median: fgStats.median,
           distinctCount: fgStats.distinctCount,
           nonFiniteCount: fgStats.nonFiniteCount,
@@ -311,6 +334,7 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
             allFilters,
             this.options.bridge,
             this.checkFinite,
+            this.wholeNumbers,
           ));
         if (seq !== this.fetchSequence || this.destroyed) return;
         this.data = fetched;
@@ -429,10 +453,7 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
     const bin = this.data.bins[binIndex];
     if (!bin) return '';
 
-    // Show single value without range for single-value or discrete columns
-    return this.data.isSingleValue || this.data.isDiscrete
-      ? formatAxisValue(bin.x0)
-      : `${formatAxisValue(bin.x0)} – ${formatAxisValue(bin.x1)}`;
+    return this.formatBrushRange(binIndex, binIndex);
   }
 
   /**
@@ -444,8 +465,11 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
     const endBin = this.data.bins[endIdx];
     if (!startBin || !endBin) return '';
 
-    // Show single value without range for single-value or discrete columns
-    return this.data.isSingleValue || this.data.isDiscrete
+    // Show single value without range for single-value or discrete columns,
+    // and for a bar of one whole number
+    return this.data.isSingleValue ||
+      this.data.isDiscrete ||
+      (this.data.isWholeNumbers && holdsOneValue(startBin, endBin))
       ? formatAxisValue(startBin.x0)
       : `${formatAxisValue(startBin.x0)} – ${formatAxisValue(endBin.x1)}`;
   }
@@ -482,15 +506,23 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
           });
         }
       } else {
-        // Continuous: use range filter
+        // Continuous: use range filter. Bars of whole numbers end at a number
+        // they hold, as the last bar of any column does.
         const isLastBin = endIdx === this.data.bins.length - 1;
-        this.options.onFilterChange?.({
-          column: this.column.name,
-          type: 'range',
-          min: binBounds(startBin)[0],
-          max: binBounds(endBin)[1],
-          ...(isLastBin && { maxInclusive: true }),
-        });
+        const [min] = binBounds(startBin);
+        const [, max] = binBounds(endBin);
+        const { name: column } = this.column;
+        this.options.onFilterChange?.(
+          this.data.isWholeNumbers && min === max
+            ? { column, type: 'point', value: min }
+            : {
+                column,
+                type: 'range',
+                min,
+                max,
+                ...((isLastBin || this.data.isWholeNumbers) && { maxInclusive: true }),
+              },
+        );
       }
     }
   }
@@ -515,7 +547,7 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
 
     switch (ownFilter.type) {
       case 'range':
-        this.syncBrushFromNumericRange(ownFilter, data.bins);
+        this.syncBrushFromNumericRange(ownFilter, data);
         break;
       case 'point': {
         // A value that is no number is on no bar, so none stays selected.
@@ -524,9 +556,9 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
         let found = false;
         for (let i = 0; i < data.bins.length; i++) {
           const [least, greatest] = binBounds(data.bins[i]!);
-          // A discrete bin holds its one value. A continuous one leaves its
-          // end out, except the last bin.
-          const closed = least === greatest || i === data.bins.length - 1;
+          // A discrete bin holds its one value, and one of whole numbers its
+          // last. A continuous one leaves its end out, except the last bin.
+          const closed = least === greatest || data.isWholeNumbers || i === data.bins.length - 1;
           const end = compareNumbers(value, greatest);
           if (compareNumbers(value, least) >= 0 && (closed ? end <= 0 : end < 0)) {
             this.setBrushFromBinRange(i, i);
@@ -585,7 +617,10 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
     }
   }
 
-  private syncBrushFromNumericRange(filter: RangeFilter, bins: HistogramBin[]): void {
+  private syncBrushFromNumericRange(
+    filter: RangeFilter,
+    { bins, isWholeNumbers = false }: HistogramData,
+  ): void {
     const min = numberOnAxis(filter.min);
     const max = numberOnAxis(filter.max);
     const filterMin = Number.isFinite(Number(min)) ? min : -Infinity;
@@ -596,7 +631,14 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
 
     for (let i = 0; i < bins.length; i++) {
       const [least, greatest] = binBounds(bins[i]!);
-      if (compareNumbers(greatest, filterMin) > 0 && compareNumbers(least, filterMax) < 0) {
+      const fromMin = compareNumbers(greatest, filterMin);
+      const toMax = compareNumbers(least, filterMax);
+      // A bar of whole numbers holds both its ends, so one that meets a bound
+      // the filter takes in has a number it keeps.
+      if (
+        (fromMin > 0 || (isWholeNumbers && fromMin === 0 && !filter.minExclusive)) &&
+        (toMax < 0 || (isWholeNumbers && toMax === 0 && filter.maxInclusive === true))
+      ) {
         if (startIdx === -1) startIdx = i;
         endIdx = i;
       }

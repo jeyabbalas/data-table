@@ -18,6 +18,9 @@ import { barIndexSQL } from './barSQL';
 // Re-export for backward compatibility
 export { filtersToWhereClause, formatSQLValue } from '../../filters/FilterSQL';
 
+/** The most bins a range of whole numbers gets to have one for each number */
+const ONE_NUMBER_BINS = 15;
+
 /** Maximum distinct values to use discrete binning (one bin per unique value) */
 const DISCRETE_BIN_THRESHOLD = 5;
 
@@ -31,7 +34,10 @@ const DISCRETE_BIN_THRESHOLD = 5;
 export interface HistogramBin {
   /** Lower bound of the bin (inclusive) */
   x0: number;
-  /** Upper bound of the bin (exclusive, except for last bin) */
+  /**
+   * Upper bound of the bin: exclusive, except for the last bin and where the
+   * data `isWholeNumbers`, whose bins end at the last number they hold
+   */
   x1: number;
   /** Number of values in this bin */
   count: number;
@@ -71,6 +77,13 @@ export interface HistogramData {
   isSingleValue: boolean;
   /** True when using discrete binning (one bin per unique value, ≤ threshold) */
   isDiscrete: boolean;
+  /**
+   * True when each bin holds the whole numbers from `x0` to `x1`, both
+   * included, and as many of them as the other bins; the last one ends at
+   * `max`. So for an integer column, or a DECIMAL without decimals, that is
+   * not discrete.
+   */
+  isWholeNumbers?: boolean | undefined;
   /** Approximate median of the finite values */
   median: number | null;
   /** Count of distinct finite values */
@@ -426,6 +439,41 @@ function equalBins(
 }
 
 /**
+ * Bins of a column of whole numbers: each holds as many of them as the others,
+ * as bins of 1.53 numbers would show peaks that are not in the data. About
+ * `numBins` of them, or one for each number when the range has few. Counted
+ * in `bigint`, as the ids of 19 digits are not exact as numbers.
+ *
+ * @param least - The least number of the column, or its digits
+ * @param greatest - The greatest one
+ */
+function wholeNumberBins(
+  least: number | string,
+  greatest: number | string,
+  numBins: number,
+  maxBins: number,
+): HistogramBin[] {
+  if (!Number.isFinite(numBins) || !(numBins >= 1)) return [];
+  const last = BigInt(greatest);
+  const numbers = last - BigInt(least) + 1n;
+  const wanted = BigInt(Math.floor(numBins));
+  const width =
+    numbers <= Math.min(maxBins, ONE_NUMBER_BINS) ? 1n : (numbers + wanted - 1n) / wanted;
+  const bins: HistogramBin[] = [];
+  for (let from = BigInt(least); from <= last; from += width) {
+    const to = from + width > last ? last : from + width - 1n;
+    bins.push({
+      x0: Number(from),
+      x1: Number(to),
+      count: 0,
+      minValue: digitsOf(`${from}`),
+      maxValue: digitsOf(`${to}`),
+    });
+  }
+  return bins;
+}
+
+/**
  * Count the rows of each of `bins`, which hold a range of values each, in
  * ascending order and without a gap. Gives the bins with their counts.
  *
@@ -559,6 +607,7 @@ export async function fetchDiscreteBins(
  * @param checkFinite - Leave out `NaN` and `±Infinity` (default). `false`
  *   skips the test on every row, for a column that cannot hold them
  *   (integer, DECIMAL), and gives a `nonFiniteCount` of 0.
+ * @param wholeNumbers - The column holds whole numbers only, by its type
  * @returns HistogramData with bins and metadata
  */
 export async function fetchHistogramData(
@@ -568,6 +617,7 @@ export async function fetchHistogramData(
   filters: Filter[],
   bridge: WorkerBridge,
   checkFinite = true,
+  wholeNumbers = false,
 ): Promise<HistogramData> {
   try {
     // Step 1: Fetch column statistics
@@ -600,7 +650,8 @@ export async function fetchHistogramData(
     // Handle edge case: all same value (single value column). Two ids of 19
     // digits can be one number, and are two values.
     const least = stats.minValue ?? stats.min;
-    if (least === (stats.maxValue ?? stats.max)) {
+    const greatest = stats.maxValue ?? stats.max;
+    if (least === greatest) {
       return {
         bins: [discreteBin(least, finiteCount)],
         nullCount: stats.nullCount,
@@ -646,7 +697,9 @@ export async function fetchHistogramData(
     // split takes one: a few subnormal steps, whose bin width rounds to 0, or
     // values that differ past the digits of a number.
     const { min, max, minValue, maxValue } = stats;
-    const equal = equalBins(min, max, actualBins, stats);
+    const equal = wholeNumbers
+      ? wholeNumberBins(least, greatest, actualBins, maxBinsValue)
+      : equalBins(min, max, actualBins, stats);
     const bins = await countHistogramBins(
       tableName,
       column,
@@ -664,6 +717,7 @@ export async function fetchHistogramData(
       total: stats.count + stats.nullCount,
       isSingleValue: false,
       isDiscrete: false,
+      ...(wholeNumbers && equal.length > 0 && { isWholeNumbers: true }),
       median: stats.median,
       distinctCount: stats.distinctCount,
       nonFiniteCount,

@@ -496,6 +496,30 @@ built.
 If all derived columns are removed, the VIEW is dropped and `state.tableName`
 switches back to the base table.
 
+### How the VIEW reads vector columns
+
+The VIEW puts the stored values of a vector column beside the rows by position,
+the first value to the first row, which costs a query next to nothing. That is
+right while the base table's rows are as the load left them, and the library
+checks it before it does so. Should your own SQL change the table, the VIEW
+takes each value by its row's `__rowid__` instead, which is right whatever rows
+go, come or move, and slower: every query then matches all the stored values to
+their rows, also a query that reads no vector column.
+
+You do not need to do anything for this. Before a statement of yours through
+`bridge.query()` that is not a query runs, or a `bridge.loadData()`, the VIEW
+goes over to `__rowid__`. Half a second after the last one, the library looks at
+the base table again, and goes back to positions if every row is still in its
+place, as after an `UPDATE` of a column. After a `DELETE` or an `INSERT` it
+stays with `__rowid__`, and a row without a value shows `null`.
+
+While the VIEW goes by position, a second one, `__dt_rows_<baseTableName>__`,
+is there for the blocks of rows the grid reads as the user scrolls. Read
+`state.tableName`, not that one, which comes and goes. On a table of millions of
+rows, a query of your own for a range of `__rowid__` of a table with a vector
+column is slower than it is without one, 90 ms against 1 ms for 12 columns at 5
+million rows, as DuckDB reads the rows before it too.
+
 ## Reading derived state
 
 ```ts

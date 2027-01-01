@@ -238,6 +238,20 @@ function resolveBundleUrls(
 }
 
 /**
+ * Told of each statement and load of the app's own, through
+ * {@link WorkerBridge.query} or {@link WorkerBridge.loadData}, that may
+ * change a table. A query that only reads is none.
+ *
+ * @internal
+ */
+export interface OutsideWatcher {
+  /** One is about to be sent: what this sends at `'high'` priority runs before it. */
+  before(): void;
+  /** The last one sent has ended, failed or not. */
+  after(): void;
+}
+
+/**
  * Promise-based RPC layer between the main thread and the DuckDB Web Worker.
  *
  * `createDataTable()` constructs one internally. Construct your own and pass
@@ -271,6 +285,9 @@ export class WorkerBridge {
   private queryCache: QueryCache;
   /** See {@link dataVersion}. */
   private changesFromOutside = 0;
+  /** Statements and loads of the app that the worker has not answered yet. */
+  private outsideRunning = 0;
+  private outsideWatchers = new Set<OutsideWatcher>();
   private initializeTimeoutMs: number;
   private workerFactory?: (() => Worker) | undefined;
   private workerUrl?: string | URL | undefined;
@@ -599,7 +616,7 @@ export class WorkerBridge {
     if (!isSelect(sql)) {
       if (options?.own || isOtherRead(sql)) return send();
       if (changesRows(sql)) this.changesFromOutside++;
-      return this.emptyingCache(send);
+      return this.fromOutside(send);
     }
 
     if (options?.cache === false) return send();
@@ -629,6 +646,32 @@ export class WorkerBridge {
     } finally {
       this.queryCache.clear();
     }
+  }
+
+  /** {@link emptyingCache} for a statement or a load of the app, which its watchers are told of. */
+  private async fromOutside<T>(change: () => Promise<T>): Promise<T> {
+    this.outsideRunning++;
+    for (const watcher of [...this.outsideWatchers]) watcher.before();
+    try {
+      return await this.emptyingCache(change);
+    } finally {
+      if (--this.outsideRunning === 0) {
+        for (const watcher of [...this.outsideWatchers]) watcher.after();
+      }
+    }
+  }
+
+  /**
+   * Have `watcher` told of what the app sends that may change a table.
+   * Returns a function that ends it.
+   *
+   * @internal
+   */
+  watchOutside(watcher: OutsideWatcher): () => void {
+    this.outsideWatchers.add(watcher);
+    return () => {
+      this.outsideWatchers.delete(watcher);
+    };
   }
 
   /**
@@ -663,10 +706,11 @@ export class WorkerBridge {
     const sourceOptions: SourceOptions = { timezone, csv, json, parquet };
     validateSourceOptions(sourceOptions);
     const payload: LoadPayload = { data: source, format, tableName, charset, ...sourceOptions };
+    const load = () => this.sendMessage('load', payload, onProgress, signal);
     if (!own) this.changesFromOutside++;
-    const result = (await this.emptyingCache(() =>
-      this.sendMessage('load', payload, onProgress, signal),
-    )) as LoadDataResult;
+    const result = (await (own
+      ? this.emptyingCache(load)
+      : this.fromOutside(load))) as LoadDataResult;
 
     return {
       tableName: result.tableName,

@@ -97,7 +97,8 @@ bridge keep their tables and continue working.
   cleared its session or loaded other data: it drops the tables it left
   behind by name when it next loads or is destroyed.
 - **Derived columns are already namespaced per table.** The VIEW is
-  `__dt_view_<tableName>__`
+  `__dt_view_<tableName>__`, with `__dt_rows_<tableName>__` beside it while the
+  table has vector columns
   (`DerivedColumnManager` in
   [`src/derived/DerivedColumnManager.ts`](../../src/derived/DerivedColumnManager.ts)),
   and each table's vector columns get helper tables of their own, so adding,

@@ -30,7 +30,7 @@ import { columnNameKey, takenColumnName } from '../core/columnNames';
 import { ConfigurationError, DerivedColumnError } from '../core/errors';
 import type { ColumnSchema, DataType } from '../core/types';
 import { mapDuckDBType } from '../data/SchemaDetector';
-import type { WorkerBridge } from '../data/WorkerBridge';
+import type { QueryOptions, WorkerBridge } from '../data/WorkerBridge';
 import { quoteIdentifier, formatSQLValue } from '../filters/FilterSQL';
 import { columnReads } from './columnReads';
 import type {
@@ -184,6 +184,12 @@ export function toDerivedColumnError(err: unknown): DerivedColumnError {
  */
 const nextManagerNumbers = new WeakMap<object, number>();
 
+/**
+ * How long the app must have sent nothing that may change a table before the
+ * VIEW joins by position again: a run of its statements has it do so once.
+ */
+const REJOIN_DELAY_MS = 500;
+
 /** The DuckDB table a vector column's values are stored in. */
 interface HelperTable {
   readonly table: string;
@@ -222,12 +228,36 @@ export class DerivedColumnManager {
   /** `__dt_vec_<n>_`, `n` this manager's number on its bridge */
   private readonly helperTablePrefix: string;
 
+  /** VIEW name: __dt_rows_<baseTableName>__, see {@link getRowRangeTableName} */
+  private readonly rowsViewName: string;
+  /** Whether the VIEW joins by position, and {@link rowsViewName} is there beside it. */
+  private byPosition = false;
+  /** Whether {@link rowsViewName} may be there, in whatever state. */
+  private rowsViewMade = false;
+  /**
+   * How many rows the base table has, when they are stored in the order of
+   * their `__rowid__`, 0 to the last, and 0 when they are not. Unknown until
+   * asked, and after whatever may have changed them.
+   */
+  private rowsInPlace: number | undefined;
+  /** Goes up when {@link rowsInPlace} is unknown again, also for an answer on its way. */
+  private placeVersion = 0;
+  /**
+   * The VIEW statements that may be the one in force, in the order sent, each
+   * as it is without a join by position: those waiting, and the last that
+   * landed when it joins by position. {@link leavePosition} sends them again.
+   */
+  private views: { readonly safe: string }[] = [];
+  private stopWatching: (() => void) | null = null;
+  private rejoinTimer: ReturnType<typeof setTimeout> | undefined;
+
   constructor(
     private bridge: WorkerBridge,
     private baseTableName: string,
     private getTotalRows: () => number = () => 0,
   ) {
     this.viewName = `__dt_view_${baseTableName}__`;
+    this.rowsViewName = `__dt_rows_${baseTableName}__`;
     const managerNumber = nextManagerNumbers.get(bridge) ?? 0;
     nextManagerNumbers.set(bridge, managerNumber + 1);
     this.helperTablePrefix = `__dt_vec_${managerNumber}_`;
@@ -238,6 +268,17 @@ export class DerivedColumnManager {
   /** Returns VIEW name if derived columns exist, base table name otherwise */
   getEffectiveTableName(): string {
     return this.columns.length > 0 ? this.viewName : this.baseTableName;
+  }
+
+  /**
+   * The relation to read a range of `__rowid__` from: the same columns as
+   * {@link getEffectiveTableName}, but joined on `__rowid__`. DuckDB skips to
+   * such a range through a `LEFT JOIN`, and reads every row up to the last
+   * through a join by position: 1 ms against 90 ms for 128 rows of 12 columns
+   * at 5 million. Any other read is faster through the join by position.
+   */
+  getRowRangeTableName(): string {
+    return this.byPosition ? this.rowsViewName : this.getEffectiveTableName();
   }
 
   /** Returns current derived column info list (copy) */
@@ -549,12 +590,15 @@ export class DerivedColumnManager {
     columnNames?: readonly string[],
     onSkipped?: (def: DerivedColumnDef, error: DerivedColumnError) => void,
   ): Promise<ColumnSchema[]> {
-    this.replaced = this.columns.filter((info) => info.def.kind === 'vector');
+    const hadView = this.columns.length > 0;
+    this.replaced = this.vectors();
     this.columns = [];
     try {
-      await this.dropView().catch(() => {
-        // Best-effort: the first column replaces it.
-      });
+      if (hadView) {
+        await this.recreateView().catch(() => {
+          // Best-effort: the first column replaces it.
+        });
+      }
       return await this.restoreColumns(defs, columnNames, onSkipped);
     } finally {
       this.replaced = [];
@@ -622,6 +666,9 @@ export class DerivedColumnManager {
 
   /** Clean up: drop VIEW, drop all helper tables */
   async destroy(): Promise<void> {
+    this.stopWatching?.();
+    this.stopWatching = null;
+    this.forgetPlace();
     // Drop every helper table this manager made and has not dropped: its
     // vector columns', and one a failed change could not drop.
     for (const { table } of [...this.helperTables.values()]) {
@@ -633,13 +680,13 @@ export class DerivedColumnManager {
     }
 
     // Drop VIEW
+    this.columns = [];
     try {
-      await this.dropView();
+      await this.recreateView();
     } catch {
       // Best-effort cleanup
     }
 
-    this.columns = [];
     this.helperTables.clear();
     this.nextHelperTableId = 0;
   }
@@ -745,8 +792,14 @@ export class DerivedColumnManager {
   // --- Private implementation ---
 
   /** Send `sql`, about the VIEW and the tables it reads, which whoever changes them accounts for. */
-  private query<T = Record<string, unknown>>(sql: string): Promise<T[]> {
-    return this.bridge.query<T>(sql, undefined, { own: true });
+  private query<T = Record<string, unknown>>(
+    sql: string,
+    priority?: QueryOptions['priority'],
+  ): Promise<T[]> {
+    return this.bridge.query<T>(sql, undefined, {
+      own: true,
+      ...(priority === undefined ? {} : { priority }),
+    });
   }
 
   /**
@@ -1107,7 +1160,23 @@ export class DerivedColumnManager {
   }
 
   /**
-   * Recreate the VIEW from current columns list using CTEs.
+   * Build the VIEW for the columns there are, or drop it for none: first
+   * with a `LEFT JOIN`, which is right whatever became of the base table,
+   * then by position where that gives the same ({@link joinByPosition}).
+   */
+  private async recreateView(): Promise<void> {
+    await this.sendView(
+      this.columns.length > 0
+        ? this.viewSQL(this.viewName)
+        : `DROP VIEW IF EXISTS ${quoteIdentifier(this.viewName)}`,
+    );
+    this.byPosition = false;
+    if (this.vectors().length > 0) await this.joinByPosition();
+    else if (this.rowsViewMade) await this.dropRowsView();
+  }
+
+  /**
+   * The statement that creates the VIEW `name` for the columns there are.
    *
    * Structure:
    *   WITH __dt_base AS (SELECT t.*, [vector JOINs] FROM base t ...),
@@ -1120,67 +1189,161 @@ export class DerivedColumnManager {
    * available on physical tables). Expression columns are topologically
    * sorted so each layer can reference columns from all previous layers.
    */
-  private async recreateView(): Promise<void> {
-    if (this.columns.length === 0) {
-      await this.dropView();
-      return;
-    }
-
-    // --- Base CTE: base table columns + vector columns via LEFT JOIN ---
-    const vectors = this.columns.filter((c) => c.def.kind === 'vector');
+  private viewSQL(name: string, byPosition = false): string {
+    // --- Base CTE: base table columns + vector columns ---
     const baseSelectParts: string[] = ['t.*'];
     const joinParts: string[] = [];
-    let joinCounter = 0;
 
-    for (const info of vectors) {
-      joinCounter++;
-      const alias = `h${joinCounter}`;
+    this.vectors().forEach((info, i) => {
+      const alias = `h${i + 1}`;
       const { table, column } = this.helperTableOf(info);
-      const name = quoteIdentifier(info.def.name);
       const stored = `${alias}.${quoteIdentifier(column)}`;
-      baseSelectParts.push(column === info.def.name ? stored : `${stored} AS ${name}`);
+      baseSelectParts.push(
+        column === info.def.name ? stored : `${stored} AS ${quoteIdentifier(info.def.name)}`,
+      );
       // Join on the explicit `__rowid__` column synthesized at load time.
       // DuckDB's implicit `rowid` pseudo-column is reassigned whenever a
       // table is rewritten (e.g. by CREATE TABLE AS SELECT), so joining on
       // it is not stable; `__rowid__` survives rewrites.
       joinParts.push(
-        `LEFT JOIN ${quoteIdentifier(table)} ${alias} ON t.__rowid__ = ${alias}.__rowid__`,
+        byPosition
+          ? ` POSITIONAL JOIN ${quoteIdentifier(table)} ${alias}`
+          : ` LEFT JOIN ${quoteIdentifier(table)} ${alias} ON t.__rowid__ = ${alias}.__rowid__`,
       );
-    }
+    });
 
-    const baseSelect = baseSelectParts.join(', ');
-    const baseFrom = quoteIdentifier(this.baseTableName) + ' t';
-    const baseJoin = joinParts.length > 0 ? ' ' + joinParts.join(' ') : '';
-    const baseCTE = `__dt_base AS (SELECT ${baseSelect} FROM ${baseFrom}${baseJoin})`;
+    const ctes = [
+      `__dt_base AS (SELECT ${baseSelectParts.join(', ')} FROM ${quoteIdentifier(this.baseTableName)} t${joinParts.join('')})`,
+    ];
 
     // --- Expression layers: one CTE per expression column in dependency order ---
-    const sortedExpressions = this.topologicalSortExpressions();
-
-    if (sortedExpressions.length === 0) {
-      // Only vector columns — single CTE, no layering needed
-      const sql = `CREATE OR REPLACE VIEW ${quoteIdentifier(this.viewName)} AS WITH ${baseCTE} SELECT * FROM __dt_base`;
-      await this.query(sql);
-      return;
-    }
-
-    const cteParts: string[] = [baseCTE];
     let prevLayer = '__dt_base';
-
-    for (let i = 0; i < sortedExpressions.length; i++) {
-      const info = sortedExpressions[i]!;
+    this.topologicalSortExpressions().forEach((info, i) => {
       const layerName = `__dt_layer_${i + 1}`;
       const expr = (info.def as { expression: string }).expression;
-      cteParts.push(`${layerName} AS (${layerSelect(expr, info.def.name, prevLayer)})`);
+      ctes.push(`${layerName} AS (${layerSelect(expr, info.def.name, prevLayer)})`);
       prevLayer = layerName;
-    }
+    });
 
-    const sql = `CREATE OR REPLACE VIEW ${quoteIdentifier(this.viewName)} AS WITH ${cteParts.join(', ')} SELECT * FROM ${prevLayer}`;
-    await this.query(sql);
+    return `CREATE OR REPLACE VIEW ${quoteIdentifier(name)} AS WITH ${ctes.join(', ')} SELECT * FROM ${prevLayer}`;
   }
 
-  /** DROP VIEW IF EXISTS */
-  private async dropView(): Promise<void> {
-    await this.query(`DROP VIEW IF EXISTS ${quoteIdentifier(this.viewName)}`);
+  private vectors(): DerivedColumnInfo[] {
+    return this.columns.filter((c) => c.def.kind === 'vector');
+  }
+
+  /** Best-effort: one whose DROP fails stays noted, for a later change or {@link destroy}. */
+  private async dropRowsView(): Promise<void> {
+    try {
+      await this.query(`DROP VIEW IF EXISTS ${quoteIdentifier(this.rowsViewName)}`);
+      this.rowsViewMade = false;
+    } catch {
+      // Nothing reads it.
+    }
+  }
+
+  /** Send a statement about the VIEW, `safe` being the same without a join by position. */
+  private async sendView(
+    sql: string,
+    safe = sql,
+    priority?: QueryOptions['priority'],
+  ): Promise<void> {
+    const view = { safe };
+    this.views.push(view);
+    try {
+      await this.query(sql, priority);
+    } catch (err) {
+      // The VIEW there was is still in force.
+      this.views = this.views.filter((other) => other !== view);
+      throw err;
+    }
+    const at = this.views.indexOf(view);
+    this.views.splice(0, sql === safe ? at + 1 : at);
+  }
+
+  /**
+   * Join the vector columns' stored values by position, which costs a query
+   * next to nothing, where a `LEFT JOIN` hashes every one of them for each
+   * query, also for one that reads no vector column: 160 ms against 8 ms to
+   * count the rows of a filter at 5 million rows.
+   *
+   * By position, the values are right only while the base table's rows are
+   * stored in the order of their `__rowid__` with none missing, as a load
+   * stores them and only SQL of the app's own can change. So this looks
+   * first, and {@link watchApp} has the VIEW joined on `__rowid__` again
+   * before such SQL runs. Best-effort: the VIEW with the `LEFT JOIN` stays
+   * where this cannot be told.
+   */
+  private async joinByPosition(): Promise<void> {
+    // A bridge that is not the library's own does not tell.
+    if (!this.watchApp()) return;
+    if (this.rowsInPlace === undefined) await this.findRowsInPlace();
+    // From here to the sending nothing is awaited: the app sends nothing in between.
+    const vectors = this.vectors();
+    const rows = this.rowsInPlace;
+    if (!rows || vectors.length === 0) return;
+    if (vectors.some(({ def }) => (def as VectorColumnDef).values.length !== rows)) return;
+
+    const version = this.placeVersion;
+    this.rowsViewMade = true;
+    try {
+      // `'high'`, as what leavePosition() sends, so that they run in the order sent.
+      await Promise.all([
+        this.query(this.viewSQL(this.rowsViewName), 'high'),
+        this.sendView(this.viewSQL(this.viewName, true), this.viewSQL(this.viewName), 'high'),
+      ]);
+      if (version === this.placeVersion) this.byPosition = true;
+    } catch {
+      // The VIEW there was stays.
+    }
+  }
+
+  /** Have {@link leavePosition} called before the app's own SQL runs. */
+  private watchApp(): boolean {
+    this.stopWatching ??=
+      this.bridge.watchOutside?.({
+        before: () => this.leavePosition(),
+        after: () => {
+          this.rejoinTimer = setTimeout(() => {
+            if (this.vectors().length > 0) void this.joinByPosition();
+          }, REJOIN_DELAY_MS);
+        },
+      }) ?? null;
+    return this.stopWatching !== null;
+  }
+
+  /** Have the VIEW join on `__rowid__` before whatever the app is sending runs. */
+  private leavePosition(): void {
+    this.forgetPlace();
+    for (const { safe } of this.views.splice(0)) {
+      // One that fails was refused the first time too, or its tables are gone.
+      this.query(safe, 'high').catch(() => undefined);
+    }
+  }
+
+  private forgetPlace(): void {
+    clearTimeout(this.rejoinTimer);
+    this.placeVersion++;
+    this.rowsInPlace = undefined;
+    this.byPosition = false;
+  }
+
+  /**
+   * Learn {@link rowsInPlace}, unless the app begins to change tables
+   * meanwhile. What it sent before, the worker runs before this.
+   */
+  private async findRowsInPlace(): Promise<void> {
+    const version = this.placeVersion;
+    try {
+      // Numbers the rows as a join by position meets them, 11 ms for 5 million.
+      const [found] = await this.query<{ n: number }>(
+        `SELECT count(*) AS n FROM (SELECT __rowid__ = row_number() OVER () - 1 AS in_place` +
+          ` FROM ${quoteIdentifier(this.baseTableName)}) HAVING bool_and(in_place)`,
+      );
+      if (version === this.placeVersion) this.rowsInPlace = found ? Number(found.n) : 0;
+    } catch {
+      // Stays unknown.
+    }
   }
 
   /** Extract a clean error message from a DuckDB error */

@@ -382,7 +382,8 @@ milliseconds (the projection's plan and the exact JSON read).
   plus whatever DuckDB takes to evaluate the expression on each query.
 - **Vector columns** store N values in a DuckDB helper table, where N =
   base row count. Memory cost is `sizeof(type) * N` plus some
-  overhead.
+  overhead. A query reads them at the cost of a column of the table, and one
+  that does not read them costs the same as without them.
 
 **Implication:** for 1M rows, a `float` vector column is ~8 MB of extra
 memory. A `string` vector is harder to estimate (varies with value
@@ -594,15 +595,51 @@ façade does not expose a separate `batch` primitive.
 
 ### Derived columns: expression over vector
 
-SQL expressions execute in DuckDB (fast, vectorized); vectors sit in a
-helper table and get joined in. Both work; an expression that reads its own
-row, such as `price * 1.1`, is cheaper both in memory and in query time.
+An expression takes no memory of its own, and DuckDB computes it in each query
+that reads it; a vector's values are stored in a helper table, 5 to 20 bytes a
+row, and read like a column of the table. For an expression that reads its own
+row, such as `price * 1.1`, the two take about the same time in a query, so
+prefer the expression.
 
-A window function with an order, such as `rank() OVER (ORDER BY price)`, is
-the exception: DuckDB computes it over the whole table again for each block
-of rows and each chart. At 5 million rows a block took about 0.4 s with one,
-and 1 ms without. For a large table, compute such a column once and add it
-as a vector.
+A window function with an order, such as `rank() OVER (ORDER BY price)`, is the
+exception: DuckDB computes it over the whole table again for each block of
+rows, each chart and each count, also when its column is hidden. At 5 million
+rows a block took about 0.4 s with one, and 1 ms without. At 2 million rows ×
+12 columns, the charts, count and rows after a filter change took:
+
+| Beside the 12 columns      | 3 filter changes     |
+| -------------------------- | -------------------- |
+| nothing                    | 1.63 / 1.50 / 1.31 s |
+| `m1 * 2`                   | 1.75 / 1.60 / 1.41 s |
+| a hidden vector column     | 1.72 / 1.55 / 1.38 s |
+| a hidden `rank() OVER (…)` | 3.90 / 3.61 / 3.57 s |
+
+(Chromium, Apple M5 Pro. The vector column took 3.44 / 3.15 / 2.76 s before the
+library read it by position.)
+
+For a large table, store such a column once, as a vector:
+
+```ts
+await table.actions.addDerivedColumn({
+  kind: 'expression',
+  name: 'price_rank',
+  expression: 'rank() OVER (ORDER BY price)',
+});
+const ranks = await table.actions.getColumnValues('price_rank');
+await table.actions.replaceDerivedColumn('price_rank', {
+  kind: 'vector',
+  name: 'price_rank',
+  vectorType: 'integer',
+  values: Array.from(ranks, Number),
+});
+```
+
+The values do not follow later changes of the columns the function read, and
+storing them takes about 3 s for each million rows.
+
+If SQL of your own deletes, adds or moves rows of the loaded table, reading a
+vector column's values gets slower, not wrong: see
+[How the VIEW reads vector columns](./guides/derived-columns.md#how-the-view-reads-vector-columns).
 
 ### Disable unused features
 

@@ -11,6 +11,7 @@ import { gridValueSQL } from '../data/valueSql';
 import { filtersToWhereClause, quoteIdentifier } from '../filters/FilterSQL';
 
 export interface RowQuery {
+  /** With {@link rowidFastPath}, the relation `StateActions.rowRangeTable` names. */
   tableName: string;
   /** Visible columns, in display order. */
   columns: string[];
@@ -102,9 +103,9 @@ export function buildRowQuery(query: RowQuery): string {
   //
   // Premise (verified at the call sites cited): every loader materializes
   // __rowid__ densely as `row_number() OVER () - 1` (0..N-1 — parquet.ts,
-  // csv.ts, json.ts), and the derived-column VIEW preserves exactly the
-  // base rows (`base t LEFT JOIN helper h ON t.__rowid__ = h.__rowid__`,
-  // DerivedColumnManager). With no WHERE and no user sort, positional
+  // csv.ts, json.ts), and the derived-column VIEW to read a range from
+  // preserves exactly the base rows (`base t LEFT JOIN helper h ON
+  // t.__rowid__ = h.__rowid__`, DerivedColumnManager). With no WHERE and no user sort, positional
   // index ≡ __rowid__, so the range predicate returns exactly the OFFSET
   // window — but as a zonemap-prunable scan (~ms at any scroll depth)
   // instead of a top-(offset+limit) sort that grows with depth. The code

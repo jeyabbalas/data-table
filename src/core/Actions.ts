@@ -2783,6 +2783,20 @@ export class StateActions {
   }
 
   /**
+   * The relation to read a range of `__rowid__` from, `state.tableName`'s
+   * rows and columns (see `DerivedColumnManager.getRowRangeTableName`).
+   *
+   * @internal
+   */
+  rowRangeTable(): string | null {
+    const tableName = this.state.tableName.get();
+    const manager = this.derivedManager;
+    return manager?.getEffectiveTableName() === tableName
+      ? manager!.getRowRangeTableName()
+      : tableName;
+  }
+
+  /**
    * Reconcile DuckDB VIEW state after undo/redo changes derived columns:
    * rebuild it for the snapshot's, over the stored values of the vector
    * columns that stay, or leave the table in base-table mode. Resolves with

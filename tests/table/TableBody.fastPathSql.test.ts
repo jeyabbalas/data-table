@@ -52,6 +52,22 @@ describe('TableBody — __rowid__ range fast path (M8)', () => {
     body.destroy();
   });
 
+  it('reads the range from the relation that skips to one, and a sorted block from the table', async () => {
+    const { body, state, actions, queries, drain } = setupTableBody();
+    vi.spyOn(actions, 'rowRangeTable').mockReturnValue('ranges');
+    const first = body.initialize();
+    expect(queries[0]!.sql).toMatch(/FROM "ranges" WHERE "__rowid__" >= 0 AND/);
+
+    state.sortColumns.set([{ column: 'id', direction: 'asc' }]);
+    await drain();
+    const sorted = queries.at(-1)!.sql;
+    expect(sorted).toContain('FROM "t"');
+    expect(sorted).not.toContain('ranges');
+    for (const query of queries) query.deferred.resolve([]);
+    await first;
+    body.destroy();
+  });
+
   it('a user sort forces the OFFSET path with the tiebreaker', async () => {
     const { body, state, queries } = setupTableBody({
       totalRows: 10_000,

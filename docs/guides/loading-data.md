@@ -181,8 +181,8 @@ only the case differs.
   [Text in other encodings](#text-in-other-encodings).
 - **Types come from every row.** A column of a CSV or JSON file gets a type
   that holds all its values: one `0.4` among whole numbers makes it a
-  `DOUBLE`, one `n/a` makes it text. To keep such a column numeric, list the
-  placeholder in `nullValues`.
+  `DOUBLE`, one `n/a` makes it text (in JSON, type `JSON`). To keep such a
+  column of a CSV numeric, list the placeholder in `nullValues`.
 - **`sampleSize` trades that for speed.** With `sampleSize: 20_480`, DuckDB
   types the columns from that many rows, and a large file loads in as little
   as a third of the time ([Performance](../performance.md#type-csv-and-json-columns-from-a-sample)).

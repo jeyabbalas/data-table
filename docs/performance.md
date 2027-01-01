@@ -47,7 +47,7 @@ repository:
   `scroll-handler.bench.test.ts` (the scroll handler's per-event budget at
   1M and 50M rows) and `benchmarks.test.ts` (query-cache, SQL-generation and
   signal micro-benchmarks).
-- **`npm run test:browser`** runs the Playwright suite: 48 spec files in
+- **`npm run test:browser`** runs the Playwright suite: 53 spec files in
   Chromium, served by the demo's dev server (`npm run test:browser:engines`
   runs them in Firefox and WebKit). Besides keyboard and contrast
   checks, its large-table specs work at full scale in a real browser

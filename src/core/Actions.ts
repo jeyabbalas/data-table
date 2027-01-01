@@ -45,6 +45,7 @@ import {
   ConfigurationError,
   DerivedColumnError,
   DestroyedError,
+  LoadError,
   QueryError,
   SQLValidationError,
 } from './errors';
@@ -82,6 +83,22 @@ import type { StateSnapshot, UndoManager } from './UndoManager';
 
 /** Shared empty "after" list for clearFilters' removal notification. */
 const EMPTY_FILTERS: readonly Filter[] = [];
+
+/**
+ * Why a newer load or a clear aborts a download. Thrown inside
+ * {@link StateActions} only: the load it ends resolves.
+ */
+const DOWNLOAD_SUPERSEDED = new Error('The download was superseded by a newer load or a clear.');
+
+/** The error a load rejects with when the app's own `signal` aborts it. */
+function loadAbortedError(signal: AbortSignal): LoadError {
+  return new LoadError('The load was aborted.', { code: 'LOAD_ABORTED', cause: signal.reason });
+}
+
+/** Whether the app's own signal aborted a load first, and not the table. */
+function isAbortedByApp(signal: AbortSignal): boolean {
+  return (signal.reason as { code?: unknown } | undefined)?.code === 'LOAD_ABORTED';
+}
 
 /** A derived-column change, undo, redo, reset or load in line; see `StateActions.inTurn`. */
 interface Turn {
@@ -348,6 +365,8 @@ export class StateActions {
   private openLoads = 0;
   /** See {@link getReplacedTable}. */
   private replacedTable: string | null = null;
+  /** The newest load, while it is under way; see {@link abortDownload}. */
+  private newestLoad: { abort: AbortController; tableName: string | undefined } | null = null;
   /** See {@link isRestoringSession}. */
   private restoringSession = false;
   /** Conditions reads of the relation wait for besides changes; see {@link addReadGate}. */
@@ -391,6 +410,7 @@ export class StateActions {
    */
   markDestroyed(): void {
     this.destroyed = true;
+    this.newestLoad?.abort.abort(new DestroyedError('DataTable is destroyed; load aborted.'));
   }
 
   /**
@@ -1156,21 +1176,59 @@ export class StateActions {
    * it is for the data this replaces. An undo, redo or reset asked for while
    * the load is under way resolves `false`.
    *
+   * The download of an earlier load still running stops at once: that load
+   * resolves, with no data of its own, and this one need not wait for it.
+   *
    * @param source - File, Blob, URL string, or raw data (ArrayBuffer for Parquet; string for CSV/JSON)
    * @param options - Loading options (tableName, format)
+   * @throws `LoadError` coded `LOAD_ABORTED` if `options.signal` aborted the
+   *   load: one aborted before the call leaves the table as it is, and one
+   *   aborted later leaves it empty.
    */
   async loadData(
     source: File | Blob | string | ArrayBuffer,
     options: LoadDataOptions = {},
   ): Promise<void> {
     this.throwIfDestroyed('loadData');
+    const appSignal = options.signal;
+    if (appSignal?.aborted) throw loadAbortedError(appSignal);
     const epoch = ++this.loadEpoch;
     this.openLoads++;
+    this.abortDownload();
+    const load = { abort: new AbortController(), tableName: options.tableName };
+    this.newestLoad = load;
+    const onAppAbort = (): void => load.abort.abort(loadAbortedError(appSignal!));
+    appSignal?.addEventListener('abort', onAppAbort, { once: true });
     try {
-      return await this.inTurn(() => this.loadDataInTurn(source, options, epoch));
+      await this.inTurn(() => this.loadDataInTurn(source, options, epoch, load.abort.signal));
+    } catch (err) {
+      if (err !== DOWNLOAD_SUPERSEDED) throw err;
+      // A clear counts itself only once it has deleted the saved session,
+      // after it aborted this load: until then, this load would pass for one
+      // that had landed.
+      if (epoch === this.loadEpoch) this.loadEpoch++;
     } finally {
+      appSignal?.removeEventListener('abort', onAppAbort);
+      if (this.newestLoad === load) this.newestLoad = null;
       this.openLoads--;
     }
+  }
+
+  /**
+   * Stop the download of the newest load under way, for a newer load or a
+   * clear: as that is asked for, since its turn comes only once the download
+   * has ended. The load then ends without data, and its promise resolves. A
+   * load the worker is at runs on, as nothing else could drop the table it
+   * makes.
+   *
+   * Returns the table name given to that load, whether it was downloading or
+   * not, or `null` when there is none.
+   *
+   * @internal
+   */
+  abortDownload(): string | null {
+    this.newestLoad?.abort.abort(DOWNLOAD_SUPERSEDED);
+    return this.newestLoad?.tableName ?? null;
   }
 
   /**
@@ -1187,6 +1245,7 @@ export class StateActions {
   async clearData(): Promise<string | null> {
     this.throwIfDestroyed('clearData');
     this.loadEpoch++;
+    this.abortDownload();
     return this.inTurn(async () => {
       this.throwIfDestroyed('clearData');
       const baseTableName = this.state.baseTableName.get() ?? this.state.tableName.get();
@@ -1269,31 +1328,51 @@ export class StateActions {
   }
 
   /**
-   * Throw `DestroyedError` if the table was destroyed while a load ran,
-   * dropping first the base table the load made: nothing names it, and on a
-   * shared bridge it would outlive the table.
+   * Throw `DestroyedError` if the table was destroyed while a load ran, or
+   * `LOAD_ABORTED` if the app's signal aborted it, dropping first the base
+   * table the load made: nothing names it, and on a shared bridge it would
+   * outlive the table.
    */
-  private async abandonIfDestroyed(tableName: string): Promise<void> {
-    if (!this.destroyed) return;
+  private async abandonIfAborted(tableName: string, signal: AbortSignal): Promise<void> {
+    if (!this.destroyed && !isAbortedByApp(signal)) return;
     try {
       await this.bridge.dropTable(tableName);
     } catch {
       // Best-effort: a terminated worker took it with it.
     }
     this.throwIfDestroyed('loadData');
+    // As for a load that failed. The table is reported though it is gone: what
+    // else bears its name, if it replaced one in place, is still to be dropped.
+    this.onBaseTableReplacedCallback?.(tableName);
+    this.onDataClearedCallback?.('load');
+    throw signal.reason;
   }
 
   /**
    * The turn of {@link loadData}, which `epoch` counted. A load rejected for
    * its source options keeps the data it had, unless a newer load or a clear
    * has been asked for since `epoch`, which empties the table anyway.
+   *
+   * `signal` stops its download, for one of the reasons {@link loadData},
+   * {@link abortDownload} and {@link markDestroyed} give. The load rejects
+   * with the reason, once it has cleaned up as any load that failed.
    */
   private async loadDataInTurn(
     source: File | Blob | string | ArrayBuffer,
     options: LoadDataOptions,
     epoch: number,
+    signal: AbortSignal,
   ): Promise<void> {
     this.throwIfDestroyed('loadData');
+    // Superseded as it waited, with nothing downloaded: the table keeps its
+    // data for the next load to replace, or to put back.
+    if (
+      signal.reason === DOWNLOAD_SUPERSEDED &&
+      typeof source === 'string' &&
+      this.loader.classifyStringSource(source) === 'url'
+    ) {
+      throw DOWNLOAD_SUPERSEDED;
+    }
     // The table this load replaces is left behind, for the facade to drop
     // once a load has landed, or on destroy even if none does: unless the
     // load makes a table of the same name, which replaces it in place, and
@@ -1324,7 +1403,9 @@ export class StateActions {
     // Load data - schema is included in the result (no more blocking queries!)
     let result: Awaited<ReturnType<DataLoader['load']>>;
     try {
-      result = await this.loader.load(source, options);
+      // Aborted as it waited: the worker need not start.
+      if (isAbortedByApp(signal)) throw signal.reason;
+      result = await this.loader.load(source, { ...options, signal });
     } catch (err) {
       if (rejectsSourceOptions(err) && !this.destroyed && epoch === this.loadEpoch) {
         // A replaced table of another name stays among the facade's
@@ -1338,11 +1419,11 @@ export class StateActions {
         if (replaced && replacedInPlace) this.onBaseTableReplacedCallback?.(replaced);
         if (!this.destroyed) this.onDataClearedCallback?.('load');
       }
-      throw err;
+      throw isAbortedByApp(signal) ? signal.reason : err;
     } finally {
       this.replacedTable = null;
     }
-    await this.abandonIfDestroyed(result.tableName);
+    await this.abandonIfAborted(result.tableName, signal);
 
     // Clean up any previous derived column manager. Awaited, so that its
     // DROPs land before a restore below creates the new manager's tables:
@@ -1356,7 +1437,7 @@ export class StateActions {
       } catch {
         // Swallow — the previous manager is being replaced.
       }
-      await this.abandonIfDestroyed(result.tableName);
+      await this.abandonIfAborted(result.tableName, signal);
     }
 
     // What belongs to the data replaced goes, before the new table is named.

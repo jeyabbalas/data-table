@@ -39,6 +39,19 @@ describe('DataLoader', () => {
       const loader = new DataLoader(mockBridge);
       expect(loader.detectFormatFromFile(mockFile)).toBe('json');
     });
+
+    it.each([
+      ['lines.ndjson', 'json'],
+      ['lines.JSONL', 'json'],
+      ['trips.pq', 'parquet'],
+      ['trips.tsv', 'csv'],
+      ['notes.txt', 'csv'],
+      ['noextension', 'csv'],
+    ])('should detect %s as %s, from a File and a URL', (name, format) => {
+      const loader = new DataLoader({} as WorkerBridge);
+      expect(loader.detectFormatFromFile(new File([], name))).toBe(format);
+      expect(loader.detectFormatFromURL(`https://example.com/a.b/${name}?v=1.json`)).toBe(format);
+    });
   });
 
   describe('detectFormatFromURL', () => {
@@ -119,6 +132,8 @@ describe('DataLoader', () => {
       ['root-relative nested path', '/data/trips.csv'],
       ['./ relative path', './sample.csv'],
       ['../ relative path', '../parent/data.csv'],
+      ['path with a line break after it', '/data.csv\n'],
+      ['URL with a line break after it', 'https://example.com/data.csv\r\n'],
     ])('classifies %s as "url"', (_label, source) => {
       expect(loader.classifyStringSource(source)).toBe('url');
     });
@@ -129,6 +144,9 @@ describe('DataLoader', () => {
       ['JSON array', '[{"a": 1}]'],
       ['JSON object', '{"a": 1}'],
       ['JSON with leading whitespace', '  \n[{"a": 1}]'],
+      ['a list of links', 'https://example.com/1\nhttps://example.com/2'],
+      ['a list of paths', '/etc/hosts,1\r\n/etc/passwd,2'],
+      ['a header that looks like a URL scheme', 'time:stamp,b\n1,2'],
     ])('classifies %s as "inline"', (_label, source) => {
       expect(loader.classifyStringSource(source)).toBe('inline');
     });
@@ -238,6 +256,39 @@ describe('DataLoader', () => {
       expect(fetchSpy).toHaveBeenCalledWith('https://app.example.com/sample.csv');
     });
 
+    it.each(['fetch', 'body'])('rejects with FETCH_FAILED when the %s fails', async (stage) => {
+      const cause = new TypeError('NetworkError when attempting to fetch resource.');
+      const response = new Response('a,b\n1,2');
+      vi.spyOn(response, 'blob').mockRejectedValue(cause);
+      const fetchSpy = vi.fn<typeof fetch>();
+      if (stage === 'fetch') fetchSpy.mockRejectedValue(cause);
+      else fetchSpy.mockResolvedValue(response);
+      globalThis.fetch = fetchSpy;
+      const loader = new DataLoader({ loadData: vi.fn() } as unknown as WorkerBridge);
+
+      await expect(loader.load('/sample.csv')).rejects.toMatchObject({
+        constructor: LoadError,
+        code: 'FETCH_FAILED',
+        message: expect.stringContaining('attempting to fetch resource. The connection'),
+        details: { url: 'https://app.example.com/sample.csv' },
+        cause,
+      });
+    });
+
+    it('rejects with the reason of an aborted signal, and not with FETCH_FAILED', async () => {
+      const abort = new AbortController();
+      globalThis.fetch = vi.fn<typeof fetch>((_url, init) => {
+        expect(init?.signal).toBe(abort.signal);
+        return Promise.reject(new DOMException('Aborted', 'AbortError'));
+      });
+      const loadData = vi.fn();
+      const loader = new DataLoader({ loadData } as unknown as WorkerBridge);
+      const reason = new Error('superseded');
+      abort.abort(reason);
+      await expect(loader.load('/sample.csv', { signal: abort.signal })).rejects.toBe(reason);
+      expect(loadData).not.toHaveBeenCalled();
+    });
+
     it('still treats multi-line strings as inline content', async () => {
       const bridge = {
         loadData: vi.fn().mockResolvedValue({
@@ -300,34 +351,63 @@ describe('DataLoader', () => {
       expect(loadData).toHaveBeenCalledWith(blob, expect.objectContaining({ format: 'parquet' }));
     });
 
-    it('still reads CSV and JSON sources on the main thread', async () => {
+    // A string cannot hold a large file: Chromium reads '' for one past
+    // 512 MiB, which would load as an empty table.
+    it.each([
+      ['csv', 'a,b\n1,2'],
+      ['json', '[{"a":1}]'],
+    ] as const)('hands a %s File and Blob over without reading them', async (format, text) => {
       const { bridge, loadData } = recordingBridge();
-      const loader = new DataLoader(bridge);
+      const sources = [new File([text], `data.${format}`), new Blob([text])];
+      const reads = sources.flatMap((source) => [
+        vi.spyOn(source, 'text'),
+        vi.spyOn(source, 'arrayBuffer'),
+      ]);
 
-      await loader.load(new File(['a,b\n1,2'], 'data.csv'));
-      await loader.load(new Blob(['[{"a":1}]']), { format: 'json' });
+      for (const source of sources) await new DataLoader(bridge).load(source, { format });
 
-      expect(loadData).toHaveBeenNthCalledWith(
-        1,
-        'a,b\n1,2',
-        expect.objectContaining({ format: 'csv' }),
-      );
-      const [jsonSource] = loadData.mock.calls[1]!;
-      expect(jsonSource).toBeInstanceOf(ArrayBuffer);
+      expect(loadData.mock.calls.map(([source]) => source as unknown)).toEqual(sources);
+      for (const read of reads) expect(read).not.toHaveBeenCalled();
     });
 
-    it('fetches a Parquet URL as a Blob', async () => {
+    it.each(['csv', 'json', 'parquet'])('fetches a .%s URL as a Blob', async (format) => {
       globalThis.fetch = vi
         .fn<typeof fetch>()
         .mockResolvedValue(new Response(new Uint8Array([1, 2, 3]), { status: 200 }));
       const { bridge, loadData } = recordingBridge();
 
-      await new DataLoader(bridge).load('https://example.com/data.parquet');
+      await new DataLoader(bridge).load(`https://example.com/data.${format}`);
 
       const [source, options] = loadData.mock.calls[0]!;
       expect(source).toBeInstanceOf(Blob);
       expect((source as Blob).size).toBe(3);
-      expect(options).toMatchObject({ format: 'parquet' });
+      expect(options).toMatchObject({ format });
+      expect(options).not.toHaveProperty('charset');
+    });
+
+    it.each([
+      ['text/csv; charset=windows-1252', 'windows-1252'],
+      ['text/csv;header=present;Charset="Shift_JIS"', 'Shift_JIS'],
+    ])('tells the worker the charset of %s', async (type, charset) => {
+      globalThis.fetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(new Response('a\n1', { headers: { 'content-type': type } }));
+      const { bridge, loadData } = recordingBridge();
+
+      await new DataLoader(bridge).load('https://example.com/data.csv');
+
+      expect(loadData.mock.calls[0]![1]).toMatchObject({ format: 'csv', charset });
+    });
+
+    it('passes on the warnings of a load', async () => {
+      const { bridge, loadData } = recordingBridge();
+      const warning = { code: 'LOAD_ENCODING_GUESSED', message: 'm', details: {} };
+      loadData.mockResolvedValue({ tableName: 't', rowCount: 0, warnings: [warning] });
+      const onWarning = vi.fn();
+
+      await new DataLoader(bridge).load('a,b\n1,2', { onWarning });
+
+      expect(onWarning.mock.calls).toEqual([[warning]]);
     });
   });
 

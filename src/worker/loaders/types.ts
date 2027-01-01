@@ -6,8 +6,10 @@ import type { ColumnSchema } from '../../core/types';
 import type {
   CSVSourceOptions,
   JSONSourceOptions,
+  LoadWarning,
   ParquetSourceOptions,
 } from '../../data/sourceOptions';
+import type { TextEncodingHints } from './textSource';
 
 /**
  * Result from loading data into DuckDB
@@ -21,13 +23,15 @@ export interface LoadResult {
   columns: string[];
   /** Full schema with type information */
   schema: ColumnSchema[];
+  /** What the app may want to know about the load */
+  warnings?: LoadWarning[] | undefined;
 }
 
 /**
  * Options for loading CSV data: how it is read (see {@link CSVSourceOptions}),
  * and the table it goes into.
  */
-export interface CSVLoadOptions extends CSVSourceOptions {
+export interface CSVLoadOptions extends CSVSourceOptions, TextEncodingHints {
   /** Table name to create (auto-generated if not provided) */
   tableName?: string | undefined;
   /** DuckDB's session time zone, set for the load (default: 'UTC'); see `SourceOptions.timezone` */
@@ -38,7 +42,7 @@ export interface CSVLoadOptions extends CSVSourceOptions {
  * Options for loading JSON data: how it is read (see
  * {@link JSONSourceOptions}), and the table it goes into.
  */
-export interface JSONLoadOptions extends JSONSourceOptions {
+export interface JSONLoadOptions extends JSONSourceOptions, TextEncodingHints {
   /** Table name to create (auto-generated if not provided) */
   tableName?: string | undefined;
   /** DuckDB's session time zone, set for the load (default: 'UTC'); see `SourceOptions.timezone` */

@@ -111,7 +111,7 @@ export function makeNodeBridge(conn: AsyncDuckDBConnection, db?: AsyncDuckDB): W
         throw new Error('makeNodeBridge: loadData requires `db`. Pass it as 2nd argument.');
       }
       // As WorkerBridge.loadData: only these options go on, checked first.
-      const { format, tableName, timezone, csv, json, parquet } = options;
+      const { format, tableName, charset, timezone, csv, json, parquet } = options;
       validateSourceOptions({ timezone, csv, json, parquet });
       const data = source instanceof Blob ? await source.arrayBuffer() : source;
       const context = { db, conn };
@@ -120,9 +120,9 @@ export function makeNodeBridge(conn: AsyncDuckDBConnection, db?: AsyncDuckDB): W
       let result: LoadResult;
       try {
         if (format === 'csv') {
-          result = await loadCSV(data, { ...csv, tableName, timezone }, context);
+          result = await loadCSV(data, { ...csv, charset, tableName, timezone }, context);
         } else if (format === 'json') {
-          result = await loadJSON(data, { ...json, tableName, timezone }, context);
+          result = await loadJSON(data, { ...json, charset, tableName, timezone }, context);
         } else if (format === 'parquet') {
           const bytes = typeof data === 'string' ? new TextEncoder().encode(data).buffer : data;
           result = await loadParquet(bytes, { ...parquet, tableName, timezone }, context);
@@ -142,6 +142,7 @@ export function makeNodeBridge(conn: AsyncDuckDBConnection, db?: AsyncDuckDB): W
         rowCount: result.rowCount,
         columns: result.columns,
         schema: result.schema,
+        warnings: result.warnings,
       };
     },
   };

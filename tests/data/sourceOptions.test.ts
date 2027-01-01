@@ -25,8 +25,15 @@ describe('validateSourceOptions', () => {
     expect(() =>
       validateSourceOptions({
         timezone: 'America/New_York',
-        csv: { delimiter: ';', header: false, sampleSize: -1, skip: 0, nullValues: ['', 'NA'] },
-        json: { format: 'ndjson', sampleSize: 1, maxDepth: 1 },
+        csv: {
+          delimiter: ';',
+          header: false,
+          sampleSize: -1,
+          skip: 0,
+          nullValues: ['', 'NA'],
+          encoding: 'latin1',
+        },
+        json: { format: 'ndjson', sampleSize: 1, maxDepth: 1, encoding: 'UTF-16LE' },
         parquet: { columns: ['a'] },
       }),
     ).not.toThrow();
@@ -61,6 +68,8 @@ describe('validateSourceOptions', () => {
     ['no null values', { csv: { nullValues: [] } }, 'csv.nullValues'],
     ['null values that are not a list', { csv: { nullValues: 'NA' } }, 'csv.nullValues'],
     ['a null value that is not text', { csv: { nullValues: [1] } }, 'csv.nullValues'],
+    ['an encoding there is not', { csv: { encoding: 'windows-1525' } }, 'csv.encoding'],
+    ['an encoding that is not text', { json: { encoding: 1252 } }, 'json.encoding'],
     ['an unknown JSON format', { json: { format: 'lines' } }, 'json.format'],
     ['a zero JSON sample size', { json: { sampleSize: 0 } }, 'json.sampleSize'],
     ['a maximum depth of -1', { json: { maxDepth: -1 } }, 'json.maxDepth'],

@@ -58,6 +58,8 @@ export interface LoadPayload extends SourceOptions {
   data: ArrayBuffer | string | Blob;
   format: 'csv' | 'json' | 'parquet';
   tableName?: string | undefined;
+  /** The `charset` a CSV or JSON source's server named. */
+  charset?: string | undefined;
 }
 
 export interface ExportPayload {

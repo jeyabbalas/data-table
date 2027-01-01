@@ -29,13 +29,21 @@ export interface CSVSourceOptions {
    * NUL character.
    */
   nullValues?: readonly string[] | undefined;
+  /**
+   * The encoding the file is in, by any name `TextDecoder` knows, such as
+   * `'windows-1252'`, `'shift_jis'` or `'utf-16le'`. A byte-order mark in
+   * the file comes before it, and text passed as a string has none. Default:
+   * UTF-8 if the file reads as that, else the charset its server names, else
+   * Windows-1252, with a `LOAD_ENCODING_GUESSED` warning.
+   */
+  encoding?: string | undefined;
 }
 
 /** How a JSON source is read. DuckDB detects whatever is left out. */
 export interface JSONSourceOptions {
   /**
    * `'array'` for one JSON array of objects, `'ndjson'` for one object per
-   * line. Default: detected.
+   * line. Default: `'ndjson'` for text that starts with `{`, else `'array'`.
    */
   format?: 'array' | 'ndjson' | undefined;
   /**
@@ -48,6 +56,14 @@ export interface JSONSourceOptions {
    * deeper load as JSON text. Default: no limit.
    */
   maxDepth?: number | undefined;
+  /**
+   * The encoding the file is in, by any name `TextDecoder` knows, such as
+   * `'windows-1252'`, `'shift_jis'` or `'utf-16le'`. A byte-order mark in
+   * the file comes before it, and text passed as a string has none. Default:
+   * UTF-8 if the file reads as that, else the charset its server names, else
+   * Windows-1252, with a `LOAD_ENCODING_GUESSED` warning.
+   */
+  encoding?: string | undefined;
 }
 
 /** How a Parquet source is read. */
@@ -99,13 +115,24 @@ export interface SourceOptions {
   parquet?: ParquetSourceOptions | undefined;
 }
 
+/**
+ * Something the app may want to know about a load that succeeded. A table
+ * emits each as a `warning` event.
+ */
+export interface LoadWarning {
+  /** `'LOAD_ENCODING_GUESSED'`: `details.encoding` names the encoding used. */
+  code: string;
+  message: string;
+  details: Record<string, unknown>;
+}
+
 /** What a time zone name may hold; it is spliced into `SET TimeZone`. */
 export const TIMEZONE_PATTERN = /^[A-Za-z0-9_/+-]+$/;
 
 const KEYS = {
   sourceOptions: ['timezone', 'csv', 'json', 'parquet'],
-  csv: ['delimiter', 'header', 'sampleSize', 'skip', 'nullValues'],
-  json: ['format', 'sampleSize', 'maxDepth'],
+  csv: ['delimiter', 'header', 'sampleSize', 'skip', 'nullValues', 'encoding'],
+  json: ['format', 'sampleSize', 'maxDepth', 'encoding'],
   parquet: ['columns'],
 } as const;
 
@@ -154,6 +181,19 @@ function checkCount(
     const expected = min === 0 ? 'a whole number, 0 or more' : 'a whole number, 1 or more';
     throw invalid(option, allowAll ? `expected ${expected}, or -1` : `expected ${expected}`, value);
   }
+}
+
+function checkEncoding(value: unknown, option: string): void {
+  if (value === undefined) return;
+  try {
+    if (typeof value === 'string') {
+      new TextDecoder(value);
+      return;
+    }
+  } catch {
+    // No such encoding.
+  }
+  throw invalid(option, "expected an encoding TextDecoder knows, such as 'windows-1252'", value);
 }
 
 function checkStrings(value: unknown, option: string, { unique }: { unique: boolean }): void {
@@ -213,6 +253,7 @@ export function validateSourceOptions(options: unknown): void {
     }
     checkCount(csv['sampleSize'], 'csv.sampleSize', { min: 1, allowAll: true });
     checkCount(csv['skip'], 'csv.skip', { min: 0 });
+    checkEncoding(csv['encoding'], 'csv.encoding');
     checkStrings(csv['nullValues'], 'csv.nullValues', { unique: false });
     if ((csv['nullValues'] as string[] | undefined)?.some((v) => v.includes('\0'))) {
       throw invalid('csv.nullValues', 'a value holds a NUL character', csv['nullValues']);
@@ -227,6 +268,7 @@ export function validateSourceOptions(options: unknown): void {
     }
     checkCount(json['sampleSize'], 'json.sampleSize', { min: 1, allowAll: true });
     checkCount(json['maxDepth'], 'json.maxDepth', { min: 1 });
+    checkEncoding(json['encoding'], 'json.encoding');
   }
 
   const parquet = checkObject(top['parquet'], 'parquet', KEYS.parquet);

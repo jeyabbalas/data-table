@@ -241,5 +241,13 @@ describe('CSV loader — fixture integration', () => {
       const result = await loadCSV(text, { tableName: tableName('titanic_str') }, ctx());
       expect(result.rowCount).toBe(891);
     }, 15_000);
+
+    it('leaves the byte-order mark out of a quoted first header', async () => {
+      const csv = '\ufeff"Last, first",age\n"Doe, Ann",3\n';
+      for (const data of [csv, new TextEncoder().encode(csv).buffer]) {
+        const result = await loadCSV(data, { tableName: tableName('bom') }, ctx());
+        expect(result.columns).toEqual(['__rowid__', 'Last, first', 'age']);
+      }
+    });
   });
 });

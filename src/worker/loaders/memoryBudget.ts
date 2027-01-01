@@ -691,7 +691,7 @@ function lengthProbes(column: string, type: DuckDBTypeNode): LengthProbe[] {
  */
 async function sampleNestedLengths(
   conn: AsyncDuckDBConnection,
-  fileName: string,
+  relation: string,
   columns: readonly { name: string; node: DuckDBTypeNode }[],
 ): Promise<Map<string, NestedSample>> {
   const sampled = new Map<string, NestedSample>();
@@ -713,7 +713,7 @@ async function sampleNestedLengths(
       conn,
       `SELECT count(*) AS n, ${sums.join(', ')}
        FROM (SELECT ${probed.map((c) => quoteIdentifier(c.name)).join(', ')}
-             FROM read_parquet('${fileName}') LIMIT ${LENGTH_SAMPLE_ROWS})`,
+             FROM ${relation} LIMIT ${LENGTH_SAMPLE_ROWS})`,
     );
     const rows = Number(sample?.['n'] ?? 0);
     if (!sample || rows <= 0) return sampled;
@@ -765,12 +765,15 @@ async function sampleNestedLengths(
  *   the scan and prefetch estimates then count only theirs, as DuckDB reads
  *   only theirs. Without it, or if the schema cannot be matched to it, they
  *   count every column, which only errs high.
+ * @param relation - What gives the file's columns the names in
+ *   `describeRows`, if not the file itself; see `describeSource`.
  */
 export async function measureParquetFootprint(
   conn: AsyncDuckDBConnection,
   fileName: string,
   describeRows: Record<string, unknown>[],
   projection?: readonly string[],
+  relation = `read_parquet('${fileName}')`,
 ): Promise<ParquetFootprint> {
   const [file] = await queryRows(
     conn,
@@ -825,7 +828,7 @@ export async function measureParquetFootprint(
           .map((c, i) => `avg(coalesce(${c.length(quoteIdentifier(c.name))}, 0)) AS "${i}"`)
           .join(', ')}
          FROM (SELECT ${textColumns.map((c) => quoteIdentifier(c.name)).join(', ')}
-               FROM read_parquet('${fileName}') LIMIT ${LENGTH_SAMPLE_ROWS})`,
+               FROM ${relation} LIMIT ${LENGTH_SAMPLE_ROWS})`,
       );
       textColumns.forEach((c, i) => averageLength.set(c.name, Number(sample?.[String(i)] ?? 0)));
     } catch {
@@ -836,7 +839,7 @@ export async function measureParquetFootprint(
   const nestedColumns = columns.filter((c) => dataTypeOf(c.node) === 'nested');
   const nested =
     rows > 0 && nestedColumns.length > 0
-      ? await sampleNestedLengths(conn, fileName, nestedColumns)
+      ? await sampleNestedLengths(conn, relation, nestedColumns)
       : new Map<string, NestedSample>();
 
   const storage = [

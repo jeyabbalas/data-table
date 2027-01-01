@@ -10,7 +10,7 @@ or a spinner.
 - Load data from each supported source (File, URL, Blob, ArrayBuffer)
 - Override format detection when the extension lies (or there isn't one)
 - Tell the reader what detection would guess: a CSV delimiter, header or null
-  values, a JSON layout, the Parquet columns to load
+  values, a JSON layout, a text file's encoding, the Parquet columns to load
 - Show a progress bar from `loadStart` / `loadProgress` / `loadComplete`
 - Recover from a load failure and retry
 - Know how dates and timestamps show and read, `infinity` included
@@ -50,7 +50,10 @@ System Access API.
 - **Parquet** — handed to DuckDB unread. DuckDB reads the file from disk as
   it loads, so the file is never held in memory next to the table. This is
   the way to load large files; see [Large Parquet files](#large-parquet-files).
-- **CSV / JSON** — read with `file.text()`.
+- **CSV / JSON** — handed to the worker, which copies its bytes into DuckDB's
+  memory and builds the table next to them. The file may be longer than the
+  longest string a browser can make, 512 MiB in Chrome, as long as it fits in
+  that memory together with the table.
 
 ### URL or path (`string`)
 
@@ -60,10 +63,15 @@ A string is a URL when it starts with a scheme (`https:`, `http:`, `file:`,
 A bare file name such as `'data.csv'` is not a URL; write `'./data.csv'`.
 
 Fetched with the platform `fetch()` — cross-origin URLs must send the
-appropriate CORS headers. A non-2xx response throws `LoadError` with
-`code: 'FETCH_FAILED'` and the status in `details`. A Parquet response is
-read as a `Blob`, which the browser may keep on disk, and then loaded like
-a `File`.
+appropriate CORS headers. A download that fails (no connection, CORS, a
+connection that breaks off) rejects with a `LoadError` whose code is
+`FETCH_FAILED`, and so does a non-2xx response, with the status in `details`.
+The response is read as a `Blob`, which the browser may keep on disk, and then
+loaded like a `File`.
+
+There is no time limit on a download. It stops when a newer `loadData()`,
+`clearSession()` or `destroy()` is called, or when a `signal` of yours aborts
+it; see [Cancel a load](#cancel-a-load).
 
 ### `ArrayBuffer`
 
@@ -79,9 +87,11 @@ A Parquet `Blob` is read from disk like a `File`. Without `sourceFormat`, a
 
 ### Raw `string`
 
-A string that is not a URL is loaded as inline data when it spans more than
-one line, or when its first non-whitespace character is `[` or `{`. That
-character also picks the format: `[` or `{` means JSON, anything else CSV.
+A string is loaded as inline data when it spans more than one line, or when
+its first non-whitespace character is `[` or `{`. That character also picks the
+format: `[` or `{` means JSON, anything else CSV. Text of several lines is data
+even if it starts like a URL, as a pasted list of links does; only a `data:` URL
+may span lines. A line break after a URL does not make it data.
 Any other string, a single line such as `'sample.csv'` or `'a,b'`, rejects
 with `LoadError` code `SOURCE_AMBIGUOUS` instead of being parsed as a
 one-line CSV.
@@ -92,12 +102,14 @@ Detection order:
 
 | Source                       | Signal used                                               |
 | ---------------------------- | --------------------------------------------------------- |
-| `File`                       | File extension (`.csv` / `.json` / `.parquet`)            |
+| `File`                       | File extension, in any letter case (see below)            |
 | URL                          | `URL(source).pathname` extension                          |
 | `ArrayBuffer`, `Blob`        | Assumed Parquet                                           |
 | Inline string (raw `string`) | First non-whitespace character — `[`/`{` → JSON, else CSV |
 
-An unknown extension falls back to CSV. Override detection with `sourceFormat`
+`.json`, `.ndjson` and `.jsonl` are JSON, `.parquet` and `.pq` Parquet, and
+`.csv`, `.tsv`, `.txt` and any other extension CSV, whose delimiter DuckDB
+detects. Override detection with `sourceFormat`
 in `createDataTable`, or the `format` option in `loadData`:
 
 ```ts
@@ -110,6 +122,10 @@ await table.loadData(blob, { sourceFormat: 'json' });
   `sourceFormat`
 - File named `.txt` containing JSON → set `sourceFormat: 'json'`
 - `ArrayBuffer` containing CSV text (unusual) → set `sourceFormat: 'csv'`
+- A gzip or zip file, an Excel workbook (`.xlsx`) among them, loaded as CSV or
+  JSON → rejects with `LoadError` code `LOAD_FORMAT_UNSUPPORTED`. Decompress it
+  first, or save the sheet as CSV. A server that sends gzip with a
+  `Content-Encoding: gzip` header is fine: the browser decompresses it
 
 ## How a source is read
 
@@ -138,9 +154,11 @@ one object can go with sources of any format.
 | `csv.skip`        | `0`          | Lines to skip before the header, such as a title line.                                                                                |
 | `csv.nullValues`  | `['']`       | Field values read as `null`. They replace the default: include `''` to keep empty fields `null`.                                      |
 | `csv.sampleSize`  | 20,480       | Rows DuckDB reads to detect the dialect and the column types; `-1` reads every row.                                                   |
-| `json.format`     | detected     | `'array'` for a JSON array of objects, `'ndjson'` for one object per line.                                                            |
+| `csv.encoding`    | detected     | The encoding of the file, such as `'windows-1252'`. See [Text in other encodings](#text-in-other-encodings).                          |
+| `json.format`     | detected     | `'array'` for a JSON array of objects, `'ndjson'` for one object per line. Text that starts with `{` is read as lines.                |
 | `json.sampleSize` | 20,480       | Objects DuckDB reads to detect the column types; `-1` reads every one.                                                                |
 | `json.maxDepth`   | no limit     | Levels of nested objects that get types of their own. Deeper values load as JSON text.                                                |
+| `json.encoding`   | detected     | As `csv.encoding`.                                                                                                                    |
 | `parquet.columns` | every column | The columns to load, by their names in the file (case-sensitive), in this order.                                                      |
 | `timezone`        | `'UTC'`      | The time zone DuckDB works in. See below.                                                                                             |
 
@@ -153,6 +171,8 @@ same way once the file is opened, with the names in
 `error.details.missing`; the message gives the file's own spelling when only
 the case differs.
 
+- **Text is read as UTF-8, if it is that.** See
+  [Text in other encodings](#text-in-other-encodings).
 - **Types come from a sample.** DuckDB types CSV and JSON columns from the
   first 20,480 rows it reads. A later value that does not fit, text in a
   number column, fails the load with `Could not convert string …`. Set
@@ -174,6 +194,43 @@ the case differs.
   `WorkerBridge`, and every load sets it, to UTC unless given. A name DuckDB
   does not know rejects the load with `LOAD_INVALID_TIMEZONE`, listing the
   zones it suggests, and the table keeps the data it had.
+
+### Text in other encodings
+
+DuckDB reads UTF-8 only, and not every file is: Excel for Windows saves "CSV
+(Comma delimited)" in Windows-1252. The worker decides what a CSV or JSON file
+is in, and hands DuckDB UTF-8:
+
+1. A byte-order mark says it: UTF-8, UTF-16LE or UTF-16BE, Excel's "Unicode
+   Text". The mark itself is left out.
+2. Else `csv.encoding` or `json.encoding`, if you set it: any
+   [name `TextDecoder` knows](https://developer.mozilla.org/en-US/docs/Web/API/Encoding_API/Encodings).
+   Bytes that are not in it become `�`.
+3. Else UTF-8, if the whole file reads as that, as nearly every file does.
+4. Else the `charset` in the response's `Content-Type`, for a URL, if the
+   whole file reads as that.
+5. Else Windows-1252, in which any file can be read. The table emits a
+   `warning` with code `LOAD_ENCODING_GUESSED` and the encoding in
+   `details.encoding`. A file whose accented letters are mostly UTF-8 stays
+   UTF-8, with the same warning: its damaged characters show as `�`.
+
+The warning is the moment to ask, as a guess can be wrong: a Japanese file in
+Shift_JIS reads as Windows-1252 too, as nonsense.
+
+```ts
+table.on('warning', async ({ code, details }) => {
+  if (code !== 'LOAD_ENCODING_GUESSED') return;
+  const encoding = await askForEncoding(details?.encoding); // your own dialog
+  if (encoding) await table.loadData(file, { sourceOptions: { csv: { encoding } } });
+});
+```
+
+With the `encoding` set, nothing is guessed and the warning does not come
+again. Text passed as a string is already decoded, so none of this applies.
+
+A byte-order mark at the start of a column name, as in a JSON key or a Parquet
+file written from a marked CSV, is taken off as well. A name that is then taken
+gets a number: `id_1`.
 
 ## Progress reporting
 
@@ -693,6 +750,31 @@ table.on('loadError', async ({ error }) => {
   }
 });
 ```
+
+### Cancel a load
+
+```ts
+const abort = new AbortController();
+cancelButton.addEventListener('click', () => abort.abort());
+
+try {
+  await table.loadData('/big.parquet', { signal: abort.signal });
+} catch (error) {
+  if (error instanceof LoadError && error.code === 'LOAD_ABORTED') return; // cancelled
+  throw error;
+}
+```
+
+A download stops at once. The worker finishes a load that has reached it, and
+the data is then dropped. `loadError` fires either way, and the table is left
+empty: load the old source again to go back to it. For a time limit, pass
+`AbortSignal.timeout(60_000)`.
+
+To load something else instead, just call `loadData()` again. The newer load
+stops the older one's download, whose promise then resolves, without an event.
+
+`createDataTable({ source, signal })` rejects with the same error, and leaves
+the container as it was.
 
 ### Pre-name the DuckDB table
 

@@ -5,7 +5,7 @@
 import { LoadError } from '../core/errors';
 import type { ProgressCallback } from '../core/Progress';
 import type { ColumnSchema } from '../core/types';
-import { validateSourceOptions, type SourceOptions } from './sourceOptions';
+import { validateSourceOptions, type LoadWarning, type SourceOptions } from './sourceOptions';
 import type { WorkerBridge } from './WorkerBridge';
 
 /** Recognized data formats for {@link createDataTable}'s `source` argument. */
@@ -33,6 +33,21 @@ export interface DataLoaderOptions {
    * The table emits them as `loadProgress`.
    */
   onProgress?: ProgressCallback | undefined;
+  /**
+   * Called with each thing the app may want to know about a load that
+   * succeeded, once the worker has loaded the data. The table emits them as
+   * `warning` events.
+   */
+  onWarning?: ((warning: LoadWarning) => void) | undefined;
+  /**
+   * Aborts the load, which rejects with a `LoadError` whose code is
+   * `LOAD_ABORTED`. A download stops at once; the worker finishes a load that
+   * has reached it, and the data is then dropped. Either way the table is
+   * left empty, as after a load that failed. A signal aborted before the call
+   * leaves the table as it is, and one aborted once the data is in the table
+   * does nothing.
+   */
+  signal?: AbortSignal | undefined;
 }
 
 /**
@@ -46,6 +61,9 @@ export interface DataLoaderOptions {
  */
 const URL_LIKE_RE = /^([a-z][a-z0-9+.-]*:|\/\/|\/|\.\.?\/)/i;
 
+/** The `charset` of a `Content-Type` header, `text/csv; charset="windows-1252"`. */
+const CHARSET_RE = /;\s*charset\s*=\s*"?([^\s;"]+)/i;
+
 export class DataLoader {
   constructor(private bridge: WorkerBridge) {}
 
@@ -54,46 +72,39 @@ export class DataLoader {
    *
    * All metadata (row count, schema) is retrieved in the worker to avoid
    * blocking the main thread with sequential queries.
+   *
+   * `options.signal` aborts a download only, and the load then rejects with
+   * the signal's reason.
    */
   async load(
     source: File | Blob | string | ArrayBuffer,
     options: DataLoaderOptions = {},
   ): Promise<LoadResult> {
-    // Before the source is read: a mistake here should not wait on a
-    // download or a large file's text.
+    // Before the source is read: a mistake here should not wait on a download.
     validateSourceOptions(options.sourceOptions);
 
     let data: ArrayBuffer | string | Blob;
     let format: DataFormat;
+    let charset: string | undefined;
 
-    // Parquet from a File, Blob, or URL goes to the worker as a Blob, which
-    // DuckDB reads from disk as it loads: the file is never copied into
-    // memory, here or in the worker.
+    // A File, Blob or URL goes to the worker as a Blob, unread. DuckDB reads
+    // Parquet from disk as it loads, so that file is never copied into
+    // memory, here or in the worker. CSV and JSON are read by the worker, as
+    // bytes: a string cannot hold a large file (see textSource.ts).
     if (source instanceof File) {
       // File upload
       format = options.format || this.detectFormatFromFile(source);
-      data = format === 'parquet' ? source : await source.text();
+      data = source;
     } else if (source instanceof Blob) {
       // Unnamed binary data, like an ArrayBuffer, is taken to be Parquet.
       format = options.format || 'parquet';
-      data = format === 'parquet' ? source : await source.arrayBuffer();
+      data = source;
     } else if (typeof source === 'string') {
       const kind = this.classifyStringSource(source);
       if (kind === 'url') {
         const resolved = this.resolveUrlSource(source);
         format = options.format || this.detectFormatFromURL(resolved);
-        const response = await fetch(resolved);
-        if (!response.ok) {
-          throw new LoadError(`Failed to fetch URL: ${response.status} ${response.statusText}`, {
-            code: 'FETCH_FAILED',
-            details: {
-              status: response.status,
-              statusText: response.statusText,
-              url: resolved,
-            },
-          });
-        }
-        data = format === 'parquet' ? await response.blob() : await response.text();
+        ({ data, charset } = await this.download(resolved, options.signal));
       } else if (kind === 'ambiguous') {
         const preview = source.length > 60 ? `${source.slice(0, 60)}…` : source;
         throw new LoadError(
@@ -120,10 +131,16 @@ export class DataLoader {
 
     // Load data and get metadata in a single worker call
     // No more blocking queries on the main thread!
-    const loadOptions = { format, tableName: options.tableName, ...options.sourceOptions };
+    const loadOptions = {
+      format,
+      tableName: options.tableName,
+      ...options.sourceOptions,
+      ...(charset && { charset }),
+    };
     const result = await (options.onProgress
       ? this.bridge.loadData(data, loadOptions, options.onProgress)
       : this.bridge.loadData(data, loadOptions));
+    for (const warning of result.warnings ?? []) options.onWarning?.(warning);
 
     return {
       tableName: result.tableName,
@@ -133,13 +150,49 @@ export class DataLoader {
     };
   }
 
+  /** The body of `url`, and the charset its server names for it. */
+  private async download(
+    url: string,
+    signal: AbortSignal | undefined,
+  ): Promise<{ data: Blob; charset: string | undefined }> {
+    let response: Response;
+    let data: Blob | undefined;
+    try {
+      response = await (signal ? fetch(url, { signal }) : fetch(url));
+      if (response.ok) data = await response.blob();
+    } catch (err) {
+      if (signal?.aborted) throw signal.reason;
+      // "Failed to fetch", "Load failed" or "NetworkError when attempting to
+      // fetch resource.": browsers do not say why.
+      const reason = (err instanceof Error ? err.message : String(err)).replace(/\.$/, '');
+      throw new LoadError(
+        `Failed to fetch URL: ${reason}. The connection failed, or the server does not let ` +
+          `this page read the file (CORS).`,
+        { code: 'FETCH_FAILED', details: { url }, cause: err },
+      );
+    }
+    // Aborted as the last of it came in.
+    if (signal?.aborted) throw signal.reason;
+    if (!data) {
+      throw new LoadError(`Failed to fetch URL: ${response.status} ${response.statusText}`, {
+        code: 'FETCH_FAILED',
+        details: { status: response.status, statusText: response.statusText, url },
+      });
+    }
+    // The header, as WebKit leaves the charset out of the Blob's type.
+    const charset = CHARSET_RE.exec(response.headers.get('content-type') ?? '')?.[1];
+    return { data, charset };
+  }
+
   /**
    * Decide whether a string source is a URL/path to fetch, inline data
    * to parse directly, or ambiguous (likely a typoed path that the
    * previous "starts with http" check silently treated as inline content).
    *
-   * - **`'url'`** — anything matching {@link URL_LIKE_RE}.
-   * - **`'inline'`** — multi-line text, or single-line text starting with
+   * - **`'url'`** — one line matching {@link URL_LIKE_RE}, or a `data:` URL,
+   *   whose data may take several.
+   * - **`'inline'`** — multi-line text, even if it starts like a URL, as a
+   *   pasted list of links does; or single-line text starting with
    *   a JSON delimiter (`[` / `{`), or any leading whitespace before such.
    * - **`'ambiguous'`** — a single-line string with no URL prefix and no
    *   JSON delimiter (e.g. `"sample.csv"`, `"foo"`). Throws `LoadError`
@@ -147,9 +200,11 @@ export class DataLoader {
    *   parse the literal text as a CSV header.
    */
   classifyStringSource(s: string): 'url' | 'inline' | 'ambiguous' {
+    if (/^data:/i.test(s)) return 'url';
+    const trimmed = s.trim();
+    if (/[\n\r]/.test(trimmed)) return 'inline';
     if (URL_LIKE_RE.test(s)) return 'url';
-    if (s.includes('\n') || s.includes('\r')) return 'inline';
-    const trimmed = s.trimStart();
+    if (/[\n\r]/.test(s)) return 'inline';
     if (trimmed.startsWith('[') || trimmed.startsWith('{')) return 'inline';
     return 'ambiguous';
   }
@@ -206,9 +261,13 @@ export class DataLoader {
   private extToFormat(ext?: string): DataFormat {
     switch (ext) {
       case 'json':
+      case 'ndjson':
+      case 'jsonl':
         return 'json';
       case 'parquet':
+      case 'pq':
         return 'parquet';
+      // .csv, .tsv and .txt, and whatever else: DuckDB detects the delimiter.
       default:
         return 'csv';
     }

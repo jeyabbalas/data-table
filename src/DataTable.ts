@@ -61,7 +61,7 @@ import type { ColumnSchema, Filter, SortColumn } from './core/types';
 import { UndoManager } from './core/UndoManager';
 import type { DataFormat } from './data/DataLoader';
 import { emptyQueryCache } from './data/QueryCache';
-import { validateSourceOptions, type SourceOptions } from './data/sourceOptions';
+import { validateSourceOptions, type LoadWarning, type SourceOptions } from './data/sourceOptions';
 import { WorkerBridge, type WorkerBridgeOptions } from './data/WorkerBridge';
 import type { ExpressionEditorFactory } from './derived/ExpressionEditorTypes';
 import { ExportDialog } from './export/ExportDialog';
@@ -178,6 +178,13 @@ export interface CreateDataTableOptions {
    * only; pass `sourceOptions` to `table.loadData()` for a later load.
    */
   sourceOptions?: SourceOptions;
+  /**
+   * Aborts the load of `source`, as when the page it is for goes away while
+   * it downloads: `createDataTable()` then rejects with a `LoadError` whose
+   * code is `LOAD_ABORTED`, and leaves `container` as it was. Applies to
+   * `source` only; pass `signal` to `table.loadData()` for a later load.
+   */
+  signal?: AbortSignal;
   /**
    * Table name used inside DuckDB for `source`, which is also the key its
    * saved session is stored under. Auto-generated if omitted, and no session
@@ -439,9 +446,11 @@ export interface DataTable {
    * Emits `loadStart` → (`loadProgress` …) → `loadComplete` or `loadError`:
    * at most one of the two for each `loadStart`. A load that a newer
    * `loadData()` or {@link clearSession} supersedes before it ends emits
-   * neither; its promise resolves, or rejects if the load itself failed.
+   * neither; its promise resolves, or rejects if the load itself failed. If
+   * it was downloading, the download stops, and the newer one starts.
    * `opts.sourceOptions` says how the source is read, as `sourceOptions`
-   * does for `createDataTable()`.
+   * does for `createDataTable()`, and `opts.signal` aborts the load, which
+   * then rejects with a `LoadError` whose code is `LOAD_ABORTED`.
    */
   loadData(
     source: File | string | ArrayBuffer | Blob,
@@ -464,9 +473,10 @@ export interface DataTable {
    * to populate it again. Safe to call when persistence is disabled (only the
    * IndexedDB delete is skipped). It empties the table once a derived-column
    * change running then has ended; a change asked for before the call does
-   * not apply, as with {@link loadData}. A load in flight lands first: its
-   * table is the one emptied and its snapshot the one deleted, and it fires
-   * no `loadComplete`. The derived columns' VIEW and helper tables are
+   * not apply, as with {@link loadData}. A load in flight fires no
+   * `loadComplete`, and the snapshot saved for its table is deleted too. Its
+   * download stops; one the worker is at lands first, and its table is the
+   * one emptied. The derived columns' VIEW and helper tables are
    * dropped, with a `derivedChange` when there were any; the base table
    * stays queryable until the next load or `destroy()`.
    */
@@ -1719,6 +1729,8 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
       // Bridge query cache is invalidated to avoid stale plans bound to the
       // previous dataset's columns.
       emptyQueryCache(bridge);
+      // Kept until the new data shows, and dropped if it never does.
+      const warnings: LoadWarning[] = [];
       const loadPresetManager = loadOpts?.presetManager ?? presetManager ?? undefined;
       const mergedOpts: LoadDataOptions = {
         ...(loadOpts ?? {}),
@@ -1734,6 +1746,10 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
         onProgress: (info) => {
           if (!destroyed) emitter.emit('loadProgress', info);
           loadOpts?.onProgress?.(info);
+        },
+        onWarning: (warning) => {
+          warnings.push(warning);
+          loadOpts?.onWarning?.(warning);
         },
       };
       const loading = actions.loadData(source, mergedOpts);
@@ -1773,6 +1789,13 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
         throw new DestroyedError('DataTable is destroyed; load aborted.');
       }
       if (!superseded()) {
+        for (const { code, message, details } of warnings) {
+          emitter.emit('warning', {
+            code,
+            message,
+            details: { tableName: state.tableName.get() ?? '', ...details },
+          });
+        }
         emitter.emit('loadComplete', {
           tableName: state.tableName.get() ?? '',
           rowCount: state.totalRows.get(),
@@ -1861,6 +1884,7 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
           tableName: opts.tableName,
           sourceFormat: opts.sourceFormat,
           sourceOptions: opts.sourceOptions,
+          signal: opts.signal,
         },
         { initial: true },
       );
@@ -1950,6 +1974,9 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
       const baseToDrop = state.baseTableName.get() ?? state.tableName.get();
       const toDrop = new Set(strandedTables);
       if (baseToDrop) toDrop.add(baseToDrop);
+      // That of a load aborted just now, which has yet to report it.
+      const replaced = actions.getReplacedTable();
+      if (replaced) toDrop.add(replaced);
       strandedTables.clear();
       for (const name of toDrop) {
         try {
@@ -1978,18 +2005,25 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
   async function clearSession(): Promise<void> {
     try {
       lifecycleChanges++;
+      // Now, not in the clear's turn, which comes once the load has ended.
+      const loading = actions.abortDownload();
       autoSave?.disableWith('drop');
       const key = state.baseTableName.get() ?? state.tableName.get();
-      // Whether the session went: a store of the app's own, which destroy()
-      // does not close, is taken at its word.
+      // The session of the table shown, and that of the load in flight.
+      const names = [...new Set([key, loading])].filter((name) => name !== null);
+      // Whether they went: a store of the app's own, which destroy() does not
+      // close, is taken at its word.
       let deleted = true;
-      if (sessionStore && key) {
-        const store: Partial<Pick<SessionStore, 'deleteSession'>> = sessionStore;
-        if (typeof store.deleteSession === 'function') {
-          deleted = await store.deleteSession.call(sessionStore, key);
-        } else {
-          await sessionStore.delete(key);
-        }
+      if (sessionStore && names.length > 0) {
+        const store: Partial<SessionStore> & Pick<SessionStore, 'delete'> = sessionStore;
+        const gone = await Promise.all(
+          names.map(async (name) => {
+            if (typeof store.deleteSession === 'function') return store.deleteSession(name);
+            await store.delete(name);
+            return true;
+          }),
+        );
+        deleted = !gone.includes(false);
       }
       // If destroy() raced ahead while we were awaiting the IDB delete, drop
       // the in-memory reset — the state slices are about to be torn down and
@@ -2001,17 +2035,17 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
       // not deleted.
       if (destroyed) {
         const current = state.baseTableName.get() ?? state.tableName.get();
-        if (deleted && (current === null || current === key)) return;
+        if (deleted && (current === null || names.includes(current))) return;
         throw new DestroyedError('DataTable is destroyed; clearSession aborted.');
       }
       // In its turn, after a derived-column change running now, which then
-      // writes nothing into the emptied table. A load in flight lands first,
-      // and it is its table that is emptied, whose snapshot goes too. The
-      // annotations and the presets we own go in the turn (see
+      // writes nothing into the emptied table. A load the worker is at lands
+      // first, and it is its table that is emptied, whose snapshot goes too.
+      // The annotations and the presets we own go in the turn (see
       // `setOnDataCleared`): a user-supplied shared `FilterPresetManager`
       // (multi-table dashboards) outlives any single table's session.
       const cleared = await actions.clearData();
-      if (sessionStore && cleared && cleared !== key) await sessionStore.delete(cleared);
+      if (sessionStore && cleared && !names.includes(cleared)) await sessionStore.delete(cleared);
       emptyQueryCache(bridge);
       // The emptied table stays queryable until the next load or destroy()
       // drops it, with the table of its annotated rows: `actions` reported

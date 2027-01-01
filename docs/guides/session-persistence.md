@@ -431,17 +431,18 @@ Effect:
   immediately if you need to. The derived
   columns' VIEW and helper tables are dropped, and `derivedChange` fires
   when there were any.
-- A `loadData()` still in flight when `clearSession()` is called lands
-  first, and it is its table that is emptied, and its snapshot that is
-  deleted. That load fires no `loadComplete`.
+- A `loadData()` still in flight when `clearSession()` is called fires no
+  `loadComplete`, and the snapshot saved under its `tableName` is deleted
+  too. If it is downloading a URL, the download stops. If the worker is at
+  it, it lands first, and it is its table that is emptied.
 - `clearSession()` and `destroy()` called one after the other, as a "reset
   and close" button does, still delete the session and its annotations, and
   `clearSession()` resolves: the in-memory state goes with the table. It
   rejects with `DestroyedError`, the session left, when the delete did not
   run: the store had to open the databases again for it (another tab had
   closed its connection), which the close refuses. It also rejects when a
-  `loadData()` in flight landed a table of its own first, whose session it
-  did not get to delete.
+  `loadData()` without a `tableName`, or one that a newer `loadData()` had
+  superseded, landed its table first.
 
 After `clearSession()`, the table is fresh. Call `loadData()` to re-populate
 it (or pass a new `source` and mount a new table).

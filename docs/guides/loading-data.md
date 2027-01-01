@@ -188,7 +188,8 @@ only the case differs.
   as a third of the time ([Performance](../performance.md#type-csv-and-json-columns-from-a-sample)).
   A later value is then converted to the type the sample gave, without a
   sign: `0.4` among whole numbers loads as `0`, the ZIP code `02139` as
-  `2139`. One that does not convert, such as `n/a`, fails the load; see
+  `2139`. One that does not convert, such as `n/a`, or a JSON key that first
+  comes later, fails the load; see
   [Troubleshooting §31](../troubleshooting.md#31-a-csv-or-json-load-fails-with-could-not-convert-string--to-bigint).
   Set it only for files whose columns you know to be uniform.
 - **Loading some Parquet columns.** The columns left out are never read, and
@@ -272,8 +273,8 @@ table.on('warning', ({ code, message }) => {
 });
 ```
 
-Two kinds of file stay as they are: one column of text with commas in it loads
-as one column, and a row longer than all of the first 2,000 or so fails the
+Two kinds of file stay as they are: one column with commas in some values, such
+as `1,300`, loads as one column of text, and a row longer than all of the first 2,000 or so fails the
 load, with an error that names its line.
 
 ### Text in other encodings

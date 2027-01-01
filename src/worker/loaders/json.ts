@@ -241,7 +241,7 @@ export async function loadJSON(
     const types = givenTypes('json', options.types);
 
     // DuckDB types a column by the first 20,480 objects by itself, casts what
-    // comes later to that type, and drops a key it has not seen. So look at
+    // comes later to that type, and fails on a key it has not seen. So look at
     // every object too, and if that changes a column, read them all before
     // typing any, which takes longer. The types are not handed on: with types
     // given, DuckDB drops the offset of `10:00:00+05:30`.

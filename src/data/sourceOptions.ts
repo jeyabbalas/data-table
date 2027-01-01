@@ -82,7 +82,8 @@ export interface JSONSourceOptions {
   /**
    * Objects DuckDB reads to detect the column types. Default: every one, as
    * with `-1`. Fewer load a large file faster, but a later value is then
-   * converted to the type they gave, and a key that they lack is left out.
+   * converted to the type they gave, `0.4` among whole numbers to 0. One that
+   * does not convert, or a key that they lack, fails the load.
    */
   sampleSize?: number | undefined;
   /**
@@ -93,13 +94,15 @@ export interface JSONSourceOptions {
   /**
    * DuckDB types of columns, by the names they have in the table, for those
    * that a guess reads wrongly: `{ iccid: 'VARCHAR' }` for ids of 20 digits
-   * and more, which load as DOUBLE. One of VARCHAR, BOOLEAN, TINYINT, SMALLINT, INTEGER, BIGINT,
-   * HUGEINT, their unsigned forms (UTINYINT, …), FLOAT, DOUBLE, DECIMAL(p, s),
-   * DATE, TIME, TIMESTAMP and TIMESTAMPTZ. The other columns are typed as
-   * without it, and a list or an object read as VARCHAR is its JSON. Dates and timestamps are read in ISO form, or in `dateFormat`
-   * and `timestampFormat`. A value that does not convert fails the load. A
-   * name the file lacks rejects it with `LOAD_INVALID_OPTIONS`, listing the
-   * names in `details.missing`, and the table keeps the data it had.
+   * and more, which load as DOUBLE. One of VARCHAR, BOOLEAN, TINYINT,
+   * SMALLINT, INTEGER, BIGINT, HUGEINT, their unsigned forms (UTINYINT, …),
+   * FLOAT, DOUBLE, DECIMAL(p, s), DATE, TIME, TIMESTAMP and TIMESTAMPTZ. The
+   * other columns are typed as without it. A list or an object read as
+   * VARCHAR is its JSON. Dates and timestamps are read in ISO form, or in
+   * `dateFormat` and `timestampFormat`. A value that does not convert fails
+   * the load. A name the file lacks rejects it with `LOAD_INVALID_OPTIONS`,
+   * listing the names in `details.missing`, and the table keeps the data it
+   * had.
    */
   types?: Readonly<Record<string, string>> | undefined;
   /**
@@ -399,8 +402,9 @@ export function validateSourceOptions(options: unknown): void {
 /**
  * Whether a load failed for its source options: a value
  * {@link validateSourceOptions} turns away, a time zone or date format DuckDB
- * does not know, or `types` or Parquet `columns` the file lacks. The worker rejects these before
- * it creates or replaces a table, so the table keeps the data it had.
+ * does not know, or `types` or Parquet `columns` the file lacks. The worker
+ * rejects these before it creates or replaces a table, so the table keeps the
+ * data it had.
  */
 export function rejectsSourceOptions(err: unknown): boolean {
   const code = (err as { code?: unknown } | null | undefined)?.code;

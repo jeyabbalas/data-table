@@ -312,6 +312,45 @@ describe('WorkerBridge.loadData — source options end to end', () => {
     });
   });
 
+  describe('column types', () => {
+    const sources = [
+      ['csv', 'Id,d\n89014103211118510720,03/04/2024\n'],
+      ['json', '[{"Id":89014103211118510720,"d":"03/04/2024"}]'],
+    ] as const;
+
+    it.each(sources)(
+      'reads the columns of a %s source as the types given',
+      async (format, text) => {
+        const options = { types: { Id: 'VARCHAR', d: 'date' }, dateFormat: '%m/%d/%Y' };
+        const result = await load(text, { format, [format]: options });
+        expect(result.schema.map((c) => c.originalType)).toEqual(['BIGINT', 'VARCHAR', 'DATE']);
+        const loaded = await harness.conn.query(
+          `SELECT Id, CAST(d AS VARCHAR) AS d FROM "${result.tableName}"`,
+        );
+        expect(loaded.toArray()[0]?.toJSON()).toEqual({
+          Id: '89014103211118510720',
+          d: '2024-03-04',
+        });
+      },
+    );
+
+    it.each(sources)('names those a %s source lacks', async (format, text) => {
+      const types = { id: 'VARCHAR', d: 'VARCHAR', nope: 'DATE' };
+      const error = await loadError(text, { format, [format]: { types } });
+      expect(error.code).toBe('LOAD_INVALID_OPTIONS');
+      expect(error.details).toMatchObject({ option: `${format}.types`, missing: ['id', 'nope'] });
+      expect(error.message).toBe(
+        `Columns of ${format}.types not in the file: "id" (the file has "Id"), "nope"`,
+      );
+    });
+
+    it.each(sources)('fails a %s load with a value that does not convert', async (format, text) => {
+      const error = await loadError(text, { format, [format]: { types: { d: 'DATE' } } });
+      expect(error.code).toBe('LOAD_PARSE_FAILED');
+      expect(error.message).toContain(`sourceOptions.${format}.dateFormat`);
+    });
+  });
+
   describe('time zone', () => {
     it('sets DuckDB’s session time zone for the load', async () => {
       await load('a\n1\n', { format: 'csv', timezone: 'America/New_York' });

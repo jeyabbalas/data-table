@@ -11,6 +11,8 @@ available.
 ## You'll learn how to
 
 - Understand what gets persisted and when
+- Know what comes back when the data has changed, and add a vector column at
+  every start
 - Know where annotations are kept, and when they are written
 - Opt out of persistence entirely or per-feature
 - Share a `SessionStore` across multiple table instances
@@ -26,17 +28,19 @@ available.
 
 A session snapshot is a JSON-serializable object keyed by `tableName`:
 
-| Field                                                                                | Content                                                                                                                                                                                                                      |
-| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `filters`                                                                            | All active filters (Dates wrapped as `{ __date__: ISO8601 }`)                                                                                                                                                                |
-| `sortColumns`                                                                        | Current sort priorities                                                                                                                                                                                                      |
-| `visibleColumns`, `columnOrder`, `pinnedColumns`, `columnWidths`, `hiddenColumnInfo` | Column layout state                                                                                                                                                                                                          |
-| `derivedColumns`                                                                     | Expression and vector column definitions                                                                                                                                                                                     |
-| `undoStack`, `redoStack`                                                             | Undo/redo history                                                                                                                                                                                                            |
-| `vectorValuePool`                                                                    | Vector column values of the undo entries, each distinct array once                                                                                                                                                           |
-| `filterPresets`                                                                      | Saved filter presets                                                                                                                                                                                                         |
-| `annotations`                                                                        | Full `AnnotationFile` written by `table.annotations.toJSON()` — every annotation (row / column / cell) plus unknown app-defined fields. Kept in a database of its own; see [below](#annotations-in-a-database-of-their-own). |
-| `columnHeaderTooltips`                                                               | Per-column structured tooltip content (`{ title?, description?, items? }`) attached via `actions.setColumnHeaderTooltip`. See the [column-header tooltips guide](./column-header-tooltips.md).                               |
+| Field                                                                                | Content                                                                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `filters`                                                                            | All active filters (Dates wrapped as `{ __date__: ISO8601 }`)                                                                                                                                                                                              |
+| `sortColumns`                                                                        | Current sort priorities                                                                                                                                                                                                                                    |
+| `visibleColumns`, `columnOrder`, `pinnedColumns`, `columnWidths`, `hiddenColumnInfo` | Column layout state                                                                                                                                                                                                                                        |
+| `derivedColumns`                                                                     | Expression and vector column definitions                                                                                                                                                                                                                   |
+| `undoStack`, `redoStack`                                                             | Undo/redo history                                                                                                                                                                                                                                          |
+| `vectorValuePool`                                                                    | Vector column values of the undo entries, each distinct array once                                                                                                                                                                                         |
+| `filterPresets`                                                                      | Saved filter presets                                                                                                                                                                                                                                       |
+| `annotations`                                                                        | Full `AnnotationFile` written by `table.annotations.toJSON()` — every annotation (row / column / cell) plus unknown app-defined fields. Kept in a database of its own; see [below](#annotations-in-a-database-of-their-own).                               |
+| `columnHeaderTooltips`                                                               | Per-column structured tooltip content (`{ title?, description?, items? }`) attached via `actions.setColumnHeaderTooltip`. See the [column-header tooltips guide](./column-header-tooltips.md).                                                             |
+| `dataFingerprint`                                                                    | What tells the data apart from other data: its rows, columns and types, a hash of its values, and the DuckDB version that made it. Saved once the table has a vector column or an annotation. See [When the data has changed](#when-the-data-has-changed). |
+| `heldBack`                                                                           | What a change of the data kept from this session, and where it is stored.                                                                                                                                                                                  |
 
 Other state (hovered row, focused cell, row selection) is transient and not
 persisted.
@@ -63,7 +67,9 @@ On mount:
 
 1. Open the IndexedDB databases `dt-sessions` and `dt-annotations`
 2. Look up a snapshot by `tableName` (here, `'trips'`), and its annotations
-3. If one exists, restore filters/sort/columns/derived after data load. With
+3. If one exists, restore filters/sort/columns/derived after data load. What
+   belongs to the rows of other data is
+   [held back](#when-the-data-has-changed) first. With
    derived columns, the filters, sort and columns are restored in one change
    with them: a filter or sort that names a derived column is read and
    counted once the VIEW that has the column is back, and one whose derived
@@ -145,6 +151,93 @@ same-`tableName` path.
 `clearSession` follows the same ownership rule: it clears the
 `FilterPresetManager` only when this DataTable owns it, so a multi-table
 dashboard's shared presets survive when one table is wiped.
+
+## When the data has changed
+
+A vector column holds one value for each row, and an annotation of a row or a
+cell names its row by [number](./loading-data.md#the-reserved-__rowid__-column).
+On other rows they would be wrong: in a file sorted another way, each score
+would stand beside another row. So a session that has any is saved with a
+fingerprint of the data, and a load under the same `tableName` compares the
+two:
+
+| The data now                                             | Vector columns, and columns that read them | Annotations of rows and cells | The rest of the session |
+| -------------------------------------------------------- | ------------------------------------------ | ----------------------------- | ----------------------- |
+| The same rows                                            | restored                                   | restored                      | restored                |
+| The same rows, and new columns                           | restored                                   | restored                      | restored                |
+| The same rows, and more after them                       | held back: they are too short              | restored                      | restored                |
+| Any other: a value, the order, a type, a column or a row | held back                                  | held back                     | restored                |
+
+Expression columns are computed from the new data, unless they read a vector
+column. Annotations of a column stay with it, unless the column is gone.
+Filters, sorts and raw SQL on a column held back are dropped as for
+[any column that is gone](#default-behavior), and no undo or redo brings the
+values back.
+
+The table opens with the new data, and one `warning` says what it lacks:
+
+```ts
+table.on('warning', ({ code, details }) => {
+  if (code === 'PERSISTENCE_DATA_CHANGED') {
+    // { tableName: 'customers', columns: ['churn'], annotations: 12 }
+    showBanner('The file has changed. Your scores and notes belong to the earlier one.');
+  }
+});
+```
+
+It comes once for each change, not at every later visit. `details.columns`
+names the columns held back, and `details.annotations` counts the annotations.
+
+**Nothing is deleted.** The session as it was stays in the store, whole, as a
+copy beside the table's session. When the table is given that data again, the
+columns and annotations come back beside what the user has done since, and the
+copy goes. The filters and sorts that named them do not come back. There is
+one copy for each table: when the data changes again and the session then
+holds values or annotations of its own, its copy replaces the earlier one.
+[`clearSession()`](#clearing-a-session) deletes the copy with the session.
+
+- A column whose name another one has by then stays in the copy until the name
+  is free.
+- When no copy can be saved, as in a full database, the stored session is left
+  as it is and nothing is saved while the other data is shown:
+  `isPersistenceActive()` is `false`, `details.copyError` says why, and an
+  `error` event with `source: 'persistence'` comes too.
+- A session saved before 0.12, or by another version of DuckDB, whose hashes
+  may differ, cannot be compared. Its annotations are restored on the rows of
+  their numbers, and its vector columns if the number of rows is the same; if
+  it is not, they are held back. The next save gives the session a fingerprint
+  of the data it is shown with.
+- An older version of this library ignores the fingerprint and the copy, and
+  its next save leaves both out of the session.
+- The data is compared as it was loaded. `sourceOptions` that give a column
+  another type make it other data. After an `UPDATE` of your own the next load
+  has the file's values again, so a session that gets its first vector column
+  or annotation after one is saved without a fingerprint.
+- The comparison reads the table once: 15 to 50 ms for a million rows of ten
+  columns in Chromium, 70 ms for five million. A session without vector
+  columns and annotations is not compared.
+
+### A vector column your app adds at every start
+
+An app that computes a column itself, a model's score, say, adds it at every
+visit. The saved session may have brought it back already, and then
+`addDerivedColumn` resolves with `Column name "score" already exists`; on
+changed data it is absent, and `replaceDerivedColumn` resolves with
+`NOT_FOUND`. Ask which it is:
+
+```ts
+const score = { kind: 'vector', name: 'score', vectorType: 'float', values } as const;
+const restored = table.state.derivedColumns.get().some(({ name }) => name === 'score');
+const result = restored
+  ? await table.actions.replaceDerivedColumn('score', score)
+  : await table.actions.addDerivedColumn(score);
+if (!result.success) console.warn(result.error);
+```
+
+Such an app can ignore the `score` in the warning, as its values are fresh.
+The same goes for annotations it makes from the data, such as the findings of
+a validator: `table.annotations.loadJSON(file, 'replace')` at every start
+needs nothing restored.
 
 ## Annotations in a database of their own
 
@@ -289,6 +382,13 @@ after an `await`. Treat the file as read-only: it holds the annotation
 store's own objects. Annotations inside the session records it returns are
 restored as they are.
 
+When [the data has changed](#when-the-data-has-changed), such a store is also
+asked to `save` the earlier session under a second `tableName`, one that starts
+with `__dt_held_back_`, to `load` it later, and to `delete` it. Keep it like any
+other, under its name, and leave it out of a list that users see. A store that
+keeps one record whatever the name is not given a second one: the earlier
+session travels inside the record, as `heldBack.copy`.
+
 ## Opting out
 
 ```ts
@@ -373,9 +473,10 @@ The table continues working; only persistence is disabled, until the page is
 loaded again.
 
 `table.isPersistenceActive()` returns `false` when persistence was opted
-out, when IDB was unavailable at init, _or_ while the table shows data loaded
-without a [`tableName`](#tablename-determines-the-session-key). Check the
-`warning` event to distinguish.
+out, when IDB was unavailable at init, while the table shows data loaded
+without a [`tableName`](#tablename-determines-the-session-key), _or_ while it
+shows [changed data](#when-the-data-has-changed) whose earlier session could
+not be copied. Check the `warning` event to distinguish.
 
 ## When the session is saved
 
@@ -427,7 +528,9 @@ await table.clearSession();
 Effect:
 
 - IDB records for `tableName` deleted, the session's and its annotations'
-  head and chunks (if persistence enabled); a save still pending is dropped
+  head and chunks (if persistence enabled), and the copy of an earlier session
+  that [changed data](#when-the-data-has-changed) held back; a save still
+  pending is dropped
 - Filters, sort, column layout, derived columns reset
 - Undo/redo stacks cleared
 - Query cache flushed
@@ -476,6 +579,8 @@ console.log(names); // ['trips', 'users', …]
 ```
 
 Useful for debugging, or for showing the user a "previous sessions" picker.
+The copies kept of sessions whose [data has changed](#when-the-data-has-changed)
+are left out; `store.delete(name)` deletes a table's copy with its session.
 
 ## Date serialization
 

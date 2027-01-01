@@ -35,6 +35,7 @@ import {
   isTooLargeToStore,
 } from './persistenceErrors';
 import { snapshotFromState } from './serialization';
+import { sessionDataOf } from './sessionData';
 import { SessionStore } from './SessionStore';
 import type { SessionSnapshot } from './types';
 
@@ -68,8 +69,12 @@ export interface AutoSaveOptions {
   onError?: ((error: PersistenceError) => void) | undefined;
 }
 
-/** Whether `store` saves as this version of `SessionStore` does: neither `save` nor `saveSync` is another's. */
-function savesAsWritten(store: SessionStore): boolean {
+/**
+ * Whether `store` saves as this version of `SessionStore` does: neither `save` nor `saveSync` is another's.
+ *
+ * @internal
+ */
+export function savesAsWritten(store: SessionStore): boolean {
   return (
     store.save === SessionStore.prototype.save && store.saveSync === SessionStore.prototype.saveSync
   );
@@ -79,12 +84,15 @@ function savesAsWritten(store: SessionStore): boolean {
  * Whether the session of the table in `state` is not saved, as its name is
  * one the loader made up: `SessionStore` keeps a session under the name of
  * its table, and no later visit has this one. A store that saves in another
- * way may keep it under a key of its own, and is given it.
+ * way may keep it under a key of its own, and is given it. Nor is a session
+ * that would take the place of values kept for other data (see
+ * `SessionData.keepStored`).
  *
  * @internal
  */
 export function isUnsavedTable(store: SessionStore, state: TableState): boolean {
   const tableName = state.baseTableName.get() ?? state.tableName.get();
+  if (sessionDataOf(state).get().keepStored) return true;
   return tableName !== null && isGeneratedTableName(tableName) && savesAsWritten(store);
 }
 
@@ -194,6 +202,11 @@ export class AutoSave {
       }),
     );
 
+    // The fingerprint of the data, asked for with the session's first vector
+    // column or annotation, can land after the save those scheduled.
+    const sessionData = sessionDataOf(this.state);
+    this.unsubscribes.push(sessionData.subscribe(() => this.scheduleSave()));
+
     // Subscribe to preset changes
     if (this.presetManager) {
       this.unsubscribes.push(this.presetManager.presets.subscribe(() => this.scheduleSave()));
@@ -230,7 +243,11 @@ export class AutoSave {
     // If the undo/redo stacks already have entries (e.g., restored from a
     // previous session), schedule an immediate save so the stacks are
     // re-persisted even if the user refreshes without making any new changes.
-    if (this.undoManager && (this.undoManager.canUndo || this.undoManager.canRedo)) {
+    // So with what the restore found the stored session to lack.
+    if (
+      (this.undoManager && (this.undoManager.canUndo || this.undoManager.canRedo)) ||
+      sessionData.get().unsaved
+    ) {
       this.scheduleSave();
     }
 

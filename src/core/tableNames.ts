@@ -41,3 +41,20 @@ export function generateTableName(kind: 'table' | 'json_table' | 'parquet_table'
 export function isGeneratedTableName(name: string): boolean {
   return /^(?:json_|parquet_)?table_\d+_\d{13}$/.test(name);
 }
+
+/** What the name of every copy {@link heldBackCopyNames} names starts with. */
+const HELD_BACK_COPY = '__dt_held_back_';
+
+/**
+ * The two names that the copy of `tableName`'s session, made when its data
+ * has changed, is stored under in turn: a new copy lands beside the one it
+ * replaces, which goes once the session names the new one.
+ */
+export function heldBackCopyNames(tableName: string): [string, string] {
+  return [`${HELD_BACK_COPY}1_${tableName}`, `${HELD_BACK_COPY}2_${tableName}`];
+}
+
+/** Whether `name` is one that {@link heldBackCopyNames} makes, and no table's. */
+export function isHeldBackCopyName(name: string): boolean {
+  return name.startsWith(HELD_BACK_COPY);
+}

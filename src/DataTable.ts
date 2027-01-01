@@ -48,6 +48,7 @@ import {
   DataTableError,
   DestroyedError,
   LoadError,
+  PersistenceError,
   WorkerInitError,
 } from './core/errors';
 import { EventEmitter } from './core/EventEmitter';
@@ -68,6 +69,8 @@ import type { ExpressionEditorFactory } from './derived/ExpressionEditorTypes';
 import { ExportDialog } from './export/ExportDialog';
 import { FilterPresetManager } from './filters/FilterPresets';
 import { AutoSave, isUnsavedTable } from './persistence/AutoSave';
+import { classifyPersistenceFailure } from './persistence/persistenceErrors';
+import { sessionDataOf } from './persistence/sessionData';
 import { SessionStore } from './persistence/SessionStore';
 import type { ColumnStatsData } from './statistics/ColumnStatsTypes';
 import { escapeHtml, formatStatsLine1, formatStatsLine2 } from './statistics/StatsFormatters';
@@ -644,6 +647,39 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
         message: `Dropped ${filters.length === 1 ? 'a filter' : `${filters.length} filters`} that the table cannot run: ${named.join(', ')}`,
         details: { ...issue.details },
       });
+    } else if (issue.code === 'PERSISTENCE_DATA_CHANGED') {
+      const { tableName, details, error } = issue;
+      const { columns, annotations } = details;
+      const parts: string[] = [];
+      if (columns.length > 0) {
+        const names = columns.map((name) => `"${name}"`).join(', ');
+        parts.push(`the column${columns.length > 1 ? 's' : ''} ${names}`);
+      }
+      if (annotations > 0) parts.push(`${annotations} annotation${annotations > 1 ? 's' : ''}`);
+      const reason = error instanceof Error ? error.message : String(error);
+      const unsaved =
+        error === undefined
+          ? ''
+          : ` No copy of that session could be kept (${reason}), so it stays as it is, and nothing is saved while this data is shown.`;
+      emitWarning({
+        code: issue.code,
+        message: `The data of "${tableName}" is not the data its session was saved with. Held back, as they belong to its rows: ${parts.join(' and ')}.${unsaved}`,
+        details: {
+          tableName,
+          columns,
+          annotations,
+          ...(error === undefined ? {} : { copyError: reason }),
+        },
+      });
+      if (error !== undefined) {
+        emitter.emit('error', {
+          error: new PersistenceError(
+            `The session saved for "${tableName}" could not be copied: ${reason}`,
+            { code: classifyPersistenceFailure(error), cause: error, details: { tableName } },
+          ),
+          source: 'persistence',
+        });
+      }
     } else {
       const { column, reason } = issue.details;
       emitWarning(
@@ -1482,6 +1518,13 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
     });
     autoSave.enable();
   }
+  /**
+   * Have the session hold the fingerprint of the data, for what belongs to its
+   * rows: a vector column asks for it by itself (see `markSessionData`).
+   */
+  const markAnnotated = (): void => {
+    if (!destroyed && annotationStore.count() > 0) void actions.markSessionData();
+  };
   // Loads and clears in flight: AutoSave runs again once none is, from the
   // state the last of them left.
   let lifecycleChanges = 0;
@@ -1520,6 +1563,7 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
 
   // -------- Re-emit signals as typed events --------
   const unsubscribes: (() => void)[] = [];
+  if (autoSave) unsubscribes.push(annotationStore.on('change', markAnnotated));
   // `destroyed` is declared near the top of this factory because the
   // crossfilter coordinator's `onFilterCycleComplete` callback (used to emit
   // `filterChange`) needs to short-circuit during teardown.
@@ -1938,7 +1982,11 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
       // destroy() flushes that save: the half-restored state over the stored
       // session.
       lifecycleChanges--;
-      if (!destroyed && lifecycleChanges === 0 && !(initial && failed)) autoSave?.enable();
+      if (!destroyed && lifecycleChanges === 0 && !(initial && failed)) {
+        autoSave?.enable();
+        // Annotations added while the load ran.
+        markAnnotated();
+      }
     }
   }
 
@@ -2077,6 +2125,15 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
   // baseTableName takes precedence so the same snapshot is shared between
   // the base table and any VIEW derived from it.
   async function clearSession(): Promise<void> {
+    // What a change of the data held back from the session of the table shown.
+    // A `SessionStore` deletes it with the session; a store of the app's own
+    // is asked to.
+    const deleteHeldBack = async (): Promise<void> => {
+      const store: Pick<SessionStore, 'delete'> | null = sessionStore;
+      const copyName = sessionDataOf(state).get().heldBack?.copyName;
+      if (copyName === undefined || store instanceof SessionStore) return;
+      await store?.delete(copyName);
+    };
     try {
       lifecycleChanges++;
       // Now, not in the clear's turn, which comes once the load has ended.
@@ -2090,13 +2147,16 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
       let deleted = true;
       if (sessionStore && names.length > 0) {
         const store: Partial<SessionStore> & Pick<SessionStore, 'delete'> = sessionStore;
-        const gone = await Promise.all(
-          names.map(async (name) => {
-            if (typeof store.deleteSession === 'function') return store.deleteSession(name);
-            await store.delete(name);
-            return true;
-          }),
-        );
+        const [gone] = await Promise.all([
+          Promise.all(
+            names.map(async (name) => {
+              if (typeof store.deleteSession === 'function') return store.deleteSession(name);
+              await store.delete(name);
+              return true;
+            }),
+          ),
+          deleteHeldBack(),
+        ]);
         deleted = !gone.includes(false);
       }
       // If destroy() raced ahead while we were awaiting the IDB delete, drop
@@ -2119,7 +2179,11 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
       // `setOnDataCleared`): a user-supplied shared `FilterPresetManager`
       // (multi-table dashboards) outlives any single table's session.
       const cleared = await actions.clearData();
-      if (sessionStore && cleared && !names.includes(cleared)) await sessionStore.delete(cleared);
+      // A load can have saved its session since the delete above, without what
+      // does not belong to its data.
+      if (sessionStore && cleared && (cleared === loading || !names.includes(cleared))) {
+        await Promise.all([sessionStore.delete(cleared), deleteHeldBack()]);
+      }
       emptyQueryCache(bridge);
       // The emptied table stays queryable until the next load or destroy()
       // drops it, with the table of its annotated rows: `actions` reported

@@ -30,6 +30,7 @@ import {
   setSnapshotAnnotations,
 } from './annotationPersistence';
 import type { AnnotationFileCache, AnnotationsDropReason } from './annotationPersistence';
+import { sessionDataOf } from './sessionData';
 import { serializeFilter, deserializeFilter } from './SessionStore';
 import type { SessionSnapshot, SerializedStateSnapshot, VectorValuePoolEntry } from './types';
 import { SNAPSHOT_VERSION, isPooledVectorRef } from './types';
@@ -68,6 +69,26 @@ function sameValues(a: ArrayLike<unknown>, b: ArrayLike<unknown>): boolean {
   return true;
 }
 
+/**
+ * `order`, whose pinned columns come first, with each column of the data,
+ * `dataColumns`, that it lacks at its place in the data's order rather than
+ * at the end, after the pinned ones: a column the data gained since the order
+ * was saved, which is listed, hidden. So `__rowid__`, the data's first, stays
+ * leftmost in an order saved before tables had it.
+ */
+function withGainedColumns(
+  order: readonly string[],
+  dataColumns: readonly string[],
+  pinned: readonly string[],
+): string[] {
+  const known = new Set(order);
+  const withNew = [...order];
+  dataColumns.forEach((column, i) => {
+    if (!known.has(column)) withNew.splice(Math.min(i, withNew.length), 0, column);
+  });
+  return pinnedColumnsFirst(withNew, pinned);
+}
+
 // ── StateSnapshot serialization (undo/redo stacks) ────────────────────
 
 /** Convert a runtime StateSnapshot to a JSON-safe SerializedStateSnapshot. */
@@ -102,11 +123,18 @@ export function serializeStateSnapshot(snap: StateSnapshot): SerializedStateSnap
  * restoreStateFromSnapshot behavior.
  * Derived column names from the entry itself are added to the valid set
  * so that references to derived columns aren't stripped as stale.
+ *
+ * `dataColumns` are the columns of the data now, in its order: one the entry
+ * lacks, which the data gained since, goes into its column order, hidden, as
+ * it does into the restored table's. Undoing to an entry without it left the
+ * column out of the column chooser and of the exports. Derived columns are
+ * not among them: one the entry lacks came after it.
  */
 export function deserializeStateSnapshot(
   s: SerializedStateSnapshot,
   validColumns: Set<string>,
   hydratedPool?: Map<string, unknown[]>,
+  dataColumns: readonly string[] = [],
 ): StateSnapshot {
   // Expand valid set with derived column names from this snapshot entry
   const effectiveValid = new Set(validColumns);
@@ -131,11 +159,13 @@ export function deserializeStateSnapshot(
 
   // Undoing to an entry saved before the column actions kept pinned columns
   // first, and visible columns in `columnOrder`, would bring that back.
-  const { columnOrder, visibleColumns, pinnedColumns } = consistentColumnOrder(
+  const consistent = consistentColumnOrder(
     savedVisible,
     s.columnOrder.filter((c) => effectiveValid.has(c)),
     s.pinnedColumns.filter((c) => effectiveValid.has(c)),
   );
+  const { visibleColumns, pinnedColumns } = consistent;
+  const columnOrder = withGainedColumns(consistent.columnOrder, dataColumns, pinnedColumns);
 
   const columnWidths = new Map<string, number>();
   for (const [col, width] of Object.entries(s.columnWidths)) {
@@ -371,6 +401,10 @@ export function snapshotFromState(
     snapshot.columnHeaderTooltips = Object.fromEntries(tooltips);
   }
 
+  const { fingerprint, heldBack } = sessionDataOf(state).get();
+  if (fingerprint) snapshot.dataFingerprint = fingerprint;
+  if (heldBack) snapshot.heldBack = heldBack;
+
   return snapshot;
 }
 
@@ -396,7 +430,8 @@ export function snapshotFromState(
  * table showed them, the hidden ones beside their old neighbours, the pinned
  * ones first. New schema columns not present in the snapshot then go into
  * columnOrder at their schema index, after any pinned columns, hidden. The
- * undo and redo entries saved with the session are made consistent too.
+ * undo and redo entries saved with the session are made consistent, and get
+ * the new columns, too.
  *
  * Does NOT restore tableName (it comes from data loading, not the snapshot).
  *
@@ -464,21 +499,8 @@ export function restoreStateFromSnapshot(
   );
   const pinnedColumns = consistent.pinnedColumns;
 
-  // Then any schema column the snapshot does not have, at its schema index
-  // rather than at the end, hidden. This keeps system columns like
-  // __rowid__ — which live at schema index 0 — at the leftmost position when
-  // a pre-Phase-1 snapshot restores against a post-Phase-1 schema: after the
-  // pinned columns, if any, which stay first.
-  const withNew = [...consistent.columnOrder];
-  const orderSet = new Set(withNew);
-  for (let i = 0; i < allColumnNames.length; i++) {
-    // Bounds-checked by `i < allColumnNames.length`.
-    const col = allColumnNames[i]!;
-    if (orderSet.has(col)) continue;
-    withNew.splice(Math.min(i, withNew.length), 0, col);
-    orderSet.add(col);
-  }
-  const restoredOrder = pinnedColumnsFirst(withNew, pinnedColumns);
+  // Then any schema column the snapshot does not have, hidden.
+  const restoredOrder = withGainedColumns(consistent.columnOrder, allColumnNames, pinnedColumns);
   const visibleColumns = showAll ? restoredOrder : consistent.visibleColumns;
 
   // Column widths: Record → Map, skip stale columns
@@ -555,7 +577,7 @@ export function restoreStateFromSnapshot(
       }
     }
     const restore = (s: SerializedStateSnapshot): StateSnapshot => {
-      const entry = deserializeStateSnapshot(s, validColumns, hydratedPool);
+      const entry = deserializeStateSnapshot(s, validColumns, hydratedPool, allColumnNames);
       return {
         ...entry,
         filters: normalizeRestoredFilters(entry.filters, schemaColumns, baseTable),

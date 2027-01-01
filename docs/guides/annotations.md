@@ -325,7 +325,13 @@ At a million annotations (Node 22, M1 Pro), `toJSON` took 13–14 ms, and
 
 When `persistence: true` (the default), annotations are saved with the
 session and restored on the next mount with the same `tableName`, with the
-severity filter's flags. They are kept apart from the rest of the session:
+severity filter's flags. An annotation names its row by number, so those of
+rows and cells come back only to the data they were made on, or to that data
+with rows added at its end. On other data they are held back, with a `warning`
+coded `PERSISTENCE_DATA_CHANGED`, and come back when that data does:
+see [When the data has changed](./session-persistence.md#when-the-data-has-changed).
+Those of columns stay with their column. They are kept apart from the rest of
+the session:
 
 - **In a database of their own.** The session record in `dt-sessions` holds
   the filters, sort, columns and the rest; the annotations go to the

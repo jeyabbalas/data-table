@@ -1305,6 +1305,82 @@ describe('deserializeStateSnapshot — column order', () => {
 });
 
 // =========================================
+// A column the data gained since the session was saved
+// =========================================
+
+describe('undo and redo entries saved before the data gained a column', () => {
+  const entry = (overrides: Partial<SerializedStateSnapshot> = {}): SerializedStateSnapshot => ({
+    filters: [],
+    sortColumns: [],
+    visibleColumns: ['id', 'age'],
+    columnOrder: ['id', 'age'],
+    columnWidths: {},
+    pinnedColumns: [],
+    hiddenColumnInfo: {},
+    ...overrides,
+  });
+
+  /** The entries an undo manager holds once the session is restored over `sampleSchema`. */
+  function restoredStacks(snapshot: Partial<SessionSnapshot>) {
+    const state = setupState();
+    const undoManager = new UndoManager();
+    restoreStateFromSnapshot(
+      state,
+      createTestSnapshot({
+        visibleColumns: ['id', 'age'],
+        columnOrder: ['id', 'age'],
+        ...snapshot,
+      }),
+      undoManager,
+    );
+    return { state, ...undoManager.getStacks() };
+  }
+
+  it('have it where the restored table has it, hidden', () => {
+    const { state, undoStack, redoStack } = restoredStacks({
+      undoStack: [entry(), entry({ sortColumns: [{ column: 'id', direction: 'asc' }] })],
+      redoStack: [entry()],
+    });
+
+    expect(state.columnOrder.get()).toEqual(['id', 'name', 'age', 'created']);
+    expect(state.visibleColumns.get()).toEqual(['id', 'age']);
+    for (const step of [...undoStack, ...redoStack]) {
+      expect(step.columnOrder).toEqual(['id', 'name', 'age', 'created']);
+      expect(step.visibleColumns).toEqual(['id', 'age']);
+    }
+  });
+
+  it('have it after their pinned columns', () => {
+    const { undoStack } = restoredStacks({
+      undoStack: [
+        entry({
+          visibleColumns: ['age', 'id'],
+          columnOrder: ['age', 'id'],
+          pinnedColumns: ['age'],
+        }),
+      ],
+      redoStack: [],
+    });
+
+    expect(undoStack[0]!.columnOrder).toEqual(['age', 'name', 'id', 'created']);
+    expect(undoStack[0]!.pinnedColumns).toEqual(['age']);
+  });
+
+  it('do not get a derived column that came after them', () => {
+    const total = { kind: 'expression' as const, name: 'total', expression: 'age * 2' };
+    const { undoStack } = restoredStacks({
+      derivedColumns: [total],
+      visibleColumns: ['id', 'age', 'total'],
+      columnOrder: ['id', 'age', 'total'],
+      undoStack: [entry()],
+      redoStack: [],
+    });
+
+    expect(undoStack[0]!.columnOrder).toEqual(['id', 'name', 'age', 'created']);
+  });
+});
+
+// =========================================
 // Filters comparing a nested column's text (valueType) — session and undo
 // =========================================
 

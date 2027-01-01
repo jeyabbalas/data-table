@@ -79,6 +79,9 @@ const ALLOWLISTED_LITERAL_CODES = new Set<string>([
   // could not attach their record, or `restoreStateFromSnapshot` saw
   // `loadJSON` refuse them. Documented in the "Warning events" table.
   'PERSISTENCE_ANNOTATIONS_DROPPED',
+  // A restored session's vector columns and annotations belong to the rows
+  // of other data. Documented in the "Warning events" table.
+  'PERSISTENCE_DATA_CHANGED',
   // A session restore, an undo or a redo could not rebuild a derived column.
   // Documented in the "Warning events" table.
   'DERIVED_COLUMN_NOT_RESTORED',

@@ -7,7 +7,7 @@
  */
 
 import type { AnnotationFile } from '../annotations/types';
-import { isGeneratedTableName } from '../core/tableNames';
+import { heldBackCopyNames, isGeneratedTableName, isHeldBackCopyName } from '../core/tableNames';
 import type { AnnotatedFilter, Filter } from '../filters/FilterTypes';
 import {
   ANNOTATIONS_RECORD_FORMAT,
@@ -1820,7 +1820,8 @@ export class SessionStore {
    * Delete a snapshot by table name, and its annotations record, head and
    * chunks, once the table's operations asked for before have ended; a save
    * among them that has not written its annotations yet writes nothing
-   * more. No-op if db unavailable.
+   * more. What a change of the table's data held back from the session goes
+   * too. No-op if db unavailable.
    */
   async delete(tableName: string): Promise<void> {
     await this.deleteSession(tableName);
@@ -1836,6 +1837,15 @@ export class SessionStore {
    * @internal
    */
   async deleteSession(tableName: string): Promise<boolean> {
+    // All asked for now, for a close() right after to let them end.
+    const copies = isHeldBackCopyName(tableName) ? [] : heldBackCopyNames(tableName);
+    const [deleted] = await Promise.all(
+      [tableName, ...copies].map((name) => this.deleteRecords(name)),
+    );
+    return deleted!;
+  }
+
+  private async deleteRecords(tableName: string): Promise<boolean> {
     const table = this.table(tableName);
     table.overtakes++;
     const asked = this.connectionsAsked();
@@ -1859,7 +1869,11 @@ export class SessionStore {
     });
   }
 
-  /** List all stored table names. Returns [] if db unavailable. */
+  /**
+   * List all stored table names. Returns [] if db unavailable. The copies kept
+   * of sessions whose data has changed, under names of their own, are left
+   * out: they come and go with their table's session.
+   */
   async list(): Promise<string[]> {
     if (!(await this.ensureOpen())) return [];
 
@@ -1868,7 +1882,8 @@ export class SessionStore {
         const tx = this.db!.transaction(STORE_NAME, 'readonly');
         const store = tx.objectStore(STORE_NAME);
         const request = store.getAllKeys();
-        request.onsuccess = () => resolve(request.result as string[]);
+        request.onsuccess = () =>
+          resolve((request.result as string[]).filter((name) => !isHeldBackCopyName(name)));
         request.onerror = () => resolve([]);
       } catch {
         resolve([]);

@@ -194,13 +194,17 @@ interface RowShape {
 }
 
 /**
- * Whether a rejected row fetch was aborted/cancelled rather than failed.
+ * Whether a row fetch the body aborted was rejected for that, rather than
+ * failed.
  *
  * Matches the bridge's local abort rejection (`QUERY_ABORTED`) and the
  * worker's cancellation response (`QUERY_CANCELLED`) by `code` rather than
- * by class so bridge test doubles behave like the real `QueryError`.
+ * by class so bridge test doubles behave like the real `QueryError`. A fetch
+ * the body did not abort has failed, whatever its error says: taken for a
+ * cancelled one, it was asked again at once, without end.
  */
-function isFetchCancellation(error: unknown): boolean {
+function isFetchCancellation(error: unknown, signal: AbortSignal): boolean {
+  if (!signal.aborted) return false;
   const code = (error as { code?: unknown } | null | undefined)?.code;
   return code === 'QUERY_ABORTED' || code === 'QUERY_CANCELLED';
 }
@@ -1294,7 +1298,7 @@ export class TableBody {
       // Aborted / cancelled fetches are the expected outcome of scrolling
       // past a window or invalidating state — silent. Anything else keeps
       // today's behavior.
-      if (!isFetchCancellation(error)) {
+      if (!isFetchCancellation(error, controller.signal)) {
         if (!this.workerFailed) console.error('Error fetching rows:', error);
         if (isWorkerFailure(error)) {
           this.workerFailed = true;

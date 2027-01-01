@@ -61,6 +61,34 @@ function captureRespond(): { respond: Respond; replies: CapturedReply[] } {
   return { respond, replies };
 }
 
+/**
+ * Run a query that rejects with `error`, after a `cancel` message naming it
+ * when `cancel` is true, and return the replies to the query.
+ */
+async function rejectRunning(id: string, error: Error, cancel: boolean): Promise<CapturedReply[]> {
+  const duckdbMock = (await import('@/worker/duckdb')) as unknown as {
+    executeQueryCancellable: ReturnType<typeof vi.fn>;
+  };
+  let reject!: (reason: unknown) => void;
+  duckdbMock.executeQueryCancellable.mockImplementationOnce(
+    () => new Promise((_resolve, rej) => (reject = rej)),
+  );
+  const { respond, replies } = captureRespond();
+  const done = handleMessage(
+    { id, type: 'query', payload: { sql: 'SELECT 1' } } as WorkerMessage,
+    respond,
+  );
+  if (cancel) {
+    await handleMessage(
+      { id: `cancel-${id}`, type: 'cancel', payload: { targetId: id } } as WorkerMessage,
+      captureRespond().respond,
+    );
+  }
+  reject(error);
+  await done;
+  return replies;
+}
+
 describe('worker dispatcher — cancel', () => {
   beforeEach(() => {
     __resetDispatcherForTests();
@@ -176,19 +204,8 @@ describe('worker dispatcher — cancel', () => {
     });
   });
 
-  it('a query rejection with INTERRUPT-shaped message is rewrapped as QUERY_CANCELLED', async () => {
-    const duckdbMock = (await import('@/worker/duckdb')) as unknown as {
-      executeQueryCancellable: ReturnType<typeof vi.fn>;
-    };
-    duckdbMock.executeQueryCancellable.mockImplementationOnce(() =>
-      Promise.reject(new Error('Query was cancelled (INTERRUPT)')),
-    );
-
-    const { respond, replies } = captureRespond();
-    await handleMessage(
-      { id: 'q-d', type: 'query', payload: { sql: 'SELECT 1' } } as WorkerMessage,
-      respond,
-    );
+  it('a cancelled query rejecting with an INTERRUPT-shaped message is rewrapped as QUERY_CANCELLED', async () => {
+    const replies = await rejectRunning('q-d', new Error('Query was cancelled (INTERRUPT)'), true);
 
     const errorReply = replies.find((r) => r.type === 'error') as
       (CapturedReply & { payload: { code?: string } }) | undefined;
@@ -253,18 +270,7 @@ describe('worker dispatcher — cancel', () => {
   });
 
   it("the real pending-query rejection 'query was canceled' maps to QUERY_CANCELLED", async () => {
-    const duckdbMock = (await import('@/worker/duckdb')) as unknown as {
-      executeQueryCancellable: ReturnType<typeof vi.fn>;
-    };
-    duckdbMock.executeQueryCancellable.mockImplementationOnce(() =>
-      Promise.reject(new Error('query was canceled')),
-    );
-
-    const { respond, replies } = captureRespond();
-    await handleMessage(
-      { id: 'q-g', type: 'query', payload: { sql: 'SELECT 1' } } as WorkerMessage,
-      respond,
-    );
+    const replies = await rejectRunning('q-g', new Error('query was canceled'), true);
 
     const errorReply = replies.find((r) => r.type === 'error') as
       (CapturedReply & { payload: { code?: string; message?: string } }) | undefined;
@@ -273,5 +279,28 @@ describe('worker dispatcher — cancel', () => {
       message: 'query was canceled',
       code: 'QUERY_CANCELLED',
     });
+  });
+
+  // A column of statuses, and a filter that casts it: DuckDB's error quotes
+  // the value. Read as a cancelled query, it was neither reported nor counted
+  // as failed, and the grid asked for the same rows again without end.
+  it.each([
+    "Conversion Error: Could not convert string 'Cancelled' to INT32",
+    'Binder Error: Referenced column "canceled_at" not found in FROM clause!',
+    'query was canceled',
+  ])('an error no cancel was sent for keeps its code, whatever it says: %s', async (message) => {
+    const replies = await rejectRunning('q-h', new Error(message), false);
+    expect(replies).toEqual([
+      { id: 'q-h', type: 'error', payload: { message, code: 'QUERY_RUNTIME' } },
+    ]);
+  });
+
+  it('a cancel marks the query it names, and not the next one', async () => {
+    await rejectRunning('q-i', new Error('query was canceled'), true);
+    const message = "Conversion Error: Could not convert string 'Cancelled' to INT32";
+    const replies = await rejectRunning('q-j', new Error(message), false);
+    expect(replies).toEqual([
+      { id: 'q-j', type: 'error', payload: { message, code: 'QUERY_RUNTIME' } },
+    ]);
   });
 });

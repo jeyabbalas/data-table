@@ -96,6 +96,25 @@ describe('TableBody after a block fetch ends without its block', () => {
     harness.body.destroy();
   });
 
+  it('takes a fetch it did not abort for failed, whatever code its error has', async () => {
+    const harness = setupTableBody({ totalRows: 100, body: { prefetch: false } });
+    const { queries } = harness;
+    const init = harness.body.initialize();
+    const error = Object.assign(
+      new Error("Conversion Error: Could not convert string 'Cancelled' to INT32"),
+      { code: 'QUERY_CANCELLED' },
+    );
+    queries[0]!.deferred.reject(error);
+    await init;
+    await harness.drain();
+    // It used to be asked again at once, and nothing was said of it.
+    expect(queries).toHaveLength(1);
+    expect(console.error).toHaveBeenCalledWith('Error fetching rows:', error);
+    await vi.advanceTimersByTimeAsync(250);
+    expect(queries).toHaveLength(2);
+    harness.body.destroy();
+  });
+
   it('waits twice as long after each failure in a row, up to 8 s', async () => {
     const harness = await failedFirstFetch();
     const { queries } = harness;

@@ -46,6 +46,14 @@ interface QueueEntry {
   elevated: boolean;
 }
 
+/** The task under way. */
+interface RunningTask {
+  id: string;
+  type: RunnableType;
+  /** Set when a `cancel` named it: only then can its rejection be the cancel's. */
+  cancelled?: boolean;
+}
+
 /**
  * Messages are serialized through an explicit FIFO of three priorities:
  * `high` for viewport row fetches, `elevated` for a read a user is waiting
@@ -81,7 +89,7 @@ interface QueueEntry {
  */
 let highQueue: QueueEntry[] = [];
 let normalQueue: QueueEntry[] = [];
-let running: { id: string; type: RunnableType } | null = null;
+let running: RunningTask | null = null;
 
 /**
  * Bumped by `__resetDispatcherForTests` so `finally` handlers of tasks
@@ -105,7 +113,7 @@ export function __resetDispatcherForTests(): void {
 /**
  * @internal Test-only — read the running-task reference for assertions.
  */
-export function __getRunningForTests(): { id: string; type: RunnableType } | null {
+export function __getRunningForTests(): RunningTask | null {
   return running;
 }
 
@@ -117,7 +125,7 @@ export function __getQueueDepthsForTests(): { high: number; normal: number } {
 }
 
 /**
- * Heuristic: was this rejection caused by `connection.cancelSent()`?
+ * Does this rejection read as one `connection.cancelSent()` causes?
  *
  * DuckDB does not ship a typed `CancelledError`; the rejection arrives as
  * a generic `Error` with an interrupt-shaped message. Best-effort match on
@@ -125,6 +133,9 @@ export function __getQueueDepthsForTests(): { high: number; normal: number } {
  * fragility is documented in one place. The pending-query path rejects
  * with exactly 'query was canceled'; a poll that races the cancel can
  * also reject with 'No active pending query'.
+ *
+ * The words alone prove nothing: a conversion error quotes the value it
+ * could not convert, and `'Cancelled'` is a common one. See `wasCancelled`.
  */
 export function isCancelRejection(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
@@ -135,6 +146,11 @@ export function isCancelRejection(error: unknown): boolean {
     /cancell?ed/i.test(message) ||
     /no active pending query/i.test(message)
   );
+}
+
+/** Whether `task` failed because a `cancel` message named it. */
+function wasCancelled(task: RunningTask, error: unknown): boolean {
+  return task.cancelled === true && isCancelRejection(error);
 }
 
 /** What the CSV and JSON loaders take: text, or the bytes of a File, a Blob or a download. */
@@ -250,9 +266,10 @@ function pump(): void {
   const entry = highQueue.shift() ?? normalQueue.shift();
   if (!entry) return;
 
-  running = { id: entry.message.id, type: entry.type };
+  const task: RunningTask = { id: entry.message.id, type: entry.type };
+  running = task;
   const startedEpoch = epoch;
-  void runTask(entry).finally(() => {
+  void runTask(entry, task).finally(() => {
     if (epoch === startedEpoch && running?.id === entry.message.id) {
       running = null;
       pump();
@@ -266,7 +283,7 @@ function pump(): void {
  * error mapping are the per-type contract; `pump()` owns the lifecycle
  * (the `running` slot and chaining into the next task).
  */
-async function runTask(entry: QueueEntry): Promise<void> {
+async function runTask(entry: QueueEntry, task: RunningTask): Promise<void> {
   const { message, respond } = entry;
   const { id, payload } = message;
 
@@ -304,7 +321,7 @@ async function runTask(entry: QueueEntry): Promise<void> {
           const rows = await executeQueryCancellable(sql);
           respond(id, 'result', { rows });
         } catch (error) {
-          if (isCancelRejection(error)) {
+          if (wasCancelled(task, error)) {
             respond(id, 'error', {
               message: error instanceof Error ? error.message : 'Query was cancelled',
               code: 'QUERY_CANCELLED',
@@ -403,7 +420,7 @@ async function runTask(entry: QueueEntry): Promise<void> {
             warnings: result.warnings,
           });
         } catch (error) {
-          if (isCancelRejection(error)) {
+          if (wasCancelled(task, error)) {
             respond(id, 'error', {
               message: error instanceof Error ? error.message : 'Load was cancelled',
               code: 'QUERY_CANCELLED',
@@ -445,7 +462,7 @@ async function runTask(entry: QueueEntry): Promise<void> {
           } catch {
             // Ignore cleanup errors
           }
-          if (isCancelRejection(error)) {
+          if (wasCancelled(task, error)) {
             respond(id, 'error', {
               message: error instanceof Error ? error.message : 'Export was cancelled',
               code: 'QUERY_CANCELLED',
@@ -507,6 +524,7 @@ async function handleCancel(message: WorkerMessage, respond: Respond): Promise<v
       respond(id, 'result', { cancelled: false, reason: 'not-cancellable' });
       return;
     }
+    running.cancelled = true;
     try {
       const cancelled = await getConnection().cancelSent();
       respond(id, 'result', { cancelled });

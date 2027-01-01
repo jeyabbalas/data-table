@@ -19,24 +19,24 @@
  * — the library is browser-only and the worker is itself an ES module that a CJS
  * wrapper cannot load. Only ESM + CSS are measured now.
  *
- * Current baseline (brotli, re-measured on 2026-12-31, under Vite 8.3.8,
+ * Current baseline (brotli, re-measured on 2027-01-01, under Vite 8.3.8,
  * whose rolldown, like rolldown 1.0.1 before it, inlines the shared
  * ModalHost code into each modal consumer):
- *   root entry · ESM               11.08 kB   →  12.1 kB cap (9.2 %)
- *   advanced entry · ESM            2.09 kB   →   2.25 kB cap (7.7 %)
- *   stylesheet                      9.14 kB   →   9.45 kB cap (3.4 %)
- *   worker script                  55.57 kB   →  58 kB   cap (4.4 %)
- *   shared chunk                  124.06 kB   → 126 kB   cap (1.6 %)
- *   lazy SQLFilterModal chunk       2.53 kB   →   2.6 kB cap (2.8 %)
+ *   root entry · ESM               11.47 kB   →  12.1 kB cap (5.5 %)
+ *   advanced entry · ESM            2.10 kB   →   2.25 kB cap (7.1 %)
+ *   stylesheet                      9.22 kB   →   9.45 kB cap (2.5 %)
+ *   worker script                  55.64 kB   →  58 kB   cap (4.2 %)
+ *   shared chunk                  125.94 kB   → 130 kB   cap (3.2 %)
+ *   lazy SQLFilterModal chunk       2.55 kB   →   2.6 kB cap (2.0 %)
  *   lazy DerivedColumnModal         3.84 kB   →   3.95 kB cap (2.9 %)
  *   lazy DerivedColumnEditPanel     3.19 kB   →   3.3 kB cap (3.4 %)
  *   lazy FilterPresetPanel          2.97 kB   →   3.1 kB cap (4.4 %)
- *   lazy CodeMirror editor          5.25 kB   →   5.5 kB cap (4.8 %)
- *   lazy extractExpression chunk    2.78 kB   →   2.95 kB cap (6.1 %)
- *   lazy ValueInspector chunk       8.43 kB   →   8.9 kB cap (5.6 %)
- *   lazy ExtractColumnPanel chunk   4.96 kB   →   5.3 kB cap (6.9 %)
+ *   lazy CodeMirror editor          5.26 kB   →   5.5 kB cap (4.6 %)
+ *   lazy extractExpression chunk    2.79 kB   →   2.95 kB cap (5.7 %)
+ *   lazy ValueInspector chunk       8.42 kB   →   8.9 kB cap (5.7 %)
+ *   lazy ExtractColumnPanel chunk   4.97 kB   →   5.3 kB cap (6.6 %)
  *   lazy TreeView chunk             2.80 kB   →   2.85 kB cap (1.8 %)
- *   lazy AnnotationNavigator chunk  4.79 kB   →   5.0 kB cap (4.4 %)
+ *   lazy AnnotationNavigator chunk  4.80 kB   →   5.0 kB cap (4.2 %)
  *   lazy AnnotatedRowsTable chunk   2.73 kB   →   2.85 kB cap (4.4 %)
  *
  * The two derived-column chunks were last measured once their panels
@@ -144,7 +144,9 @@
  * demand, with a failed load reported, at 121.58 kB. It stood at 122.54 kB
  * when an import began to refuse presets that hold raw SQL, a regex filter
  * to be read by DuckDB before it is applied, and a restored sort's direction
- * to be checked: 123.11 kB, and the cap 126 kB.
+ * to be checked: 123.11 kB, and the cap 126 kB. It stood at 124.06 kB when
+ * the grid began to say why its rows could not be loaded, and filters that
+ * cannot run to be found and dropped: 125.94 kB, and the cap 130 kB.
  *
  * FilterPresetPanel chunk history. Saying which presets an import refused,
  * and why, which presets hold raw SQL, and that a name is taken took it from
@@ -267,7 +269,7 @@ module.exports = [
   {
     name: 'shared chunk, loaded with the root entry · ESM',
     path: 'dist/VisualizationRegistry-*.js',
-    limit: '126 kB',
+    limit: '130 kB',
   },
   {
     name: 'lazy SQLFilterModal chunk · ESM',

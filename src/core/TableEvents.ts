@@ -97,6 +97,8 @@ export type TableEvents = {
   /**
    * Non-fatal warning event. Emitted when the library continues operating
    * in a degraded mode (e.g., stylesheet missing, IndexedDB unavailable).
+   * Those raised before `createDataTable()` resolved are replayed to the
+   * first listener, once. With no listener, a warning goes to the console.
    *
    * @example
    * table.on('warning', ({ code, message }) => {

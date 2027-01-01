@@ -4,11 +4,13 @@
 > certain, types CSV and JSON columns from every row, and keeps every row of
 > an uneven CSV. And it tells the app and the user of what used to fail in
 > silence: queries, filters that no longer run, and a browser that keeps no
-> sessions.
+> sessions. A saved session no longer puts vector columns and annotations on
+> rows they were not made for.
 > The first three do not affect an app that loads only Parquet files, nor one
 > whose files are even, hold ISO dates, and have columns of one kind
-> throughout. The last three affect an app that shows or reports every `error`
-> or `warning` event.
+> throughout. The next three affect an app that shows or reports every `error`
+> or `warning` event, and the last one an app with vector columns or
+> annotations whose data changes between visits.
 
 **Released:** with `0.12.0` — see the [CHANGELOG](../../CHANGELOG.md) for the date.
 **Affected versions:** from `v0.11.*`
@@ -34,10 +36,14 @@ These changes can break an integration:
 6. `isPersistenceActive()` returns `false` where the browser gives no
    IndexedDB, and the warnings raised while a table is created reach your
    first `warning` listener.
+7. Vector columns, and annotations of rows and cells, do not come back from a
+   saved session when the data has changed. A `warning` says so, and they come
+   back with the data they belong to.
 
-In the first three cases the table held wrong values or too few, without a
-sign; in the others it showed no rows, or saved nothing, without one. What is
-stored has the same form as before.
+In the first three cases and the last the table held wrong values or too few,
+without a sign; in the others it showed no rows, or saved nothing, without one.
+What is stored has the same form as before, with two more fields, which older
+versions ignore.
 
 ## Breaking changes
 
@@ -269,6 +275,61 @@ if (!table.isPersistenceActive()) showBanner('Your filters will not be saved.');
 
 **Automated migration.** N/A.
 
+### 7. Vector columns and annotations wait for their rows
+
+**What changed.** A vector column and an annotation of a row or a cell go by row
+number. Restored over data in another order, or with other rows, each stood on
+another row than it was made for. A session that has any is now saved with a
+fingerprint of the data, and when the data loaded under its `tableName` is not
+that data, they are held back, with the columns that read them. The rest of the session is restored. A `warning` coded
+`PERSISTENCE_DATA_CHANGED` names the columns and counts the annotations.
+
+They are not deleted: the browser keeps the earlier session beside the table's,
+and gives them back when that data is loaded again.
+
+A vector column with another number of values than the data has rows is held
+back in the same way. It came as a `DERIVED_COLUMN_NOT_RESTORED` warning with
+the code `VECTOR_LENGTH_MISMATCH`, and the next save dropped it for good.
+
+**Who is affected.** Apps that save sessions with vector columns or annotations,
+and load data that changes under one `tableName`. Annotations stay where they
+are when rows are only added at the end. A session saved by an earlier version
+is restored as before at the first visit, and compared from then on.
+
+**Why.** The annotation "check this amount" was on another order the next day,
+and nothing said so.
+
+**Before**
+
+```ts
+// At every start. On changed data: `Column name "score" already exists`,
+// and the table went on with the earlier data's values.
+await table.actions.addDerivedColumn({
+  kind: 'vector',
+  name: 'score',
+  vectorType: 'float',
+  values,
+});
+```
+
+**After**
+
+```ts
+const score = { kind: 'vector', name: 'score', vectorType: 'float', values } as const;
+const restored = table.state.derivedColumns.get().some(({ name }) => name === 'score');
+if (restored) await table.actions.replaceDerivedColumn('score', score);
+else await table.actions.addDerivedColumn(score);
+
+table.on('warning', ({ code, details }) => {
+  if (code === 'PERSISTENCE_DATA_CHANGED')
+    showBanner('The data has changed since your last visit.', details);
+});
+```
+
+See [When the data has changed](../guides/session-persistence.md#when-the-data-has-changed).
+
+**Automated migration.** N/A.
+
 ## Non-breaking but recommended
 
 - **Name the types a guess gets wrong.** A column of `F` still loads as
@@ -286,8 +347,12 @@ if (!table.isPersistenceActive()) showBanner('Your filters will not be saved.');
 - [ ] `csv.skip: 0` removed where title lines should still be found.
 - [ ] `error` listeners do not show `source: 'query'` twice, now that the grid
       says it.
-- [ ] `warning` listeners handle `FILTERS_DROPPED` and
-      `PERSISTENCE_UNAVAILABLE`, or leave them.
+- [ ] `warning` listeners handle `FILTERS_DROPPED`, `PERSISTENCE_UNAVAILABLE`
+      and `PERSISTENCE_DATA_CHANGED`, or leave them.
+- [ ] A vector column that your app adds at every start is replaced when the
+      session brought it back.
+- [ ] A session store of your own keeps a second session, whose `tableName`
+      starts with `__dt_held_back_`, beside the table's.
 - [ ] `messages.errors.rowsFailed` and `retryRows` translated, if you pass
       `messages`.
 - [ ] `npm run build` passes.
@@ -299,4 +364,5 @@ if (!table.isPersistenceActive()) showBanner('Your filters will not be saved.');
 - [CHANGELOG entry for v0.12](../../CHANGELOG.md)
 - [Loading data](../guides/loading-data.md)
 - [Events](../guides/events.md)
+- [Session persistence](../guides/session-persistence.md)
 - [Migration guides index](./README.md)

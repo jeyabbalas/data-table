@@ -409,9 +409,25 @@ function equalEdges(min: number, max: number, numBins: number): number[] | null 
   return [...edges, max];
 }
 
+/** The bins of {@link equalEdges}, none when there are none. */
+function equalBins(
+  min: number,
+  max: number,
+  numBins: number,
+  exact: Pick<HistogramBin, 'minValue' | 'maxValue'> = {},
+): HistogramBin[] {
+  const edges = equalEdges(min, max, numBins) ?? [];
+  const bins = edges.slice(1).map((x1, i): HistogramBin => ({ x0: edges[i]!, x1, count: 0 }));
+  if (bins.length > 0) {
+    bins[0]!.minValue = exact.minValue;
+    bins[bins.length - 1]!.maxValue = exact.maxValue;
+  }
+  return bins;
+}
+
 /**
  * Count the rows of each of `bins`, which hold a range of values each, in
- * ascending order and without a gap.
+ * ascending order and without a gap. Gives the bins with their counts.
  *
  * A row is counted by comparing its value with the bins' own bounds, as their
  * filters do (see `barSQL.ts`). One that lies outside them all, in data that
@@ -425,11 +441,12 @@ function equalEdges(min: number, max: number, numBins: number): number[] | null 
 async function countHistogramBins(
   tableName: string,
   column: string,
-  bins: HistogramBin[],
+  bins: readonly HistogramBin[],
   filters: Filter[],
   bridge: WorkerBridge,
   checkFinite: boolean,
 ): Promise<HistogramBin[]> {
+  if (bins.length === 0) return [];
   const col = quoteIdentifier(column);
   const tbl = quoteIdentifier(tableName);
   const whereClause = filtersToWhereClause(filters);
@@ -444,11 +461,12 @@ async function countHistogramBins(
     GROUP BY 1
     ORDER BY 1
   `;
+  const counted = bins.map((bin) => ({ ...bin, count: 0 }));
   for (const result of await chartQuery<BinResult>(bridge, sql)) {
-    const bin = bins[Number(result.bin_idx)];
+    const bin = counted[Number(result.bin_idx)];
     if (bin) bin.count = Number(result.count);
   }
-  return bins;
+  return counted;
 }
 
 /**
@@ -465,7 +483,8 @@ async function countHistogramBins(
  * @param bridge - WorkerBridge for executing queries
  * @param checkFinite - Leave out `NaN` and `±Infinity` (default). `false`
  *   skips the test on every row, for a column that cannot hold them.
- * @param exact - `min` and `max` themselves, where the numbers round them
+ * @param bins - The background's bins, to count in those: their bounds can
+ *   be exact where `min` and `max` are rounded
  * @returns Array of HistogramBin with aligned edges; none, without a query,
  *   when the bounds cannot be binned: not finite, `min` not below `max`, or
  *   `numBins` not a finite count of at least 1.
@@ -479,13 +498,8 @@ export async function fetchHistogramBins(
   filters: Filter[],
   bridge: WorkerBridge,
   checkFinite = true,
-  exact: Pick<HistogramBin, 'minValue' | 'maxValue'> = {},
+  bins: readonly HistogramBin[] = equalBins(min, max, numBins),
 ): Promise<HistogramBin[]> {
-  const edges = equalEdges(min, max, numBins);
-  if (!edges) return [];
-  const bins = edges.slice(1).map((x1, i): HistogramBin => ({ x0: edges[i]!, x1, count: 0 }));
-  if (exact.minValue !== undefined) bins[0]!.minValue = exact.minValue;
-  if (exact.maxValue !== undefined) bins[bins.length - 1]!.maxValue = exact.maxValue;
   return countHistogramBins(tableName, column, bins, filters, bridge, checkFinite);
 }
 
@@ -583,10 +597,12 @@ export async function fetchHistogramData(
     const maxBinsValue = maxBins === 'auto' ? 100 : maxBins;
     const actualBins = calculateOptimalBins(stats.min, stats.max, finiteCount, iqr, maxBinsValue);
 
-    // Handle edge case: all same value (single value column)
-    if (stats.min === stats.max) {
+    // Handle edge case: all same value (single value column). Two ids of 19
+    // digits can be one number, and are two values.
+    const least = stats.minValue ?? stats.min;
+    if (least === (stats.maxValue ?? stats.max)) {
       return {
-        bins: [discreteBin(stats.minValue ?? stats.min, finiteCount)],
+        bins: [discreteBin(least, finiteCount)],
         nullCount: stats.nullCount,
         min: stats.min,
         max: stats.max,
@@ -626,19 +642,18 @@ export async function fetchHistogramData(
       };
     }
 
-    // Step 3: Fetch histogram bins using shared helper. A range too narrow
-    // to split, a few subnormal steps whose bin width rounds to 0, takes one.
-    const numBins = equalEdges(stats.min, stats.max, actualBins) ? actualBins : 1;
-    const bins = await fetchHistogramBins(
+    // Step 3: Lay out the bins, then count their rows. A range too narrow to
+    // split takes one: a few subnormal steps, whose bin width rounds to 0, or
+    // values that differ past the digits of a number.
+    const { min, max, minValue, maxValue } = stats;
+    const equal = equalBins(min, max, actualBins, stats);
+    const bins = await countHistogramBins(
       tableName,
       column,
-      stats.min,
-      stats.max,
-      numBins,
+      equal.length > 0 ? equal : [{ x0: min, x1: max, count: 0, minValue, maxValue }],
       filters,
       bridge,
       checkFinite,
-      stats,
     );
 
     return {

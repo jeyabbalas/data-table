@@ -240,10 +240,7 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
           filters,
           bridge,
           checkFinite,
-          {
-            minValue: initial.bins[0]!.minValue,
-            maxValue: initial.bins[initial.bins.length - 1]!.maxValue,
-          },
+          initial.bins,
         ),
         fetchColumnStats(tableName, col, filters, bridge, checkFinite),
       ]);

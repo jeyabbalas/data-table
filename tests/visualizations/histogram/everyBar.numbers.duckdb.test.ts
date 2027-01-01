@@ -59,6 +59,7 @@ describe('numbers: a selection of bars keeps the rows the bars show', () => {
   it.each([
     ['ids of 19 digits', 'BIGINT', ['1790000000000000350', '1790000000000000351', '7']],
     ['one id of 19 digits', 'BIGINT', ['1790000000000000350']],
+    ['two ids that are one number', 'BIGINT', ['1790000000000000350', '1790000000000000351']],
     ['the ends of BIGINT', 'BIGINT', ['-9223372036854775808', '0', '9223372036854775807']],
     ['the ends of UBIGINT', 'UBIGINT', ['0', '1', '18446744073709551615']],
     ['the ends of UHUGEINT', 'UHUGEINT', ['0', '1', '340282366920938463463374607431768211455']],
@@ -69,6 +70,13 @@ describe('numbers: a selection of bars keeps the rows the bars show', () => {
       ['64.95865087295948712345', '64.95865087295948712346', '1.5'],
     ],
   ] as const)('few values: %s', async (_name, type, values) => {
+    expect(await wrongBars(valuesSQL(type, values, 20))).toEqual([]);
+  });
+
+  it.each([
+    ['ids', 'BIGINT', Array.from({ length: 9 }, (_, i) => `${1790000000000000350n + BigInt(i)}`)],
+    ['decimals', 'DECIMAL(38,20)', Array.from({ length: 9 }, (_, i) => `1.0000000000000000${i}1`)],
+  ])('nine %s that are one number to JavaScript', async (_name, type, values) => {
     expect(await wrongBars(valuesSQL(type, values, 20))).toEqual([]);
   });
 

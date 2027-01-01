@@ -34,6 +34,7 @@ import type { WorkerBridge } from '../data/WorkerBridge';
 import {
   resolveColumns,
   fetchAllRows,
+  exportContextOf,
   exportJsonColumns,
   exportTimestampColumns,
 } from './ExportQuery';
@@ -301,6 +302,9 @@ async function exportNDJSON(
 /**
  * Convenience wrapper that reads Signals from a TableState and delegates
  * to `exportToJSON`.
+ *
+ * @throws ExportError - `NO_TABLE_LOADED`, or `EXPORT_DATA_CHANGED` when a
+ *   load or a change of a derived column came between two reads of the rows
  */
 export async function exportJSONFromState(
   state: TableState,
@@ -313,14 +317,5 @@ export async function exportJSONFromState(
     throw new ExportError('No table loaded', { code: 'NO_TABLE_LOADED' });
   }
 
-  const context: ExportContext = {
-    bridge,
-    filters: state.filters.get(),
-    sortColumns: state.sortColumns.get(),
-    selectedRows: state.selectedRows.get(),
-    columnOrder: state.columnOrder.get(),
-    schema: state.schema.get(),
-  };
-
-  return exportToJSON(tableName, options ?? {}, context, signal);
+  return exportToJSON(tableName, options ?? {}, exportContextOf(state, bridge), signal);
 }

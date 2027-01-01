@@ -14,6 +14,7 @@ import {
   buildBaseQuery,
   buildSelectQuery,
   buildSelectedRowsQuery,
+  exportContextOf,
   readsInStoredOrder,
 } from './ExportQuery';
 import type { ExportContext } from './ExportQuery';
@@ -161,14 +162,5 @@ export async function exportParquetFromState(
     throw new ExportError('No table loaded', { code: 'NO_TABLE_LOADED' });
   }
 
-  const context: ExportContext = {
-    bridge,
-    filters: state.filters.get(),
-    sortColumns: state.sortColumns.get(),
-    selectedRows: state.selectedRows.get(),
-    columnOrder: state.columnOrder.get(),
-    schema: state.schema.get(),
-  };
-
-  return exportToParquet(tableName, options ?? {}, context, signal);
+  return exportToParquet(tableName, options ?? {}, exportContextOf(state, bridge), signal);
 }

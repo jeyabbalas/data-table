@@ -45,7 +45,7 @@ import { ExportError } from '../core/errors';
 import { toStandardJson } from '../core/jsonTree';
 import type { TableState } from '../core/State';
 import type { WorkerBridge } from '../data/WorkerBridge';
-import { resolveColumns, fetchAllRows, exportJsonColumns } from './ExportQuery';
+import { resolveColumns, fetchAllRows, exportContextOf, exportJsonColumns } from './ExportQuery';
 import type { ExportContext } from './ExportQuery';
 
 // Re-export shared types so existing consumers are unaffected
@@ -312,6 +312,9 @@ export async function exportToCSV(
 /**
  * Convenience wrapper that reads Signals from a TableState and delegates
  * to `exportToCSV`.
+ *
+ * @throws ExportError - `NO_TABLE_LOADED`, or `EXPORT_DATA_CHANGED` when a
+ *   load or a change of a derived column came between two reads of the rows
  */
 export async function exportFromState(
   state: TableState,
@@ -324,14 +327,5 @@ export async function exportFromState(
     throw new ExportError('No table loaded', { code: 'NO_TABLE_LOADED' });
   }
 
-  const context: ExportContext = {
-    bridge,
-    filters: state.filters.get(),
-    sortColumns: state.sortColumns.get(),
-    selectedRows: state.selectedRows.get(),
-    columnOrder: state.columnOrder.get(),
-    schema: state.schema.get(),
-  };
-
-  return exportToCSV(tableName, options ?? {}, context, signal);
+  return exportToCSV(tableName, options ?? {}, exportContextOf(state, bridge), signal);
 }

@@ -771,6 +771,15 @@ a VARIANT: select a VARIANT as `CAST(c AS JSON)`, and a type holding one
   while there are any, adds the others, and "Include system columns" adds
   `__rowid__`. The export functions of `/advanced` write every column but
   `__rowid__`, hidden or not, or those you name in `columns`.
+- **One state of the data.** A CSV or JSON export, and a copy, read 10,000
+  rows at a time. When new data is loaded in between, or a derived column is
+  replaced, renamed, removed or undone, the export stops with an `ExportError`
+  coded `EXPORT_DATA_CHANGED`, rather than write old and new rows to one file;
+  export again. Adding a derived column does not stop it, nor do filters, the
+  sort and the selection, which an export takes as they are when it starts. A
+  Parquet file comes from one read. `exportToCSV` and `exportToJSON`, which
+  take plain values in place of `table.state`, cannot tell that the data
+  changed.
 - **CSV and the clipboard** write a nested value as standard JSON:
   `[56,3,91]`, `{"x":1.25,"tier":"bronze"}`, a MAP as an object in key
   order, a UNION as `{"tag":value}`. Every digit is kept, and `NaN` and

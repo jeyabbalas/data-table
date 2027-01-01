@@ -153,10 +153,10 @@ one object can go with sources of any format.
 | `csv.header`      | detected     | Whether the first row names the columns. Without one, they are `column0`, `column1`, …, or `column00`, `column01`, … from 10 columns. |
 | `csv.skip`        | `0`          | Lines to skip before the header, such as a title line.                                                                                |
 | `csv.nullValues`  | `['']`       | Field values read as `null`. They replace the default: include `''` to keep empty fields `null`.                                      |
-| `csv.sampleSize`  | 20,480       | Rows DuckDB reads to detect the dialect and the column types; `-1` reads every row.                                                   |
+| `csv.sampleSize`  | every row    | Rows DuckDB reads to detect the dialect and the column types, such as `20_480`. Fewer load faster; see below.                         |
 | `csv.encoding`    | detected     | The encoding of the file, such as `'windows-1252'`. See [Text in other encodings](#text-in-other-encodings).                          |
 | `json.format`     | detected     | `'array'` for a JSON array of objects, `'ndjson'` for one object per line. Text that starts with `{` is read as lines.                |
-| `json.sampleSize` | 20,480       | Objects DuckDB reads to detect the column types; `-1` reads every one.                                                                |
+| `json.sampleSize` | every object | Objects DuckDB reads to detect the column types. Fewer load faster; see below.                                                        |
 | `json.maxDepth`   | no limit     | Levels of nested objects that get types of their own. Deeper values load as JSON text.                                                |
 | `json.encoding`   | detected     | As `csv.encoding`.                                                                                                                    |
 | `parquet.columns` | every column | The columns to load, by their names in the file (case-sensitive), in this order.                                                      |
@@ -173,12 +173,18 @@ the case differs.
 
 - **Text is read as UTF-8, if it is that.** See
   [Text in other encodings](#text-in-other-encodings).
-- **Types come from a sample.** DuckDB types CSV and JSON columns from the
-  first 20,480 rows it reads. A later value that does not fit, text in a
-  number column, fails the load with `Could not convert string …`. Set
-  `sampleSize: -1` to type from every row, which reads the file once more,
-  or list the placeholder in `nullValues` if it stands for a missing value.
-  See [Troubleshooting §31](../troubleshooting.md#31-a-csv-or-json-load-fails-with-could-not-convert-string--to-bigint).
+- **Types come from every row.** A column of a CSV or JSON file gets a type
+  that holds all its values: one `0.4` among whole numbers makes it a
+  `DOUBLE`, one `n/a` makes it text. To keep such a column numeric, list the
+  placeholder in `nullValues`.
+- **`sampleSize` trades that for speed.** With `sampleSize: 20_480`, DuckDB
+  types the columns from that many rows, and a large file loads in as little
+  as a third of the time ([Performance](../performance.md#type-csv-and-json-columns-from-a-sample)).
+  A later value is then converted to the type the sample gave, without a
+  sign: `0.4` among whole numbers loads as `0`, the ZIP code `02139` as
+  `2139`. One that does not convert, such as `n/a`, fails the load; see
+  [Troubleshooting §31](../troubleshooting.md#31-a-csv-or-json-load-fails-with-could-not-convert-string--to-bigint).
+  Set it only for files whose columns you know to be uniform.
 - **Loading some Parquet columns.** The columns left out are never read, and
   the memory check before the load counts only those listed, so a file too
   large to load whole may load in part. See [Large Parquet files](#large-parquet-files).

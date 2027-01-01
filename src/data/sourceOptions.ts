@@ -16,9 +16,10 @@ export interface CSVSourceOptions {
   /** Whether the first row holds the column names. Default: detected. */
   header?: boolean | undefined;
   /**
-   * Rows DuckDB reads to detect the dialect and the column types, or `-1`
-   * for every row. Default: DuckDB's, 20,480. A value that does not fit the
-   * type detected from the rows read fails the load.
+   * Rows DuckDB reads to detect the dialect and the column types. Default:
+   * every row, as with `-1`. Fewer load a large file faster, but a later
+   * value is then converted to the type they gave, `0.4` among whole numbers
+   * to 0, or fails the load if it does not convert.
    */
   sampleSize?: number | undefined;
   /** Lines to skip at the start of the file, before the header. Default: 0. */
@@ -47,8 +48,9 @@ export interface JSONSourceOptions {
    */
   format?: 'array' | 'ndjson' | undefined;
   /**
-   * Objects DuckDB reads to detect the column types, or `-1` for every one.
-   * Default: DuckDB's, 20,480.
+   * Objects DuckDB reads to detect the column types. Default: every one, as
+   * with `-1`. Fewer load a large file faster, but a later value is then
+   * converted to the type they gave, and a key that they lack is left out.
    */
   sampleSize?: number | undefined;
   /**

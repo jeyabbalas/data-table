@@ -16,15 +16,12 @@ import {
   invalidOptionError,
   setSessionTimeZone,
   sourceFileName,
+  sqlString,
   type LoaderContext,
 } from './common';
+import { readCSV, readCSVUnaided, settleDates, sniffCSV } from './csvDialect';
 import { textBytes } from './textSource';
 import type { LoadResult, CSVLoadOptions } from './types';
-
-/** A SQL string literal holding `value`. */
-function sqlString(value: string): string {
-  return `'${value.replace(/'/g, "''")}'`;
-}
 
 /**
  * Load CSV data into a DuckDB table
@@ -57,8 +54,10 @@ export async function loadCSV(
   await db.registerFileBuffer(fileName, bytes);
 
   try {
-    // Build read_csv options
+    // What the app says of the file, as options of read_csv.
     const csvOptions: string[] = [];
+    // Without a sample size, or with -1, the types follow from every row.
+    const sample: string[] = [];
 
     if (options.delimiter) {
       if (options.delimiter.length !== 1 || /[\n\r\0]/.test(options.delimiter)) {
@@ -82,7 +81,7 @@ export async function loadCSV(
           'CSV sampleSize must be a positive integer or -1',
         );
       }
-      csvOptions.push(`sample_size = ${n}`);
+      if (n !== -1) sample.push(`sample_size = ${n}`);
     }
 
     if (options.skip) {
@@ -93,6 +92,7 @@ export async function loadCSV(
       csvOptions.push(`skip = ${n}`);
     }
 
+    const nullValues: string[] = [];
     if (options.nullValues !== undefined) {
       const values: readonly unknown[] = Array.isArray(options.nullValues)
         ? options.nullValues
@@ -103,8 +103,17 @@ export async function loadCSV(
           'CSV nullValues must be a non-empty array of strings without NUL characters',
         );
       }
-      csvOptions.push(`nullstr = [${values.map((v) => sqlString(v as string)).join(', ')}]`);
+      nullValues.push(`nullstr = [${values.map((v) => sqlString(v as string)).join(', ')}]`);
+      csvOptions.push(...nullValues);
     }
+
+    const dialect = await sniffCSV(conn, fileName, [
+      ...csvOptions,
+      ...(sample.length > 0 ? sample : ['sample_size = -1']),
+    ]);
+    const relation = dialect
+      ? readCSV(fileName, await settleDates(conn, fileName, dialect, nullValues), nullValues)
+      : await readCSVUnaided(conn, fileName, [...csvOptions, ...sample]);
 
     // Inject a synthetic __rowid__ as the first column of a new table.
     // DuckDB silently aliases a duplicate column name in the projection
@@ -112,8 +121,7 @@ export async function loadCSV(
     // DESCRIBE to reject sources that already have a __rowid__ column.
     // The wrapReservedColumnError catch below stays as defense-in-depth
     // in case future DuckDB versions throw instead of aliasing.
-    const optionsStr = csvOptions.length > 0 ? `, ${csvOptions.join(', ')}` : '';
-    const source = await describeSource(conn, `read_csv_auto('${fileName}'${optionsStr})`);
+    const source = await describeSource(conn, relation);
     if (source.rows.some((row) => String(row.column_name) === ROWID_COLUMN)) {
       throw makeReservedColumnError();
     }
@@ -124,8 +132,8 @@ export async function loadCSV(
     // but the unconditional BIGINT keeps loaders symmetrical and lets every
     // getColumnValues consumer rely on a single typed-array shape
     // (BigInt64Array) for the rowid column. The reserved-name guard above
-    // is case-sensitive (DuckDB-correct): "__RowID__" would slip through
-    // and would not collide with our injected "__rowid__".
+    // takes that one spelling only: DuckDB ignores letter case, so a source's
+    // "__RowID__" collides and loads as "__RowID___1".
     const createSql = `CREATE OR REPLACE TABLE ${tbl} AS SELECT CAST(row_number() OVER () - 1 AS BIGINT) AS ${quoteIdentifier(ROWID_COLUMN)}, * FROM ${source.relation}`;
     try {
       await conn.query(createSql);

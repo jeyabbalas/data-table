@@ -150,19 +150,20 @@ describe('WorkerBridge.loadData — source options end to end', () => {
       ]);
     });
 
-    it('detects types from every row with a sample size of -1', async () => {
-      // DuckDB samples 20,480 rows by default, types `n` as BIGINT and then
-      // fails on the text at the end.
+    it('detects types from every row, or from as many as `sampleSize` says', async () => {
       const lines = ['n', ...Array.from({ length: 30_000 }, (_, i) => String(i)), 'x'];
       const csv = lines.join('\n');
 
-      const failed = await loadError(csv, { format: 'csv' });
+      for (const options of [undefined, { sampleSize: -1 }]) {
+        const result = await load(csv, { format: 'csv', csv: options });
+        expect(result.rowCount).toBe(30_001);
+        expect(result.schema.find((c) => c.name === 'n')?.originalType).toBe('VARCHAR');
+      }
+
+      // A sample ends before the text at the end, and the load fails on it.
+      const failed = await loadError(csv, { format: 'csv', csv: { sampleSize: 20_480 } });
       expect(failed.code).toBe('LOAD_PARSE_FAILED');
       expect(failed.message).toMatch(/Could not convert string "x"/);
-
-      const result = await load(csv, { format: 'csv', csv: { sampleSize: -1 } });
-      expect(result.rowCount).toBe(30_001);
-      expect(result.schema.find((c) => c.name === 'n')?.originalType).toBe('VARCHAR');
     }, 30_000);
   });
 

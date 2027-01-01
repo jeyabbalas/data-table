@@ -16,6 +16,7 @@ import {
   invalidOptionError,
   setSessionTimeZone,
   sourceFileName,
+  sqlString,
   type LoaderContext,
 } from './common';
 import { textBytes } from './textSource';
@@ -32,6 +33,34 @@ function isNDJSON(bytes: Uint8Array): boolean {
   const head = new TextDecoder().decode(bytes.subarray(start, start + 6));
   return /^(\{|null\r?\n)/.test(head);
 }
+
+/**
+ * Whether the types DuckDB finds in the first objects suit all of them, given
+ * the `DESCRIBE` rows of both. A column of text takes any later value as it
+ * stands, so it may stay text where every object would make it JSON, in which
+ * strings have quotes around them.
+ */
+function suitsEveryRow(
+  sampled: Record<string, unknown>[],
+  everyRow: Record<string, unknown>[],
+): boolean {
+  return (
+    sampled.length === everyRow.length &&
+    sampled.every((column, i) => {
+      const { column_name: name, column_type: type } = everyRow[i]!;
+      return (
+        column['column_name'] === name &&
+        (column['column_type'] === type || (column['column_type'] === 'VARCHAR' && type === 'JSON'))
+      );
+    })
+  );
+}
+
+/**
+ * Options of `read_json` under which dates and timestamps stay text, inside
+ * lists and objects too: no value fits these formats.
+ */
+const DATES_AS_TEXT = ["dateformat = '\\u0001'", "timestampformat = '\\u0001'"];
 
 /**
  * Load JSON data into a DuckDB table
@@ -81,6 +110,7 @@ export async function loadJSON(
     // Enable auto-detection of types
     jsonOptions.push('auto_detect = true');
 
+    const sample: string[] = [];
     if (options.sampleSize !== undefined) {
       const n = Number(options.sampleSize);
       if (!Number.isInteger(n) || (n <= 0 && n !== -1)) {
@@ -89,7 +119,7 @@ export async function loadJSON(
           'JSON sampleSize must be a positive integer or -1',
         );
       }
-      jsonOptions.push(`sample_size = ${n}`);
+      sample.push(`sample_size = ${n}`);
     }
 
     if (options.maxDepth) {
@@ -100,13 +130,27 @@ export async function loadJSON(
       jsonOptions.push(`maximum_depth = ${n}`);
     }
 
+    // DuckDB types a column by the first 20,480 objects by itself, casts what
+    // comes later to that type, and drops a key it has not seen. So look at
+    // every object too, and if that changes a column, read them all before
+    // typing any, which takes longer. The types are not handed on: with types
+    // given, DuckDB drops the offset of `10:00:00+05:30`.
+    const read = (more: readonly string[]): string =>
+      `read_json_auto(${[sqlString(fileName), ...jsonOptions, ...more].join(', ')})`;
+    let source = await describeSource(conn, read(sample));
+    if (sample.length === 0) {
+      const everyRow = await describeSource(conn, read(['sample_size = -1']));
+      if (!suitsEveryRow(source.rows, everyRow.rows)) {
+        sample.push('sample_size = -1');
+        source = everyRow;
+      }
+    }
+
     // Inject a synthetic __rowid__ as the first column of a new table.
     // DuckDB silently aliases a duplicate column name in the projection
     // (producing __rowid___1) rather than throwing, so preflight with
     // DESCRIBE to reject sources that already have a __rowid__ column.
     // The wrapReservedColumnError catch below stays as defense-in-depth.
-    const optionsStr = `, ${jsonOptions.join(', ')}`;
-    const source = await describeSource(conn, `read_json_auto('${fileName}'${optionsStr})`);
     if (source.rows.some((row) => String(row.column_name) === ROWID_COLUMN)) {
       throw makeReservedColumnError();
     }
@@ -114,12 +158,24 @@ export async function loadJSON(
     const tbl = quoteIdentifier(tableName);
     // Always cast __rowid__ to BIGINT — see the matching note in csv.ts for
     // the rationale (single typed-array shape on read, symmetry across
-    // loaders). The reserved-name guard above is case-sensitive.
-    const createSql = `CREATE OR REPLACE TABLE ${tbl} AS SELECT CAST(row_number() OVER () - 1 AS BIGINT) AS ${quoteIdentifier(ROWID_COLUMN)}, * FROM ${source.relation}`;
+    // loaders), and for a source's "__RowID__".
+    const create = (relation: string) =>
+      conn.query(
+        `CREATE OR REPLACE TABLE ${tbl} AS SELECT CAST(row_number() OVER () - 1 AS BIGINT) AS ${quoteIdentifier(ROWID_COLUMN)}, * FROM ${relation}`,
+      );
     try {
-      await conn.query(createSql);
+      await create(source.relation);
     } catch (err) {
-      throw wrapReservedColumnError(err);
+      // DuckDB can guess a type for a column of dates that it then cannot
+      // read, as for a date followed by a timestamp. Read them as text.
+      if (!source.rows.some((row) => /\b(DATE|TIME)/.test(String(row['column_type'])))) {
+        throw wrapReservedColumnError(err);
+      }
+      try {
+        await create((await describeSource(conn, read([...sample, ...DATES_AS_TEXT]))).relation);
+      } catch {
+        throw wrapReservedColumnError(err);
+      }
     }
 
     // Get row count

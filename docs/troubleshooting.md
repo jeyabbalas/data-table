@@ -689,9 +689,9 @@ Fix: hide the derived column, find the values its expression fails on with a raw
 
 Symptom: `loadError` with code `LOAD_PARSE_FAILED`, and a DuckDB message such as `Could not convert string "n/a" to 'BIGINT'` naming a line far into the file.
 
-Cause: DuckDB types each column from the first rows it reads, 20,480 by default. When a value past them does not fit the type those rows gave, a number column with text further down, the whole load fails.
+Cause: the load sets `sampleSize`, so DuckDB types each column from that many rows. When a value past them does not fit the type those rows gave, a number column with text further down, the whole load fails. Up to 0.11, this happened without the option too: DuckDB looked at the first 20,480 rows by default.
 
-Fix: have DuckDB type the columns from every row with `sourceOptions: { csv: { sampleSize: -1 } }` (`json` for JSON), which reads the file once more to do it. If the odd values stand for missing ones (`n/a`, `-`), list them instead, with `''` to keep empty fields missing too: `sourceOptions: { csv: { nullValues: ['', 'n/a'] } }`. The column then stays a number column. See [How a source is read](./guides/loading-data.md#how-a-source-is-read).
+Fix: leave `sampleSize` out, or set it to `-1`, so that the types follow from every row. If the odd values stand for missing ones (`n/a`, `-`), list them, with `''` to keep empty fields missing too: `sourceOptions: { csv: { nullValues: ['', 'n/a'] } }`. The column then stays a number column. See [How a source is read](./guides/loading-data.md#how-a-source-is-read).
 
 ### 32. "too small to be a Parquet file", or "Prefetch registered for bytes outside file … file size: 0"
 

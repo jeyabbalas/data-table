@@ -538,6 +538,32 @@ jump ahead of it, and a direction change abandons it. Disable it to keep
 query volume to the strict minimum — e.g. when the table shares its
 DuckDB worker with heavier analytical queries.
 
+### Type CSV and JSON columns from a sample
+
+A load reads a CSV or JSON file twice: once to find a type for each column
+that holds all its values, once to build the table. If you know that the
+first rows of your files are like the rest, `sampleSize` bounds the first
+read:
+
+```ts
+await table.loadData(file, { sourceOptions: { csv: { sampleSize: 20_480 } } });
+```
+
+What that saves depends on the file. In Node on an Apple M5 Pro, the best of
+four runs each:
+
+| File                                                | Every row | `sampleSize: 20_480` |
+| --------------------------------------------------- | --------- | -------------------- |
+| CSV, 72 MiB, 900,000 rows × 10 columns              | 0.98 s    | 0.31 s               |
+| CSV, 67 MiB, 60,000 rows × 200 numeric columns      | 0.95 s    | 0.78 s               |
+| JSON, 52 MiB, 750,000 objects of 5 keys             | 0.95 s    | 0.31 s               |
+| The same, with a late value that changes its column | 1.56 s    | 0.31 s, changed      |
+
+The last row is the price of the option: a value past the sample is
+converted to the type the sample gave, `0.5` among whole numbers to `0`. See
+[How a source is read](./guides/loading-data.md#how-a-source-is-read).
+Parquet files carry their types, so none of this applies to them.
+
 ### Combine multi-filter changes into one step
 
 Adding filters one at a time triggers a re-query per call. When a single

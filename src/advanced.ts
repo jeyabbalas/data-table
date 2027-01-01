@@ -132,6 +132,8 @@ export type { AutoSaveOptions } from './persistence/AutoSave';
 
 export type {
   SessionSnapshot,
+  DataFingerprint,
+  HeldBackValues,
   SerializedStateSnapshot,
   SerializedDerivedColumnDef,
   PooledVectorColumnRef,

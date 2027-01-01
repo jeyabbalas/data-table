@@ -1181,11 +1181,11 @@ shared chunk 100.88 kB.
 
 | Budget                                 | Size      | Cap     |
 | -------------------------------------- | --------- | ------- |
-| Root entry · ESM                       | 11.47 kB  | 12.1 kB |
+| Root entry · ESM                       | 11.89 kB  | 12.1 kB |
 | `/advanced` entry · ESM                | 2.10 kB   | 2.25 kB |
 | Stylesheet                             | 9.22 kB   | 9.45 kB |
 | Worker script (`assets/worker-*.js`)   | 55.64 kB  | 58 kB   |
-| Shared `VisualizationRegistry-*` chunk | 125.96 kB | 130 kB  |
+| Shared `VisualizationRegistry-*` chunk | 128.64 kB | 130 kB  |
 | Lazy `SQLFilterModal` chunk            | 2.55 kB   | 2.6 kB  |
 | Lazy `DerivedColumnModal` chunk        | 3.84 kB   | 3.95 kB |
 | Lazy `DerivedColumnEditPanel` chunk    | 3.19 kB   | 3.3 kB  |

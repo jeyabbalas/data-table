@@ -593,6 +593,7 @@ if (!existing.includes('revenue_per_user')) {
 - **Renaming a derived column also retains its filters.** Filters referencing the old name get updated. Filters on base columns are untouched.
 - **Type changes drop filters on that column.** If a derived column's DuckDB type changes (e.g., a rewrite turns `INTEGER` into `VARCHAR`, `VARCHAR` into `JSON`, or `STRUCT(…)` into `INTEGER[]`), the old filter doesn't survive. Only a change within the integers (`INTEGER` to `BIGINT`) or within the DECIMALs keeps it.
 - **Undo/redo for derived changes is async.** `await` the result if you need to observe post-reconciliation state.
+- **A saved vector column comes back only to its own rows.** When the data under a `tableName` has changed, or has another number of rows, the column is held back, with a `warning` coded `PERSISTENCE_DATA_CHANGED`. An app that adds its column at every start has to ask whether it is there: see [A vector column your app adds at every start](./session-persistence.md#a-vector-column-your-app-adds-at-every-start).
 - **Vector columns stay in memory (and IDB snapshots).** Large vectors — hundreds of thousands of entries — cost memory and enlarge session snapshots. Prefer expression columns whenever the derivation can be expressed as SQL.
 - **`removeDerivedColumn` on a non-derived column rejects with `NOT_FOUND`.** It only removes columns marked `isDerived`, and leaves the table as it was. To hide a base column, use `hideColumn()`.
 

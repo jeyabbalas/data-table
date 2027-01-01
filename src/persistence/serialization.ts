@@ -30,6 +30,7 @@ import {
   setSnapshotAnnotations,
 } from './annotationPersistence';
 import type { AnnotationFileCache, AnnotationsDropReason } from './annotationPersistence';
+import { sessionDataOf } from './sessionData';
 import { serializeFilter, deserializeFilter } from './SessionStore';
 import type { SessionSnapshot, SerializedStateSnapshot, VectorValuePoolEntry } from './types';
 import { SNAPSHOT_VERSION, isPooledVectorRef } from './types';
@@ -399,6 +400,10 @@ export function snapshotFromState(
   if (tooltips.size > 0) {
     snapshot.columnHeaderTooltips = Object.fromEntries(tooltips);
   }
+
+  const { fingerprint, heldBack } = sessionDataOf(state).get();
+  if (fingerprint) snapshot.dataFingerprint = fingerprint;
+  if (heldBack) snapshot.heldBack = heldBack;
 
   return snapshot;
 }

@@ -42,9 +42,14 @@ import type { FilterPresetManager } from '../filters/FilterPresets';
 import { filtersToWhereClause, formatSQLValue, quoteIdentifier } from '../filters/FilterSQL';
 import { normalizeRestoredFilters } from '../filters/restoredFilters';
 import { numbersThatFit } from '../filters/typedNumbers';
+import { isUnsavedTable } from '../persistence/AutoSave';
+import { fingerprintData, type LoadedData } from '../persistence/dataFingerprint';
+import { fitSession, type FittedSession } from '../persistence/heldBack';
 import { restoreStateFromSnapshot } from '../persistence/serialization';
 import type { RestoreIssue } from '../persistence/serialization';
+import { sessionDataOf } from '../persistence/sessionData';
 import { deserializeFilter, type SessionStore } from '../persistence/SessionStore';
+import type { SessionSnapshot } from '../persistence/types';
 import { normalizeColumnHeaderTooltip, tooltipContentEquals } from './columnHeaderTooltip';
 import { collidingColumnName, columnNameKey } from './columnNames';
 import { dataTypeOf, parseDuckDBType, type DuckDBTypeNode } from './duckdbType';
@@ -157,8 +162,31 @@ export interface FiltersDroppedIssue {
   details: { filters: DroppedFilter[] };
 }
 
+/**
+ * Vector columns, the columns that read them, and annotations of a saved
+ * session, held back as the data has changed since (see `fitSession`). See
+ * {@link StateActions.setOnRestoreIssue}.
+ *
+ * @internal
+ */
+export interface DataChangedIssue {
+  code: 'PERSISTENCE_DATA_CHANGED';
+  tableName: string;
+  details: {
+    /** The names of the columns held back. */
+    columns: string[];
+    /** How many annotations were. */
+    annotations: number;
+  };
+  /**
+   * Why no copy of the session could be kept, if none could: the stored one
+   * is then left as it is, and nothing is saved while this data is shown.
+   */
+  error?: unknown;
+}
+
 /** What {@link StateActions.setOnRestoreIssue}'s callback is told. */
-type StateIssue = RestoreIssue | DerivedColumnRestoreIssue | FiltersDroppedIssue;
+type StateIssue = RestoreIssue | DerivedColumnRestoreIssue | FiltersDroppedIssue | DataChangedIssue;
 
 /**
  * A condition that reads of the relation `state.tableName` names wait for,
@@ -384,6 +412,13 @@ export class StateActions {
    * the load is about to replace, or restore from a saved session.
    */
   private openLoads = 0;
+  /**
+   * The {@link dataVersion} the table shown was loaded at, while no one has
+   * asked for the fingerprint its session is saved with; `null` once it is
+   * asked for, and for a table whose session is not saved. See
+   * {@link markSessionData}.
+   */
+  private unmarked: number | null = null;
   /** See {@link getReplacedTable}. */
   private replacedTable: string | null = null;
   /** The newest load, while it is under way; see {@link abortDownload}. */
@@ -1504,10 +1539,20 @@ export class StateActions {
     // Restore session if a store is provided and a snapshot exists. A load
     // superseded by a newer load or a clear restores none: the data it
     // loaded is already going.
-    if (options.sessionStore && epoch === this.loadEpoch) {
-      const snapshot = await options.sessionStore.load(result.tableName);
+    const store = options.sessionStore;
+    const sessionData = sessionDataOf(this.state);
+    sessionData.set({});
+    this.unmarked = store && !isUnsavedTable(store, this.state) ? this.dataVersion() : null;
+    if (store && epoch === this.loadEpoch) {
+      const stored = await store.load(result.tableName);
       this.throwIfDestroyed('loadData');
-      if (snapshot && epoch === this.loadEpoch) {
+      const fitted =
+        stored && epoch === this.loadEpoch ? await this.fitToData(stored, store, epoch) : undefined;
+      this.throwIfDestroyed('loadData');
+      if (fitted && epoch === this.loadEpoch) {
+        const { snapshot } = fitted;
+        sessionData.set(fitted.data);
+        if (fitted.data.fingerprint) this.unmarked = null;
         // What the load set up, to go back to if the snapshot cannot be read.
         const loaded = captureSnapshot(this.state);
         const loadedTooltips = this.state.columnHeaderTooltips.get();
@@ -1642,6 +1687,14 @@ export class StateActions {
           }
           this.reportSkippedColumns(skipped);
         }
+        if (fitted.heldBack) {
+          this.onRestoreIssueCallback?.({
+            code: 'PERSISTENCE_DATA_CHANGED',
+            tableName: result.tableName,
+            details: fitted.heldBack,
+            ...(fitted.error !== undefined ? { error: fitted.error } : {}),
+          });
+        }
         this.reportDroppedFilters(dropped);
       }
     }
@@ -1649,6 +1702,66 @@ export class StateActions {
     // Capture initial state AFTER session restore (including derived columns)
     // so that resetToInitial restores to the fully loaded state
     this.initialSnapshot = captureSnapshot(this.state);
+  }
+
+  /**
+   * `stored`, the session saved for the table just loaded, made to fit its
+   * data (see {@link fitSession}), or as it is where that cannot be told, as
+   * for a snapshot that cannot be read.
+   */
+  private async fitToData(
+    stored: SessionSnapshot,
+    store: SessionStore,
+    epoch: number,
+  ): Promise<FittedSession> {
+    const isCurrent = (): boolean => !this.destroyed && epoch === this.loadEpoch;
+    try {
+      return await fitSession(stored, this.loadedData(), this.bridge, store, isCurrent);
+    } catch {
+      return { snapshot: stored, data: { heldBack: stored.heldBack } };
+    }
+  }
+
+  /** The base table, as it was loaded. */
+  private loadedData(): LoadedData {
+    return {
+      tableName: this.state.baseTableName.get()!,
+      rows: this.state.totalRows.get(),
+      schema: this.state.schema.get().filter((column) => !column.isDerived),
+    };
+  }
+
+  /** A count that goes up as the app changes rows with SQL of its own. */
+  private dataVersion(): number {
+    // A bridge of the app's own, or a mock, has none.
+    return this.bridge.dataVersion ?? 0;
+  }
+
+  /**
+   * Have the table's session saved with the fingerprint of its data, before
+   * it holds something that belongs to the data's rows: a vector column or an
+   * annotation. Asked for with each of them, and made once for each load; a
+   * load that restores some makes it itself.
+   *
+   * Not once the app has changed rows with SQL of its own: the data as it is
+   * loaded next time has not that change, and would be taken for other data.
+   *
+   * @internal
+   */
+  async markSessionData(): Promise<void> {
+    const version = this.unmarked;
+    if (version === null || this.openLoads > 0 || this.destroyed) return;
+    this.unmarked = null;
+    if (version !== this.dataVersion()) return;
+    const epoch = this.loadEpoch;
+    try {
+      const { fingerprint } = await fingerprintData(this.bridge, this.loadedData());
+      if (this.destroyed || epoch !== this.loadEpoch) return;
+      const sessionData = sessionDataOf(this.state);
+      sessionData.set({ ...sessionData.get(), fingerprint });
+    } catch {
+      // The session is saved without one, and restored whatever the data is.
+    }
   }
 
   // =========================================
@@ -2803,6 +2916,7 @@ export class StateActions {
 
     try {
       const manager = this.ensureDerivedManager();
+      if (def.kind === 'vector') void this.markSessionData();
       // An add builds a vector column's helper table under a name of its
       // own, and leaves the relation in force alone until one CREATE OR
       // REPLACE VIEW puts one with every column it had in its place: reads
@@ -3083,6 +3197,7 @@ export class StateActions {
 
     try {
       const manager = this.ensureDerivedManager();
+      if (def.kind === 'vector') void this.markSessionData();
       const { result: info, broken } = await this.changeColumn(
         () => manager.updateColumn(oldName, def),
         epoch,
@@ -3302,6 +3417,7 @@ export class StateActions {
     let broken: BrokenFilters;
     try {
       const manager = this.ensureDerivedManager();
+      if (newDef.kind === 'vector') void this.markSessionData();
       ({ result: info, broken } = await this.changeColumn(
         () => manager.replaceColumn(name, newDef),
         epoch,

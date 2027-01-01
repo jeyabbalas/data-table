@@ -174,6 +174,47 @@ export interface SerializedStateSnapshot {
   derivedColumns?: SerializedDerivedColumnDef[];
 }
 
+/**
+ * What tells whether a table's data is the data its session was saved with:
+ * vector columns, and annotations of rows and cells, go by row number, and
+ * belong to no other rows.
+ */
+export interface DataFingerprint {
+  /**
+   * The DuckDB version that made {@link hash}. Another version's may differ
+   * for the same data, and is not compared.
+   */
+  duckdb: string;
+  /** How many rows the data has. */
+  rows: number;
+  /** The data's columns, `__rowid__` among them, each with its DuckDB type. */
+  columns: { name: string; type: string }[];
+  /** A 64-bit hash of every value with its row number, as text. */
+  hash: string;
+}
+
+/**
+ * The part of an earlier session that was left out of this one because the
+ * table's data had changed, and where it is kept. Data with the fingerprint
+ * {@link data} brings it back.
+ */
+export interface HeldBackValues {
+  /** The vector columns held back, and the expression columns that read them. */
+  columns: string[];
+  /** How many annotations were held back with them. */
+  annotations: number;
+  /** How many rows the data they belong to has. */
+  rows: number;
+  /** The fingerprint of that data. Absent for a session saved before sessions had one. */
+  data?: DataFingerprint;
+  /** The name the store has the earlier session under, whole, as a second record. */
+  copyName?: string;
+  /** The earlier session itself, for a store of the app's own that keeps one record only. */
+  copy?: SessionSnapshot;
+  /** Whether the `PERSISTENCE_DATA_CHANGED` warning has been given. */
+  told?: boolean;
+}
+
 /** A serialized snapshot of table state, keyed by tableName in IndexedDB */
 export interface SessionSnapshot {
   version: number;
@@ -212,4 +253,11 @@ export interface SessionSnapshot {
    * Object entries are validated field-by-field; malformed fields drop.
    */
   columnHeaderTooltips?: Record<string, string | ColumnHeaderTooltipContent>;
+  /**
+   * The fingerprint of the data, once the session has had a vector column or
+   * an annotation. A session without one is restored whatever the data is.
+   */
+  dataFingerprint?: DataFingerprint;
+  /** What the change of the data since an earlier session held back. */
+  heldBack?: HeldBackValues;
 }

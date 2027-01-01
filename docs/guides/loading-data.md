@@ -913,7 +913,12 @@ Every load synthesizes a `BIGINT` column called `__rowid__` on the base
 table — `row_number() OVER () - 1` (0-indexed) — so apps have a stable
 key for app-side row alignment, annotations, and read-only column
 export. It survives sort, filter, and derived-column add / remove;
-only a fresh `loadData()` reassigns it.
+only a fresh `loadData()` reassigns it. A row added at the top of a file, or
+another order, gives the rows other numbers. What goes by the number, the
+vector columns and the annotations of rows and cells in a saved session, is
+then [held back](./session-persistence.md#when-the-data-has-changed) from the
+new data, with a `warning` coded `PERSISTENCE_DATA_CHANGED`. Rows added at the
+end leave the others' numbers as they are.
 
 If your source already contains a column named `__rowid__`, the loader
 rejects with `LoadError('LOAD_RESERVED_COLUMN_NAME')`. Rename the source
@@ -938,6 +943,7 @@ for a runnable demo.
 - **A bare file name is not a URL.** `'data.csv'` rejects with `SOURCE_AMBIGUOUS`; write `'./data.csv'` or `'/data.csv'`. Relative URLs resolve against `window.location.href`, not the page's `<base href>`. A `file:` URL is fetched like any other, which browsers refuse from a web page; pass the `File` instead.
 - **CORS and redirects.** `fetch()` uses default redirect handling and CORS enforcement. For cross-origin loads, the server must send `Access-Control-Allow-Origin`.
 - **Reloading doesn't reset columns.** Under the same `tableName`, the columns the saved session knows keep their place, width and visibility, and those the new data lacks go. A column the data gained is listed at its place in the data, hidden, in the undo and redo steps saved before it too: the user shows it from the row of hidden columns, your app with `table.actions.showColumn(name)`. For a fresh layout, call `table.clearSession()` before the load.
+- **Reloading changed data holds back what belongs to its rows.** Under the same `tableName`, vector columns and annotations of rows and cells come back only to the rows they were made for. See [When the data has changed](./session-persistence.md#when-the-data-has-changed).
 - **Source must not contain a column named `__rowid__`.** That name is reserved for the synthetic row id. The loader throws `LoadError('LOAD_RESERVED_COLUMN_NAME')` rather than silently rename or overwrite.
 - **Peak memory during a large swap.** `loadData()` drops the previous DuckDB base table after the new one is live (or replaces it atomically when the `tableName` matches), so the catalog stays clean across reloads. While the new load is in flight, both buffers coexist briefly — for very large dataset swaps where peak main-thread memory matters, `destroy()` + recreate releases the previous buffers earlier.
 - **Progress is coarse.** There is one report per stage (`reading` 0%, `parsing` 25%, `indexing` 90%) and no byte or row counts, so a large file stays at 25% for most of its load.

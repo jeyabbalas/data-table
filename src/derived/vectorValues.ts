@@ -16,3 +16,27 @@ export function sameVector(a: VectorColumnDef, b: VectorColumnDef): boolean {
   }
   return true;
 }
+
+/**
+ * Where an `'integer'` vector holds its first fraction, as a number (`1.5`)
+ * or a text (`'1.5'`), or -1. DuckDB rounds either to 2, without a word.
+ */
+export function firstFraction(def: VectorColumnDef): number {
+  if (def.vectorType !== 'integer') return -1;
+  for (let i = 0; i < def.values.length; i++) {
+    const value = def.values[i];
+    const number = typeof value === 'string' ? Number(value) : value;
+    // What is no finite number is stored as NULL, or refused by DuckDB.
+    if (typeof number !== 'number' || !Number.isFinite(number)) continue;
+    if (!Number.isInteger(number)) return i;
+    // A number this large has no fraction of its own, and its text can.
+    if (
+      typeof value === 'string' &&
+      !Number.isSafeInteger(number) &&
+      /\.0*[1-9]\d*\s*$/.test(value)
+    ) {
+      return i;
+    }
+  }
+  return -1;
+}

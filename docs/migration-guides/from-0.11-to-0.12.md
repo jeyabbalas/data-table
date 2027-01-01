@@ -6,12 +6,13 @@
 > silence: queries, filters that no longer run, and a browser that keeps no
 > sessions. A saved session no longer puts vector columns and annotations on
 > rows they were not made for, and exported files hold what the table shows.
+> A vector column of integers refuses fractions.
 > The first three do not affect an app that loads only Parquet files, nor one
 > whose files are even, hold ISO dates, and have columns of one kind
 > throughout. The next three affect an app that shows or reports every `error`
 > or `warning` event, the seventh an app with vector columns or annotations
-> whose data changes between visits, and the last one whoever reads the files
-> that your users export.
+> whose data changes between visits, the eighth whoever reads the files that
+> your users export, and the last one an app that adds vector columns.
 
 **Released:** with `0.12.0` — see the [CHANGELOG](../../CHANGELOG.md) for the date.
 **Affected versions:** from `v0.11.*`
@@ -44,8 +45,10 @@ These changes can break an integration:
    export dialog leaves hidden columns out. `INTERVAL` and
    `TIME WITH TIME ZONE` columns are text in a Parquet file. An export stops
    when the data changes while it runs.
+9. An `integer` vector column that is given a fraction, such as `1.5`, is
+   refused. It was rounded.
 
-In the first three cases and the last two the table, or the file, held wrong
+In the first three cases and the last three the table, or the file, held wrong
 values, too few or too many, without a sign; in the others the table showed no
 rows, or saved nothing, without one.
 What is stored has the same form as before, with two more fields, which older
@@ -396,12 +399,63 @@ See [Exporting](../guides/loading-data.md#exporting).
 
 **Automated migration.** N/A.
 
+### 9. An integer vector refuses fractions
+
+**What changed.** `addDerivedColumn`, `updateDerivedColumn` and
+`replaceDerivedColumn` resolve `{ success: false }` when a column with
+`vectorType: 'integer'` is given a fraction, as a number (`1.5`) or as text
+(`'1.5'`). The message names the first one: `Vector column "score" is an integer
+column, but values[1] is 1.5. Round the values, or give the column vectorType
+'float'`. DuckDB rounded it to 2. Nothing else is refused: `2.0`, `'1e3'` and
+`NaN` (a missing value) are stored as before.
+
+**Who is affected.** An app that computes values which may have a fraction and
+calls them integers. A column that is in a saved session comes back as it was,
+rounded, and can be renamed.
+
+**Why.** The column held other numbers than the app gave it, without a sign. The
+form in the "Add column" dialog refused such values already.
+
+**Before**
+
+```ts
+await table.actions.addDerivedColumn({
+  kind: 'vector',
+  name: 'score',
+  vectorType: 'integer',
+  values: [0.4, 1.5, 2.6], // stored as 0, 2, 3
+});
+```
+
+**After**
+
+```ts
+const result = await table.actions.addDerivedColumn({
+  kind: 'vector',
+  name: 'score',
+  vectorType: 'float', // or keep 'integer', with values.map(Math.round)
+  values: [0.4, 1.5, 2.6],
+});
+if (!result.success) console.warn(result.error);
+```
+
+See [Vector columns](../guides/derived-columns.md#vector-columns).
+
+**Automated migration.** N/A.
+
 ## Non-breaking but recommended
 
 - **Name the types a guess gets wrong.** A column of `F` still loads as
   `false`, and ids of 20 digits as `DOUBLE`, which cannot hold them. The new
   option `types` sets a column's type: `sourceOptions: { csv: { types: { iccid: 'VARCHAR' } } }`.
   See [Setting a column's type](../guides/loading-data.md#setting-a-columns-type).
+
+- **Leave out `clearQueryCache()` after your own SQL.** A statement through
+  `bridge.query()` that is not a query now empties the cache by itself. Call it
+  still once a file changed that your own `SELECT` reads from a URL.
+- **Hide many columns in one call.** `actions.hideColumns(names)` and
+  `showColumns(names)` draw the table once and are one undo entry, where a loop
+  over `hideColumn` takes seconds on a table of 1,000 columns.
 
 ## Verification checklist
 
@@ -424,6 +478,8 @@ See [Exporting](../guides/loading-data.md#exporting).
       translated, if you pass `messages`.
 - [ ] Scripts that read exported files handle numbers without an apostrophe,
       and intervals as text in Parquet.
+- [ ] Values given to an `integer` vector column are whole, and the result of the
+      call is looked at.
 - [ ] `npm run build` passes.
 - [ ] Manual smoke test: load a file of each kind your users load, and compare
       the column types and the number of rows.

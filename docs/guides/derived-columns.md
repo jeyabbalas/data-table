@@ -173,8 +173,11 @@ How values are stored:
   that a value is missing.
 - **`±Infinity`** stays in a `float` column. The `integer` and `decimal` types
   have no such value and store `NULL`.
-- **Fractions** in an `integer` column are rounded, `1.5` to 2: use `float` to
-  keep them. A `decimal` column is a `DECIMAL(18,6)`, and rounds to six
+- **Fractions** in an `integer` column are refused, as a number (`1.5`) or as
+  text (`'1.5'`): the call resolves `{ success: false }`, and the error names the
+  first one and its position. Round the values, or use `float` to keep them. A
+  column saved by a version before 0.12 comes back with its values rounded, as
+  it was. A `decimal` column is a `DECIMAL(18,6)`, and rounds to six
   decimals.
 - **Integers past 2^53** lose digits as JavaScript numbers. Give them as text,
   `'9007199254740993'`, which keeps every digit.

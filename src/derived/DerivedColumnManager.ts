@@ -40,7 +40,7 @@ import type {
   VectorDataType,
   CompletionContext,
 } from './types';
-import { sameVector } from './vectorValues';
+import { firstFraction, sameVector } from './vectorValues';
 
 /** Batch size for vector INSERT statements */
 const VECTOR_BATCH_SIZE = 1000;
@@ -292,6 +292,16 @@ export class DerivedColumnManager {
    * any step fails, the derived columns and the VIEW are as they were.
    */
   async addColumn(def: DerivedColumnDef): Promise<DerivedColumnInfo> {
+    if (def.kind === 'vector') this.assertNoFractions(def);
+    return this.addSavedColumn(def);
+  }
+
+  /**
+   * {@link addColumn} for a definition that was a column before, in a saved
+   * session or an undo entry: with the fractions an integer vector took
+   * before they were refused, which DuckDB rounds, as it did then.
+   */
+  private async addSavedColumn(def: DerivedColumnDef): Promise<DerivedColumnInfo> {
     let info: DerivedColumnInfo;
 
     if (def.kind === 'expression') {
@@ -381,6 +391,9 @@ export class DerivedColumnManager {
       newInfo = { def, ...(await this.detectType(def.expression)) };
     } else {
       this.assertVectorLength(def);
+      // A rename hands back the values the column has, a restored one's too.
+      const old = this.columns[oldIndex]!.def;
+      if (old.kind !== 'vector' || !sameVector(old, def)) this.assertNoFractions(def);
       newInfo = await this.vectorColumnInfo(def);
     }
 
@@ -461,6 +474,7 @@ export class DerivedColumnManager {
       }
     } else {
       this.assertVectorLength(newDef);
+      this.assertNoFractions(newDef);
       // For vector replace, defer helper-table creation until after dependent
       // pre-flight (dependents of a vector are empty in practice, but we still
       // run the check for symmetry and to catch forward-compat regressions).
@@ -644,7 +658,7 @@ export class DerivedColumnManager {
             { code: 'DUPLICATE_NAME', details: { column: def.name, taken } },
           );
         }
-        const info = await this.addColumn(def);
+        const info = await this.addSavedColumn(def);
         restored.set(def, {
           name: def.name,
           type: info.detectedType,
@@ -850,6 +864,18 @@ export class DerivedColumnManager {
         },
       );
     }
+  }
+
+  /** Refuse an integer vector that holds a fraction, naming the first. */
+  private assertNoFractions(def: VectorColumnDef): void {
+    const index = firstFraction(def);
+    if (index === -1) return;
+    const value = def.values[index];
+    throw new DerivedColumnError(
+      `Vector column "${def.name}" is an integer column, but values[${index}] is ${String(value).trim()}. ` +
+        `Round the values, or give the column vectorType 'float'`,
+      { code: 'EXPRESSION_INVALID', details: { column: def.name, index, value } },
+    );
   }
 
   /**

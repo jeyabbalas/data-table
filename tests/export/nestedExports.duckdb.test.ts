@@ -696,9 +696,7 @@ describe('scalars Arrow carries inexactly', () => {
         rows.map((row) => row[name]),
         name,
       ).toEqual(values);
-      expect(columnOf(csv, name), name).toEqual(
-        values.map((v) => (v === null ? '' : neutralizeFormulaPrefix(String(v)))),
-      );
+      expect(columnOf(csv, name), name).toEqual(values.map((v) => (v === null ? '' : String(v))));
     }
   });
 
@@ -720,6 +718,56 @@ describe('scalars Arrow carries inexactly', () => {
     );
     expect(columnOf(csv, 'id').map(Number)).toEqual(expected.map((row) => Number(row.id)));
     expect(expected.length).toBeGreaterThan(1);
+  });
+});
+
+describe('negative numbers in a CSV', () => {
+  let t: ExportTable;
+
+  beforeAll(async () => {
+    await harness.conn.query(
+      `CREATE OR REPLACE TABLE negatives AS SELECT
+         CAST(r AS BIGINT) AS "__rowid__", CAST(r AS BIGINT) AS id,
+         CAST(i AS INTEGER) AS i, CAST(i AS BIGINT) AS b, CAST(i AS HUGEINT) AS h,
+         CAST(d AS DOUBLE) AS d, CAST(d AS FLOAT) AS f, CAST(d AS DECIMAL(10,2)) AS m,
+         CAST(d AS DECIMAL(38,10)) AS wide, CAST(i AS VARCHAR) || ' left' AS note,
+         to_days(CAST(i AS INTEGER)) AS span
+       FROM (VALUES (0, -2, '-16.5'), (1, 5, '0.25'), (2, NULL, NULL), (3, -40, '-0.5')) AS v(r, i, d)`,
+    );
+    t = { name: 'negatives', schema: await describeSchema('negatives') };
+  });
+
+  it('are numbers, and text that starts with a minus keeps its apostrophe', async () => {
+    const csv = await exportToCSV(t.name, { nullValue: '-' }, contextFor(t));
+    expect(csv.split('\n')).toEqual([
+      'id,i,b,h,d,f,m,wide,note,span',
+      "0,-2,-2,-2,-16.5,-16.5,-16.5,-16.5,'-2 left,'-2 days",
+      '1,5,5,5,0.25,0.25,0.25,0.25,5 left,5 days',
+      '2,-,-,-,-,-,-,-,-,-',
+      "3,-40,-40,-40,-0.5,-0.5,-0.5,-0.5,'-40 left,'-40 days",
+    ]);
+  });
+
+  it('come back as numbers when the library loads its own file', async () => {
+    const csv = await exportToCSV(t.name, {}, contextFor(t));
+    const back = await bridge.loadData(csv, { format: 'csv', tableName: 'negatives_reload' });
+    expect(Object.fromEntries(back.schema.map((c) => [c.name, c.type]))).toMatchObject({
+      i: 'integer',
+      b: 'integer',
+      h: 'integer',
+      d: 'float',
+      f: 'float',
+      m: 'float',
+      wide: 'float',
+      note: 'string',
+    });
+    for (const column of ['i', 'd', 'm']) {
+      const sum = async (table: string): Promise<unknown> =>
+        (
+          await select<{ v: unknown }>(`SELECT CAST(sum(${column}) AS DOUBLE) AS v FROM ${table}`)
+        )[0]!.v;
+      expect(await sum('negatives_reload'), column).toBe(await sum('negatives'));
+    }
   });
 });
 

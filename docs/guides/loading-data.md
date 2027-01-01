@@ -783,6 +783,12 @@ a VARIANT: select a VARIANT as `CAST(c AS JSON)`, and a type holding one
   values as DuckDB's text, a `DECIMAL` as the double nearest its value
   (`0.35`, not `0.35000000000000003`), and a JSON column's value as its
   text.
+- **Numbers and formulas.** CSV and the clipboard write a number as it is,
+  `-16.5`. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage
+  return gets an apostrophe in front, `'=1+2`, so that no spreadsheet runs it
+  as a formula. That includes values written as text, such as the interval
+  `'-5 days`, a negative `BIGNUM`, and `'-Infinity`. The text you choose for
+  NULL is written as it is.
 - **Dates and times** are ISO 8601 text, every digit kept and trailing zeros
   dropped. JSON writes `"2024-01-02"`, `"03:04:05.5"` and
   `"2024-01-02T03:04:05.123456"`; CSV and the clipboard put a space between

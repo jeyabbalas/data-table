@@ -26,7 +26,7 @@
  *   advanced entry · ESM            2.10 kB   →   2.25 kB cap (7.1 %)
  *   stylesheet                      9.22 kB   →   9.45 kB cap (2.5 %)
  *   worker script                  55.64 kB   →  58 kB   cap (4.2 %)
- *   shared chunk                  125.94 kB   → 130 kB   cap (3.2 %)
+ *   shared chunk                  125.96 kB   → 130 kB   cap (3.2 %)
  *   lazy SQLFilterModal chunk       2.55 kB   →   2.6 kB cap (2.0 %)
  *   lazy DerivedColumnModal         3.84 kB   →   3.95 kB cap (2.9 %)
  *   lazy DerivedColumnEditPanel     3.19 kB   →   3.3 kB cap (3.4 %)
@@ -146,7 +146,7 @@
  * to be read by DuckDB before it is applied, and a restored sort's direction
  * to be checked: 123.11 kB, and the cap 126 kB. It stood at 124.06 kB when
  * the grid began to say why its rows could not be loaded, and filters that
- * cannot run to be found and dropped: 125.94 kB, and the cap 130 kB.
+ * cannot run to be found and dropped: 125.96 kB, and the cap 130 kB.
  *
  * FilterPresetPanel chunk history. Saying which presets an import refused,
  * and why, which presets hold raw SQL, and that a name is taken took it from

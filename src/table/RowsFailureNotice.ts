@@ -28,6 +28,8 @@ export class RowsFailureNotice {
     this.text.className = `${name}__text`;
     this.retry.className = `${name}__retry`;
     this.retry.type = 'button';
+    // Safari's Tab, in its default setting, passes over a button without one.
+    this.retry.tabIndex = 0;
     this.retry.textContent = messages.errors.retryRows;
     this.retry.addEventListener('click', onRetry);
     const card = document.createElement('div');

@@ -78,7 +78,11 @@ On mount:
    given `valueType: 'text'`, in the undo and redo entries too, and a long
    number held as text that is out of the column's range becomes a `number`,
    since it would fail every query. An annotated filter keeps the annotated
-   rows of the table it comes back to
+   rows of the table it comes back to. A filter that cannot run on the data
+   is dropped, before any query uses it: one on a column that is gone, raw
+   SQL that names one, or text for a column that holds numbers now. One
+   `warning` coded `FILTERS_DROPPED` names them all, with the reasons, in
+   `details.filters`, and the next save leaves them out
 4. Subsequent mutations auto-save on a debounced timer
 
 On unmount (call `table.destroy()`): the auto-save flushes a final snapshot,

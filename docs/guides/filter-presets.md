@@ -110,6 +110,35 @@ Names are unique. `save` and `rename` throw a `ConfigurationError` coded
 `PRESET_DUPLICATE_NAME` for a name another preset has; the panel says so
 instead, and keeps what the user typed.
 
+### Filters the table cannot run
+
+A preset can name a column the table does not have: it was saved on another
+table, came from a file, or names a derived column since removed. Its filters
+and sorts on such a column are left out at once.
+
+DuckDB then tests the other filters, before any query uses them, which takes
+a few milliseconds. One it cannot run, such as `city IN ('NY')` where `city`
+holds numbers now, or a regular expression it does not take, is taken out
+too, as part of the same undo step. The filters that fit stay. So right after
+`loadFilterPreset()` returns, `state.filters` can hold a filter that is gone
+a moment later; `filterChange` fires once, for those that stay.
+
+One `warning` event names all the filters left out. The table shows more rows
+than the preset's author meant, so tell the user:
+
+```ts
+table.on('warning', ({ code, details }) => {
+  if (code !== 'FILTERS_DROPPED') return;
+  for (const { filter, reason } of details!.filters as { filter: Filter; reason: string }[]) {
+    showToast(`Filter on ${filter.column} left out: ${reason}`);
+  }
+});
+```
+
+A filter that fails only on some values, such as raw SQL with a `CAST` that
+one row breaks, is not found this way. The grid says why it shows no rows
+then ([Troubleshooting §30](../troubleshooting.md#30-could-not-load-the-rows-over-the-grid-and-error-fetching-rows-in-the-console)).
+
 ## Subscribing to changes
 
 `manager.presets` is a `Signal<FilterPreset[]>`. Subscribe for reactive
@@ -243,8 +272,8 @@ in: see [CSP and offline](./csp-and-offline.md#sql-from-someone-else).
 A single `FilterPresetManager` can back any number of tables. A preset
 saved while working with table A is visible to table B's preset panel; if
 the target table has the referenced columns, the preset loads fine. If
-it doesn't, the filters still apply (the underlying `addFilter` accepts
-any column name), but they'll match zero rows.
+it doesn't, the filters and sorts on the missing columns are
+[left out](#filters-the-table-cannot-run), with a `warning`.
 
 ```ts
 const shared = new FilterPresetManager();

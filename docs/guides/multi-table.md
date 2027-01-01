@@ -219,8 +219,10 @@ sharedPresets.save('Weekend trips', trips.state.filters.get());
 ```
 
 Presets can be loaded onto any table, but they reference columns by name.
-If the target table's schema doesn't include those column names, the
-filters apply but may match zero rows. Use naming conventions (e.g.,
+If the target table doesn't have a column, the filters and sorts on it are
+left out, and so are filters the target cannot run, such as a text filter on
+a column that holds numbers there. A `warning` event coded `FILTERS_DROPPED`
+names the filters ([Filter presets](./filter-presets.md#filters-the-table-cannot-run)). Use naming conventions (e.g.,
 prefix column names with the source table) or wrap `sharedPresets.load`
 in a compatibility check.
 

@@ -110,14 +110,17 @@ describe('a session restore with derived columns, in steps', () => {
       format: 'csv',
       sessionStore: storeWith(snapshotWith({ name: 'x2', expression: 'id * 2' }, X2_FILTER)),
     });
-    // The rebuild: validation, type detection, the VIEW. No count goes out
-    // before the VIEW does.
-    for (const rows of [[], [{ column_name: 'v', column_type: 'INTEGER' }], []]) {
+    // The rebuild: validation, type detection, the VIEW, and the test of the
+    // filter on it. No count goes out before they are done.
+    for (const rows of [[], [{ column_name: 'v', column_type: 'INTEGER' }], [], []]) {
       await drain();
       await vi.advanceTimersByTimeAsync(0);
       expect(counts(queries)).toEqual([]);
       queries.at(-1)!.deferred.resolve(rows);
     }
+    expect(queries.at(-1)!.sql).toMatch(
+      /^SELECT 1 FROM \(SELECT "x2" FROM "__dt_view_t__" WHERE false/,
+    );
     await loading;
     expect(readableAtWrite).toEqual([false, false]);
     expect(state.tableName.get()).toBe('__dt_view_t__');

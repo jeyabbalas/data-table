@@ -607,9 +607,22 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
     });
   };
   actions.setOnRestoreIssue((issue) => {
-    if (issue.code !== 'DERIVED_COLUMN_NOT_RESTORED') {
+    if (issue.code === 'PERSISTENCE_ANNOTATIONS_DROPPED') {
       warnAnnotationsDropped(issue.tableName, issue.details);
-    } else if (!destroyed) {
+    } else if (destroyed) {
+      return;
+    } else if (issue.code === 'FILTERS_DROPPED') {
+      const { filters } = issue.details;
+      const named = filters.map(({ filter, reason }) => {
+        const name = filter.type === 'raw-sql' ? filter.label || filter.sql : filter.column;
+        return `"${name}" (${reason})`;
+      });
+      emitter.emit('warning', {
+        code: issue.code,
+        message: `Dropped ${filters.length === 1 ? 'a filter' : `${filters.length} filters`} that the table cannot run: ${named.join(', ')}`,
+        details: { ...issue.details },
+      });
+    } else {
       const { column, reason } = issue.details;
       emitter.emit('warning', {
         code: issue.code,

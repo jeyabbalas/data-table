@@ -132,6 +132,8 @@ describe('DataLoader', () => {
       ['root-relative nested path', '/data/trips.csv'],
       ['./ relative path', './sample.csv'],
       ['../ relative path', '../parent/data.csv'],
+      ['path with a line break after it', '/data.csv\n'],
+      ['URL with a line break after it', 'https://example.com/data.csv\r\n'],
     ])('classifies %s as "url"', (_label, source) => {
       expect(loader.classifyStringSource(source)).toBe('url');
     });
@@ -142,6 +144,9 @@ describe('DataLoader', () => {
       ['JSON array', '[{"a": 1}]'],
       ['JSON object', '{"a": 1}'],
       ['JSON with leading whitespace', '  \n[{"a": 1}]'],
+      ['a list of links', 'https://example.com/1\nhttps://example.com/2'],
+      ['a list of paths', '/etc/hosts,1\r\n/etc/passwd,2'],
+      ['a header that looks like a URL scheme', 'time:stamp,b\n1,2'],
     ])('classifies %s as "inline"', (_label, source) => {
       expect(loader.classifyStringSource(source)).toBe('inline');
     });
@@ -249,6 +254,39 @@ describe('DataLoader', () => {
       await loader.load('/sample.csv');
 
       expect(fetchSpy).toHaveBeenCalledWith('https://app.example.com/sample.csv');
+    });
+
+    it.each(['fetch', 'body'])('rejects with FETCH_FAILED when the %s fails', async (stage) => {
+      const cause = new TypeError('NetworkError when attempting to fetch resource.');
+      const response = new Response('a,b\n1,2');
+      vi.spyOn(response, 'blob').mockRejectedValue(cause);
+      const fetchSpy = vi.fn<typeof fetch>();
+      if (stage === 'fetch') fetchSpy.mockRejectedValue(cause);
+      else fetchSpy.mockResolvedValue(response);
+      globalThis.fetch = fetchSpy;
+      const loader = new DataLoader({ loadData: vi.fn() } as unknown as WorkerBridge);
+
+      await expect(loader.load('/sample.csv')).rejects.toMatchObject({
+        constructor: LoadError,
+        code: 'FETCH_FAILED',
+        message: expect.stringContaining('attempting to fetch resource. The connection'),
+        details: { url: 'https://app.example.com/sample.csv' },
+        cause,
+      });
+    });
+
+    it('rejects with the reason of an aborted signal, and not with FETCH_FAILED', async () => {
+      const abort = new AbortController();
+      globalThis.fetch = vi.fn<typeof fetch>((_url, init) => {
+        expect(init?.signal).toBe(abort.signal);
+        return Promise.reject(new DOMException('Aborted', 'AbortError'));
+      });
+      const loadData = vi.fn();
+      const loader = new DataLoader({ loadData } as unknown as WorkerBridge);
+      const reason = new Error('superseded');
+      abort.abort(reason);
+      await expect(loader.load('/sample.csv', { signal: abort.signal })).rejects.toBe(reason);
+      expect(loadData).not.toHaveBeenCalled();
     });
 
     it('still treats multi-line strings as inline content', async () => {

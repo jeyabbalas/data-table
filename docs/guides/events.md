@@ -54,8 +54,10 @@ handler reference.
 
 Each `loadStart` is followed by at most one `loadComplete` or `loadError`. A
 load that a newer `loadData()` or `clearSession()` supersedes before it ends
-fires neither; its promise resolves, or rejects if the load itself failed. `derivedChange` with `kind: 'updated'` and
-no `columnName` also fires when an undo or redo, `resetToInitial()` or
+fires neither; its promise resolves, or rejects if the load itself failed. A
+load that your own `signal` aborts fires `loadError`, with the code
+`LOAD_ABORTED`. `derivedChange` with `kind: 'updated'` and no `columnName` also
+fires when an undo or redo, `resetToInitial()` or
 `clearSession()` changes the derived columns all at once.
 
 ### Annotation events (separate channel)
@@ -126,7 +128,7 @@ Three event channels carry failure information, each with different semantics.
 ### `loadError` — one-shot load failure
 
 Emitted when a call to `loadData()` fails (bad URL, parse error, unsupported
-format). A failed load leaves the table empty: the rows, filters and columns
+format), or when your own `signal` aborts it (`LOAD_ABORTED`). A failed load leaves the table empty: the rows, filters and columns
 it showed before are gone. Call `loadData()` again, with the new source or the
 old one, to fill it. Only a load refused for a bad `sourceOptions` value
 (`LOAD_INVALID_OPTIONS`, `LOAD_INVALID_TIMEZONE`) keeps what the table showed.

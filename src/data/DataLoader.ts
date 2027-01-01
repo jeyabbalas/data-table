@@ -39,6 +39,15 @@ export interface DataLoaderOptions {
    * `warning` events.
    */
   onWarning?: ((warning: LoadWarning) => void) | undefined;
+  /**
+   * Aborts the load, which rejects with a `LoadError` whose code is
+   * `LOAD_ABORTED`. A download stops at once; the worker finishes a load that
+   * has reached it, and the data is then dropped. Either way the table is
+   * left empty, as after a load that failed. A signal aborted before the call
+   * leaves the table as it is, and one aborted once the data is in the table
+   * does nothing.
+   */
+  signal?: AbortSignal | undefined;
 }
 
 /**
@@ -63,6 +72,9 @@ export class DataLoader {
    *
    * All metadata (row count, schema) is retrieved in the worker to avoid
    * blocking the main thread with sequential queries.
+   *
+   * `options.signal` aborts a download only, and the load then rejects with
+   * the signal's reason.
    */
   async load(
     source: File | Blob | string | ArrayBuffer,
@@ -92,20 +104,7 @@ export class DataLoader {
       if (kind === 'url') {
         const resolved = this.resolveUrlSource(source);
         format = options.format || this.detectFormatFromURL(resolved);
-        const response = await fetch(resolved);
-        if (!response.ok) {
-          throw new LoadError(`Failed to fetch URL: ${response.status} ${response.statusText}`, {
-            code: 'FETCH_FAILED',
-            details: {
-              status: response.status,
-              statusText: response.statusText,
-              url: resolved,
-            },
-          });
-        }
-        data = await response.blob();
-        // Read here: WebKit leaves it out of the Blob's type.
-        charset = CHARSET_RE.exec(response.headers.get('content-type') ?? '')?.[1];
+        ({ data, charset } = await this.download(resolved, options.signal));
       } else if (kind === 'ambiguous') {
         const preview = source.length > 60 ? `${source.slice(0, 60)}…` : source;
         throw new LoadError(
@@ -151,13 +150,49 @@ export class DataLoader {
     };
   }
 
+  /** The body of `url`, and the charset its server names for it. */
+  private async download(
+    url: string,
+    signal: AbortSignal | undefined,
+  ): Promise<{ data: Blob; charset: string | undefined }> {
+    let response: Response;
+    let data: Blob | undefined;
+    try {
+      response = await (signal ? fetch(url, { signal }) : fetch(url));
+      if (response.ok) data = await response.blob();
+    } catch (err) {
+      if (signal?.aborted) throw signal.reason;
+      // "Failed to fetch", "Load failed" or "NetworkError when attempting to
+      // fetch resource.": browsers do not say why.
+      const reason = (err instanceof Error ? err.message : String(err)).replace(/\.$/, '');
+      throw new LoadError(
+        `Failed to fetch URL: ${reason}. The connection failed, or the server does not let ` +
+          `this page read the file (CORS).`,
+        { code: 'FETCH_FAILED', details: { url }, cause: err },
+      );
+    }
+    // Aborted as the last of it came in.
+    if (signal?.aborted) throw signal.reason;
+    if (!data) {
+      throw new LoadError(`Failed to fetch URL: ${response.status} ${response.statusText}`, {
+        code: 'FETCH_FAILED',
+        details: { status: response.status, statusText: response.statusText, url },
+      });
+    }
+    // The header, as WebKit leaves the charset out of the Blob's type.
+    const charset = CHARSET_RE.exec(response.headers.get('content-type') ?? '')?.[1];
+    return { data, charset };
+  }
+
   /**
    * Decide whether a string source is a URL/path to fetch, inline data
    * to parse directly, or ambiguous (likely a typoed path that the
    * previous "starts with http" check silently treated as inline content).
    *
-   * - **`'url'`** — anything matching {@link URL_LIKE_RE}.
-   * - **`'inline'`** — multi-line text, or single-line text starting with
+   * - **`'url'`** — one line matching {@link URL_LIKE_RE}, or a `data:` URL,
+   *   whose data may take several.
+   * - **`'inline'`** — multi-line text, even if it starts like a URL, as a
+   *   pasted list of links does; or single-line text starting with
    *   a JSON delimiter (`[` / `{`), or any leading whitespace before such.
    * - **`'ambiguous'`** — a single-line string with no URL prefix and no
    *   JSON delimiter (e.g. `"sample.csv"`, `"foo"`). Throws `LoadError`
@@ -165,9 +200,11 @@ export class DataLoader {
    *   parse the literal text as a CSV header.
    */
   classifyStringSource(s: string): 'url' | 'inline' | 'ambiguous' {
+    if (/^data:/i.test(s)) return 'url';
+    const trimmed = s.trim();
+    if (/[\n\r]/.test(trimmed)) return 'inline';
     if (URL_LIKE_RE.test(s)) return 'url';
-    if (s.includes('\n') || s.includes('\r')) return 'inline';
-    const trimmed = s.trimStart();
+    if (/[\n\r]/.test(s)) return 'inline';
     if (trimmed.startsWith('[') || trimmed.startsWith('{')) return 'inline';
     return 'ambiguous';
   }

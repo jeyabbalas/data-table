@@ -594,6 +594,13 @@ turn away the changes asked for before them: they were meant for the data
 being replaced. An undo, redo or reset asked for during a load is refused,
 since it would act on the session the load restores.
 
+A download is the one thing a turn does not wait for. `loadData()`,
+`clearSession()` and `destroy()` abort that of an earlier load as they are
+called, not in their turn, which a stalled download would hold back. That
+load then ends without data, and the next turn starts. Work in DuckDB is
+never aborted: a load the worker has begun ends first, and nothing but its
+own turn could drop the table it makes.
+
 ## Annotation overlay (`AnnotationStore`)
 
 [`AnnotationStore`](../../src/annotations/AnnotationStore.ts) holds

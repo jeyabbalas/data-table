@@ -63,9 +63,15 @@ A string is a URL when it starts with a scheme (`https:`, `http:`, `file:`,
 A bare file name such as `'data.csv'` is not a URL; write `'./data.csv'`.
 
 Fetched with the platform `fetch()` — cross-origin URLs must send the
-appropriate CORS headers. A non-2xx response throws `LoadError` with
-`code: 'FETCH_FAILED'` and the status in `details`. The response is read as a
-`Blob`, which the browser may keep on disk, and then loaded like a `File`.
+appropriate CORS headers. A download that fails (no connection, CORS, a
+connection that breaks off) rejects with a `LoadError` whose code is
+`FETCH_FAILED`, and so does a non-2xx response, with the status in `details`.
+The response is read as a `Blob`, which the browser may keep on disk, and then
+loaded like a `File`.
+
+There is no time limit on a download. It stops when a newer `loadData()`,
+`clearSession()` or `destroy()` is called, or when a `signal` of yours aborts
+it; see [Cancel a load](#cancel-a-load).
 
 ### `ArrayBuffer`
 
@@ -81,9 +87,11 @@ A Parquet `Blob` is read from disk like a `File`. Without `sourceFormat`, a
 
 ### Raw `string`
 
-A string that is not a URL is loaded as inline data when it spans more than
-one line, or when its first non-whitespace character is `[` or `{`. That
-character also picks the format: `[` or `{` means JSON, anything else CSV.
+A string is loaded as inline data when it spans more than one line, or when
+its first non-whitespace character is `[` or `{`. Text of several lines is data
+even if it starts like a URL, as a pasted list of links does, except for a
+`data:` URL; line breaks before and after the text do not count. That
+first character also picks the format: `[` or `{` means JSON, anything else CSV.
 Any other string, a single line such as `'sample.csv'` or `'a,b'`, rejects
 with `LoadError` code `SOURCE_AMBIGUOUS` instead of being parsed as a
 one-line CSV.
@@ -742,6 +750,31 @@ table.on('loadError', async ({ error }) => {
   }
 });
 ```
+
+### Cancel a load
+
+```ts
+const abort = new AbortController();
+cancelButton.addEventListener('click', () => abort.abort());
+
+try {
+  await table.loadData('/big.parquet', { signal: abort.signal });
+} catch (error) {
+  if (error instanceof LoadError && error.code === 'LOAD_ABORTED') return; // cancelled
+  throw error;
+}
+```
+
+A download stops at once. The worker finishes a load that has reached it, and
+the data is then dropped. `loadError` fires either way, and the table is left
+empty: load the old source again to go back to it. For a time limit, pass
+`AbortSignal.timeout(60_000)`.
+
+To load something else instead, just call `loadData()` again. The newer load
+stops the older one's download, whose promise then resolves, without an event.
+
+`createDataTable({ source, signal })` rejects with the same error, and leaves
+the container as it was.
 
 ### Pre-name the DuckDB table
 

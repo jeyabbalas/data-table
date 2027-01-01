@@ -157,7 +157,9 @@ describe('filters that cannot run', () => {
     table.actions.updateRawSQLFilter(id, '"id" < 3', '');
     await vi.waitFor(() => expect(rows(root)).toBe(3));
     expect(notice(root)).toBeUndefined();
-    expect(filterChanges.at(-1)).toMatchObject({ filteredRowCount: 3, totalRowCount: 500 });
+    await vi.waitFor(() =>
+      expect(filterChanges.at(-1)).toMatchObject({ filteredRowCount: 3, totalRowCount: 500 }),
+    );
     expect(errors).toHaveLength(1);
 
     // Undone, they fail again, which is another failure.
@@ -178,6 +180,8 @@ describe('a count that fails where the rows in view do not', () => {
     await vi.waitFor(() =>
       expect(notice(root)).toMatch(/Conversion Error: Could not convert string 'Cancelled'/),
     );
+    // The query for the rows may fail first, and Retry would ask for those.
+    await vi.waitFor(() => expect(table.state.filteredRows.get()).toBe(0));
     expect(rows(root)).toBe(0);
     expect(errors).toHaveLength(1);
 
@@ -236,9 +240,12 @@ describe('rows that fail where their count does not', () => {
     table.actions.toggleSort('id');
     await vi.waitFor(() => expect(notice(root)).toBeDefined());
     failWhen = () => null;
+    queries = [];
     retry(root).click();
     expect(loading(root)).toBeGreaterThan(0);
-    await vi.waitFor(() => expect(rows(root)).toBeGreaterThan(0), { timeout: 200 });
+    // Sent before the wait of 250 ms and more that a try of its own takes.
+    await vi.waitFor(() => expect(queries.some(isRowQuery)).toBe(true), { timeout: 100 });
+    await vi.waitFor(() => expect(rows(root)).toBeGreaterThan(0));
     expect(notice(root)).toBeUndefined();
   });
 });

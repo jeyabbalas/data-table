@@ -185,7 +185,8 @@ describe('a raw SQL filter that names a derived column', () => {
     expect(dropped[0]!.filters[0]!.reason).toMatch(/^Binder Error: .*total/);
     expect(messages[0]).toContain('Large totals');
     await showsRows(mounted);
-    expect(table.state.filteredRows.get()).toBe(50);
+    // Counted by a query of its own, which may end after the one for the rows.
+    await vi.waitFor(() => expect(table.state.filteredRows.get()).toBe(50));
 
     expect(await table.actions.undo()).toBe(true);
     expect(table.state.derivedColumns.get().map((d) => d.name)).toEqual(['total']);

@@ -6,7 +6,7 @@
 
 # Class: ExportDialog
 
-Defined in: [export/ExportDialog.ts:105](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/export/ExportDialog.ts#L105)
+Defined in: [export/ExportDialog.ts:120](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/export/ExportDialog.ts#L120)
 
 Modal dialog for exporting data — CSV / JSON / Parquet, with row-scope
 (filtered / all / selected) and column inclusion toggles. Composed by the
@@ -18,7 +18,7 @@ facade; reach for it directly when assembling a custom export pipeline.
 
 > **new ExportDialog**(`state`, `bridge`, `options?`): `ExportDialog`
 
-Defined in: [export/ExportDialog.ts:163](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/export/ExportDialog.ts#L163)
+Defined in: [export/ExportDialog.ts:189](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/export/ExportDialog.ts#L189)
 
 #### Parameters
 
@@ -44,7 +44,7 @@ Defined in: [export/ExportDialog.ts:163](https://github.com/jeyabbalas/data-tabl
 
 > **close**(): `void`
 
-Defined in: [export/ExportDialog.ts:619](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/export/ExportDialog.ts#L619)
+Defined in: [export/ExportDialog.ts:692](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/export/ExportDialog.ts#L692)
 
 #### Returns
 
@@ -56,7 +56,7 @@ Defined in: [export/ExportDialog.ts:619](https://github.com/jeyabbalas/data-tabl
 
 > **destroy**(): `void`
 
-Defined in: [export/ExportDialog.ts:929](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/export/ExportDialog.ts#L929)
+Defined in: [export/ExportDialog.ts:1015](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/export/ExportDialog.ts#L1015)
 
 #### Returns
 
@@ -68,7 +68,7 @@ Defined in: [export/ExportDialog.ts:929](https://github.com/jeyabbalas/data-tabl
 
 > **getElement**(): `HTMLElement`
 
-Defined in: [export/ExportDialog.ts:921](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/export/ExportDialog.ts#L921)
+Defined in: [export/ExportDialog.ts:1007](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/export/ExportDialog.ts#L1007)
 
 #### Returns
 
@@ -80,7 +80,7 @@ Defined in: [export/ExportDialog.ts:921](https://github.com/jeyabbalas/data-tabl
 
 > **getIsOpen**(): `boolean`
 
-Defined in: [export/ExportDialog.ts:925](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/export/ExportDialog.ts#L925)
+Defined in: [export/ExportDialog.ts:1011](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/export/ExportDialog.ts#L1011)
 
 #### Returns
 
@@ -92,7 +92,7 @@ Defined in: [export/ExportDialog.ts:925](https://github.com/jeyabbalas/data-tabl
 
 > **open**(): `void`
 
-Defined in: [export/ExportDialog.ts:563](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/export/ExportDialog.ts#L563)
+Defined in: [export/ExportDialog.ts:632](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/export/ExportDialog.ts#L632)
 
 #### Returns
 
@@ -104,7 +104,7 @@ Defined in: [export/ExportDialog.ts:563](https://github.com/jeyabbalas/data-tabl
 
 > **setSourceName**(`name`): `void`
 
-Defined in: [export/ExportDialog.ts:914](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/export/ExportDialog.ts#L914)
+Defined in: [export/ExportDialog.ts:1000](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/export/ExportDialog.ts#L1000)
 
 Set the source file name used as the base for exported file names.
 Pass the original filename (e.g. "sales_data.csv") — the extension

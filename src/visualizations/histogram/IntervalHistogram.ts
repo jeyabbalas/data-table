@@ -189,14 +189,8 @@ export class IntervalHistogram extends SharedHistogramBase<IntervalHistogramData
       // Emit column stats for default stats display
       this.emitDefaultStats(rows);
 
-      // Sync visual state from filter (e.g., panel-created range → brush overlay)
-      if (this.isFilterUpdate || hasAnyFilter) {
-        this.syncVisualStateFromFilter();
-      }
-
-      // Keep the committed-selection stats text in step with the synced
-      // visual state (also clears it when this column's filter was removed).
-      this.emitCommittedStats();
+      // Draw this column's filter, however it was made, and its text
+      this.settleSelection();
 
       this.render();
     } catch (error) {
@@ -331,7 +325,7 @@ export class IntervalHistogram extends SharedHistogramBase<IntervalHistogramData
 
     const filter = intervalBrushFilter(this.column.name, data.bins, startIdx, endIdx);
     if (filter) {
-      this.options.onFilterChange?.(filter);
+      this.emitFilter(filter);
     } else {
       this.clearBrush();
     }
@@ -342,8 +336,7 @@ export class IntervalHistogram extends SharedHistogramBase<IntervalHistogramData
   // =========================================
 
   protected override syncVisualStateFromFilter(): void {
-    const filters = this.options.filters;
-    const ownFilter = filters.find((f) => f.column === this.column.name);
+    const ownFilter = this.ownFilter();
     const data = this.backgroundData ?? this.data;
 
     if (!ownFilter || !data || data.bins.length === 0) {
@@ -356,19 +349,11 @@ export class IntervalHistogram extends SharedHistogramBase<IntervalHistogramData
     }
 
     switch (ownFilter.type) {
-      case 'range': {
+      case 'range':
         // The bars holding values the filter's range meets: a brush's own
         // filter restores exactly its bars.
-        const bars = intervalFilterBars(ownFilter, data.bins);
-        if (bars) {
-          this.setBrushFromBinRange(bars[0], bars[1]);
-        } else {
-          if (this.brushState.committed) this.clearBrushStateOnly();
-          this.selectedBin = null;
-          this.selectedNull = false;
-        }
+        this.drawBrushOver(intervalFilterBars(ownFilter, data.bins));
         break;
-      }
       case 'null':
         this.clearBrushStateOnly();
         this.selectedBin = null;

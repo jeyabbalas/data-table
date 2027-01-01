@@ -8,12 +8,10 @@
 
 > **derivedColumnsEqual**(`a`, `b`): `boolean`
 
-Defined in: [core/UndoManager.ts:165](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L165)
+Defined in: [core/UndoManager.ts:164](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/UndoManager.ts#L164)
 
-Shallow equality check for derived column lists.
-Compares by name, kind, expression (for expression cols), and
-values.length (for vector cols). Does not deep-compare vector values
-since the full reconciliation handles that.
+Equality check for derived column lists: by name, kind, expression (for
+expression cols), and type and values (for vector cols).
 
 ## Parameters
 

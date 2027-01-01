@@ -6,7 +6,7 @@
 
 # Class: TableBody
 
-Defined in: [table/TableBody.ts:289](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/TableBody.ts#L289)
+Defined in: [table/TableBody.ts:312](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/TableBody.ts#L312)
 
 TableBody renders data rows using virtual scrolling.
 
@@ -26,7 +26,7 @@ body.destroy();
 
 > **new TableBody**(`container`, `state`, `bridge`, `actions?`, `options?`): `TableBody`
 
-Defined in: [table/TableBody.ts:457](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/TableBody.ts#L457)
+Defined in: [table/TableBody.ts:486](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/TableBody.ts#L486)
 
 #### Parameters
 
@@ -60,7 +60,7 @@ Defined in: [table/TableBody.ts:457](https://github.com/jeyabbalas/data-table/bl
 
 > **destroy**(): `void`
 
-Defined in: [table/TableBody.ts:2986](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/TableBody.ts#L2986)
+Defined in: [table/TableBody.ts:3086](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/TableBody.ts#L3086)
 
 Destroy the table body and clean up resources
 
@@ -74,7 +74,7 @@ Destroy the table body and clean up resources
 
 > **getInspectTarget**(`row`, `column`): \{ `cell`: `HTMLElement`; `rowId`: `number` \| `bigint`; \} \| `null`
 
-Defined in: [table/TableBody.ts:2829](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/TableBody.ts#L2829)
+Defined in: [table/TableBody.ts:2929](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/TableBody.ts#L2929)
 
 What the value inspector needs to open on the cell at `row` (0-based, in
 the table as sorted and filtered) and `column`: the row's `__rowid__`,
@@ -112,7 +112,7 @@ if (target) inspector.open({ rowId: target.rowId, anchor: target.cell, ... });
 
 > **getVirtualScroller**(): [`VirtualScroller`](VirtualScroller.md)
 
-Defined in: [table/TableBody.ts:2787](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/TableBody.ts#L2787)
+Defined in: [table/TableBody.ts:2887](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/TableBody.ts#L2887)
 
 Get the virtual scroller instance
 
@@ -126,7 +126,7 @@ Get the virtual scroller instance
 
 > **getVisibleRange**(): [`VisibleRange`](../interfaces/VisibleRange.md)
 
-Defined in: [table/TableBody.ts:2794](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/TableBody.ts#L2794)
+Defined in: [table/TableBody.ts:2894](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/TableBody.ts#L2894)
 
 Get current visible range
 
@@ -140,7 +140,7 @@ Get current visible range
 
 > **initialize**(): `Promise`\<`void`\>
 
-Defined in: [table/TableBody.ts:528](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/TableBody.ts#L528)
+Defined in: [table/TableBody.ts:559](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/TableBody.ts#L559)
 
 Initialize the table body
 
@@ -157,7 +157,7 @@ initial render.
 
 > **inspectState**(`row`, `column`): `"ready"` \| `"loading"` \| `"none"`
 
-Defined in: [table/TableBody.ts:2861](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/TableBody.ts#L2861)
+Defined in: [table/TableBody.ts:2961](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/TableBody.ts#L2961)
 
 Whether the value inspector has a value to open at a body cell:
 `'ready'` when [getInspectTarget](#getinspecttarget) finds one; `'loading'` while the
@@ -191,7 +191,7 @@ if (body.inspectState(12, 'tags') === 'loading') pending = { row: 12, column: 't
 
 > **isDestroyed**(): `boolean`
 
-Defined in: [table/TableBody.ts:2957](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/TableBody.ts#L2957)
+Defined in: [table/TableBody.ts:3057](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/TableBody.ts#L3057)
 
 Check if the table body has been destroyed
 
@@ -205,7 +205,7 @@ Check if the table body has been destroyed
 
 > **refresh**(): `void`
 
-Defined in: [table/TableBody.ts:2801](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/TableBody.ts#L2801)
+Defined in: [table/TableBody.ts:2901](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/TableBody.ts#L2901)
 
 Force a refresh of the table body
 
@@ -219,7 +219,7 @@ Force a refresh of the table body
 
 > **scrollToRow**(`index`, `align?`): `void`
 
-Defined in: [table/TableBody.ts:2809](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/TableBody.ts#L2809)
+Defined in: [table/TableBody.ts:2909](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/TableBody.ts#L2909)
 
 Scroll to a specific row
 

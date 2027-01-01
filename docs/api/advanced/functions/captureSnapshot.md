@@ -8,7 +8,7 @@
 
 > **captureSnapshot**(`state`): [`StateSnapshot`](../interfaces/StateSnapshot.md)
 
-Defined in: [core/UndoManager.ts:223](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L223)
+Defined in: [core/UndoManager.ts:213](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/UndoManager.ts#L213)
 
 Capture the current TableState as a StateSnapshot.
 

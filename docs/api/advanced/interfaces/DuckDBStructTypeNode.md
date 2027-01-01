@@ -6,7 +6,7 @@
 
 # Interface: DuckDBStructTypeNode
 
-Defined in: [core/duckdbType.ts:155](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/duckdbType.ts#L155)
+Defined in: [core/duckdbType.ts:155](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/duckdbType.ts#L155)
 
 A STRUCT: `STRUCT(x DOUBLE, y DOUBLE)`.
 
@@ -27,7 +27,7 @@ if (node.kind === 'struct') {
 
 > `readonly` **fields**: readonly [`DuckDBStructField`](DuckDBStructField.md)[]
 
-Defined in: [core/duckdbType.ts:158](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/duckdbType.ts#L158)
+Defined in: [core/duckdbType.ts:158](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/duckdbType.ts#L158)
 
 ***
 
@@ -35,7 +35,7 @@ Defined in: [core/duckdbType.ts:158](https://github.com/jeyabbalas/data-table/bl
 
 > `readonly` **kind**: `"struct"`
 
-Defined in: [core/duckdbType.ts:156](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/duckdbType.ts#L156)
+Defined in: [core/duckdbType.ts:156](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/duckdbType.ts#L156)
 
 ***
 
@@ -43,4 +43,4 @@ Defined in: [core/duckdbType.ts:156](https://github.com/jeyabbalas/data-table/bl
 
 > `readonly` **sqlType**: `string`
 
-Defined in: [core/duckdbType.ts:157](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/duckdbType.ts#L157)
+Defined in: [core/duckdbType.ts:157](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/duckdbType.ts#L157)

@@ -266,6 +266,10 @@ and the funnel indicator still reflect them:
   does underline the segments a contains, starts-with or ends-with filter
   keeps, ignoring case as the filter does, and none for a regex, which only
   DuckDB runs;
+- on a numeric column with a bar for each number, a set that is no run of
+  neighbouring bars, such as 1 and 5 with a bar for 2 between them, or that
+  takes in the nulls. A brush from 1 to 5 would count the rows of 2 too. The
+  bars it keeps still stand out from the faded ones;
 - on a categorical column, any filter naming a value that has been folded
   into the **Other** segment. A stacked bar keeps only the top categories
   as their own segment and rolls the rest into Other, whose total it knows
@@ -280,10 +284,26 @@ filter, or takes it off. It starts from the filter in force, however that
 was made, and leaves the values in it that have no segment of their own as
 they are. A pattern has no values to add to, so there it is a plain click.
 
-A continuous histogram can only draw bin-aligned brushes, so a range
-filter created through the panel or API snaps its drawn brush (and the
-selection label) to bin boundaries; line 1 always reflects the exact
-filter.
+A histogram can only draw bin-aligned brushes, so a range filter created
+through the panel or API snaps its drawn brush (and the selection label) to
+bin boundaries: to every bar that has values in common with the range. An
+end that the range takes in counts, so "between Jan 2 and Jan 4" on bars of
+one day is three bars, and "between 10 and 20" on prices includes the bar
+that starts at 20. Line 1 always reflects the exact filter.
+
+**Clicks and drags.** On a histogram, a click on a bar selects it, and a drag
+over bars selects them. With a selection there already, both replace it, in one
+change of the filter: one `filterChange`, and one undo brings the old selection
+back. A drag that starts inside the selection slides it. A double click inside
+it clears it, and so does a click where there is no bar, or on a bar that the
+filters of other columns left without rows.
+
+A press changes nothing by itself. It is a drag once the pointer has moved 3
+pixels, and the filter changes when the button is let go, if the selected bars
+did: a click inside the selection, or a slide that comes back to where it
+started, leaves a range typed in the filter panel as it was typed. Results that
+arrive during a drag, as after a filter on another column, leave the brush under
+the pointer.
 
 **Values a chart leaves out.** A chart draws the values that have a place
 on its axis. A numeric column's `NaN`, `Infinity` and `-Infinity` have

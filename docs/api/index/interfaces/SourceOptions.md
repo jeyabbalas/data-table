@@ -6,7 +6,7 @@
 
 # Interface: SourceOptions
 
-Defined in: [data/sourceOptions.ts:78](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/sourceOptions.ts#L78)
+Defined in: [data/sourceOptions.ts:156](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/sourceOptions.ts#L156)
 
 How a source is read: passed as `sourceOptions` to `createDataTable()`,
 `table.loadData()` and `actions.loadData()`, and spread into
@@ -16,8 +16,8 @@ of any format. Every entry is checked before the load starts: a value of
 the wrong type or out of range, or an unknown key, rejects the load with a
 `LoadError` whose code is `LOAD_INVALID_OPTIONS` (or
 `LOAD_INVALID_TIMEZONE`), and `details.option` names it. The table keeps
-the data it had, as it does when DuckDB does not know the time zone or
-the Parquet file lacks one of the `columns`.
+the data it had, as it does when DuckDB does not know the time zone or a
+date format, or the file lacks one of the `types` or `columns`.
 
 ## Extended by
 
@@ -29,7 +29,7 @@ the Parquet file lacks one of the `columns`.
 
 > `optional` **csv?**: [`CSVSourceOptions`](CSVSourceOptions.md)
 
-Defined in: [data/sourceOptions.ts:95](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/sourceOptions.ts#L95)
+Defined in: [data/sourceOptions.ts:173](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/sourceOptions.ts#L173)
 
 Read by a CSV load.
 
@@ -39,7 +39,7 @@ Read by a CSV load.
 
 > `optional` **json?**: [`JSONSourceOptions`](JSONSourceOptions.md)
 
-Defined in: [data/sourceOptions.ts:97](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/sourceOptions.ts#L97)
+Defined in: [data/sourceOptions.ts:175](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/sourceOptions.ts#L175)
 
 Read by a JSON load.
 
@@ -49,7 +49,7 @@ Read by a JSON load.
 
 > `optional` **parquet?**: [`ParquetSourceOptions`](ParquetSourceOptions.md)
 
-Defined in: [data/sourceOptions.ts:99](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/sourceOptions.ts#L99)
+Defined in: [data/sourceOptions.ts:177](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/sourceOptions.ts#L177)
 
 Read by a Parquet load.
 
@@ -59,7 +59,7 @@ Read by a Parquet load.
 
 > `optional` **timezone?**: `string`
 
-Defined in: [data/sourceOptions.ts:93](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/sourceOptions.ts#L93)
+Defined in: [data/sourceOptions.ts:171](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/sourceOptions.ts#L171)
 
 The time zone DuckDB works in, as an IANA name such as
 `'America/New_York'`. SQL on TIMESTAMPTZ values uses it: date parts,

@@ -6,7 +6,7 @@
 
 # Class: FilterPresetPanel
 
-Defined in: [filters/FilterPresetPanel.ts:45](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresetPanel.ts#L45)
+Defined in: [filters/FilterPresetPanel.ts:45](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPresetPanel.ts#L45)
 
 Floating panel that hosts the save / load / import / export UI for filter
 presets. Composed by the facade when `presets` is enabled; reach for it
@@ -18,7 +18,7 @@ directly to embed the preset list inside a custom shell.
 
 > **new FilterPresetPanel**(`presetManager`, `state`, `actions`, `options?`): `FilterPresetPanel`
 
-Defined in: [filters/FilterPresetPanel.ts:67](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresetPanel.ts#L67)
+Defined in: [filters/FilterPresetPanel.ts:67](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPresetPanel.ts#L67)
 
 #### Parameters
 
@@ -48,7 +48,7 @@ Defined in: [filters/FilterPresetPanel.ts:67](https://github.com/jeyabbalas/data
 
 > **close**(): `void`
 
-Defined in: [filters/FilterPresetPanel.ts:284](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresetPanel.ts#L284)
+Defined in: [filters/FilterPresetPanel.ts:284](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPresetPanel.ts#L284)
 
 #### Returns
 
@@ -60,7 +60,7 @@ Defined in: [filters/FilterPresetPanel.ts:284](https://github.com/jeyabbalas/dat
 
 > **destroy**(): `void`
 
-Defined in: [filters/FilterPresetPanel.ts:600](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresetPanel.ts#L600)
+Defined in: [filters/FilterPresetPanel.ts:600](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPresetPanel.ts#L600)
 
 #### Returns
 
@@ -72,7 +72,7 @@ Defined in: [filters/FilterPresetPanel.ts:600](https://github.com/jeyabbalas/dat
 
 > **getElement**(): `HTMLElement`
 
-Defined in: [filters/FilterPresetPanel.ts:592](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresetPanel.ts#L592)
+Defined in: [filters/FilterPresetPanel.ts:592](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPresetPanel.ts#L592)
 
 #### Returns
 
@@ -84,7 +84,7 @@ Defined in: [filters/FilterPresetPanel.ts:592](https://github.com/jeyabbalas/dat
 
 > **getIsOpen**(): `boolean`
 
-Defined in: [filters/FilterPresetPanel.ts:596](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresetPanel.ts#L596)
+Defined in: [filters/FilterPresetPanel.ts:596](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPresetPanel.ts#L596)
 
 #### Returns
 
@@ -96,7 +96,7 @@ Defined in: [filters/FilterPresetPanel.ts:596](https://github.com/jeyabbalas/dat
 
 > **open**(`anchorElement`): `void`
 
-Defined in: [filters/FilterPresetPanel.ts:262](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresetPanel.ts#L262)
+Defined in: [filters/FilterPresetPanel.ts:262](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPresetPanel.ts#L262)
 
 #### Parameters
 
@@ -114,7 +114,7 @@ Defined in: [filters/FilterPresetPanel.ts:262](https://github.com/jeyabbalas/dat
 
 > **toggle**(`anchorElement`): `void`
 
-Defined in: [filters/FilterPresetPanel.ts:254](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresetPanel.ts#L254)
+Defined in: [filters/FilterPresetPanel.ts:254](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPresetPanel.ts#L254)
 
 #### Parameters
 

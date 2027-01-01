@@ -266,7 +266,7 @@ function isClockUnit(interval: TimeInterval): boolean {
 const CHART_EPOCH_LIMIT_SECONDS = 8.6e12;
 
 /** Milliseconds in a day. */
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 
 /**
  * SQL that is true for a value the chart can draw: one whose epoch is within

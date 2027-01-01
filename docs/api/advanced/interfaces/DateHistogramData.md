@@ -6,7 +6,7 @@
 
 # Interface: DateHistogramData
 
-Defined in: [visualizations/histogram/DateHistogramData.ts:50](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/DateHistogramData.ts#L50)
+Defined in: [visualizations/histogram/DateHistogramData.ts:64](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/DateHistogramData.ts#L64)
 
 Complete date histogram data including bins and metadata.
 
@@ -21,7 +21,7 @@ axis. `infinity`, `-infinity` and dates more than about 270,000 years from
 
 > **bins**: [`DateHistogramBin`](DateHistogramBin.md)[]
 
-Defined in: [visualizations/histogram/DateHistogramData.ts:52](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/DateHistogramData.ts#L52)
+Defined in: [visualizations/histogram/DateHistogramData.ts:66](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/DateHistogramData.ts#L66)
 
 Array of bins sorted by binStart
 
@@ -31,7 +31,7 @@ Array of bins sorted by binStart
 
 > **interval**: [`TimeInterval`](../type-aliases/TimeInterval.md)
 
-Defined in: [visualizations/histogram/DateHistogramData.ts:62](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/DateHistogramData.ts#L62)
+Defined in: [visualizations/histogram/DateHistogramData.ts:76](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/DateHistogramData.ts#L76)
 
 Detected/used interval for binning
 
@@ -41,7 +41,7 @@ Detected/used interval for binning
 
 > **isNumericBinning**: `boolean`
 
-Defined in: [visualizations/histogram/DateHistogramData.ts:66](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/DateHistogramData.ts#L66)
+Defined in: [visualizations/histogram/DateHistogramData.ts:82](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/DateHistogramData.ts#L82)
 
 True when using numeric binning fallback (bins not aligned to calendar intervals)
 
@@ -51,7 +51,7 @@ True when using numeric binning fallback (bins not aligned to calendar intervals
 
 > **isSingleValue**: `boolean`
 
-Defined in: [visualizations/histogram/DateHistogramData.ts:64](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/DateHistogramData.ts#L64)
+Defined in: [visualizations/histogram/DateHistogramData.ts:80](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/DateHistogramData.ts#L80)
 
 True when all the values the chart draws are identical (single timestamp)
 
@@ -61,7 +61,7 @@ True when all the values the chart draws are identical (single timestamp)
 
 > **max**: `Date` \| `null`
 
-Defined in: [visualizations/histogram/DateHistogramData.ts:58](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/DateHistogramData.ts#L58)
+Defined in: [visualizations/histogram/DateHistogramData.ts:72](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/DateHistogramData.ts#L72)
 
 Maximum date the chart draws, or null when there is none
 
@@ -71,7 +71,7 @@ Maximum date the chart draws, or null when there is none
 
 > **min**: `Date` \| `null`
 
-Defined in: [visualizations/histogram/DateHistogramData.ts:56](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/DateHistogramData.ts#L56)
+Defined in: [visualizations/histogram/DateHistogramData.ts:70](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/DateHistogramData.ts#L70)
 
 Minimum date the chart draws, or null when there is none
 
@@ -81,7 +81,7 @@ Minimum date the chart draws, or null when there is none
 
 > `optional` **nonFiniteCount?**: `number`
 
-Defined in: [visualizations/histogram/DateHistogramData.ts:72](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/DateHistogramData.ts#L72)
+Defined in: [visualizations/histogram/DateHistogramData.ts:88](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/DateHistogramData.ts#L88)
 
 Count of `infinity`, `-infinity` and far-off dates, which the bins leave
 out. Always set by the built-in fetch; optional so that data built
@@ -93,9 +93,19 @@ elsewhere still type-checks.
 
 > **nullCount**: `number`
 
-Defined in: [visualizations/histogram/DateHistogramData.ts:54](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/DateHistogramData.ts#L54)
+Defined in: [visualizations/histogram/DateHistogramData.ts:68](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/DateHistogramData.ts#L68)
 
 Count of null values in the column
+
+***
+
+### step?
+
+> `optional` **step?**: `number`
+
+Defined in: [visualizations/histogram/DateHistogramData.ts:78](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/DateHistogramData.ts#L78)
+
+How many of `interval` each bar spans, when more than one: 2 hours
 
 ***
 
@@ -103,6 +113,6 @@ Count of null values in the column
 
 > **total**: `number`
 
-Defined in: [visualizations/histogram/DateHistogramData.ts:60](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/DateHistogramData.ts#L60)
+Defined in: [visualizations/histogram/DateHistogramData.ts:74](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/DateHistogramData.ts#L74)
 
 Total count of all values (including nulls and the values left out)

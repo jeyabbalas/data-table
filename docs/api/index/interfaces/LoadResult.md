@@ -6,7 +6,7 @@
 
 # Interface: LoadResult
 
-Defined in: [data/DataLoader.ts:19](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/DataLoader.ts#L19)
+Defined in: [data/DataLoader.ts:19](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/DataLoader.ts#L19)
 
 Outcome of a successful `DataLoader.load`: the DuckDB table name the
 data landed in, the row count, the column-name list, and the resolved
@@ -18,7 +18,7 @@ schema. Surfaced on the `loadComplete` event payload.
 
 > **columns**: `string`[]
 
-Defined in: [data/DataLoader.ts:22](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/DataLoader.ts#L22)
+Defined in: [data/DataLoader.ts:22](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/DataLoader.ts#L22)
 
 ***
 
@@ -26,7 +26,7 @@ Defined in: [data/DataLoader.ts:22](https://github.com/jeyabbalas/data-table/blo
 
 > **rowCount**: `number`
 
-Defined in: [data/DataLoader.ts:21](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/DataLoader.ts#L21)
+Defined in: [data/DataLoader.ts:21](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/DataLoader.ts#L21)
 
 ***
 
@@ -34,7 +34,7 @@ Defined in: [data/DataLoader.ts:21](https://github.com/jeyabbalas/data-table/blo
 
 > **schema**: [`ColumnSchema`](ColumnSchema.md)[]
 
-Defined in: [data/DataLoader.ts:23](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/DataLoader.ts#L23)
+Defined in: [data/DataLoader.ts:23](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/DataLoader.ts#L23)
 
 ***
 
@@ -42,4 +42,4 @@ Defined in: [data/DataLoader.ts:23](https://github.com/jeyabbalas/data-table/blo
 
 > **tableName**: `string`
 
-Defined in: [data/DataLoader.ts:20](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/DataLoader.ts#L20)
+Defined in: [data/DataLoader.ts:20](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/DataLoader.ts#L20)

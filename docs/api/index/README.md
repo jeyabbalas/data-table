@@ -56,6 +56,7 @@
 - [LoadDataResult](interfaces/LoadDataResult.md)
 - [LoadOptions](interfaces/LoadOptions.md)
 - [LoadResult](interfaces/LoadResult.md)
+- [LoadWarning](interfaces/LoadWarning.md)
 - [NestedFieldColumnOptions](interfaces/NestedFieldColumnOptions.md)
 - [NotSetFilter](interfaces/NotSetFilter.md)
 - [NullFilter](interfaces/NullFilter.md)

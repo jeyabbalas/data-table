@@ -6,7 +6,7 @@
 
 # Interface: AnnotationStoreOptions
 
-Defined in: [annotations/AnnotationStore.ts:58](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/AnnotationStore.ts#L58)
+Defined in: [annotations/AnnotationStore.ts:58](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/annotations/AnnotationStore.ts#L58)
 
 Construction options for [AnnotationStore](../classes/AnnotationStore.md). All fields are optional;
 the facade passes `tableName` as a reactive `Signal` so the store's
@@ -18,7 +18,7 @@ the facade passes `tableName` as a reactive `Signal` so the store's
 
 > `optional` **idGenerator?**: () => `string`
 
-Defined in: [annotations/AnnotationStore.ts:68](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/AnnotationStore.ts#L68)
+Defined in: [annotations/AnnotationStore.ts:68](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/annotations/AnnotationStore.ts#L68)
 
 Injected id generator (for deterministic tests).
 
@@ -32,7 +32,7 @@ Injected id generator (for deterministic tests).
 
 > `optional` **now?**: () => `string`
 
-Defined in: [annotations/AnnotationStore.ts:70](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/AnnotationStore.ts#L70)
+Defined in: [annotations/AnnotationStore.ts:70](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/annotations/AnnotationStore.ts#L70)
 
 Injected ISO timestamp factory (for deterministic tests).
 
@@ -46,7 +46,7 @@ Injected ISO timestamp factory (for deterministic tests).
 
 > `optional` **tableName?**: `string` \| `Signal`\<`string` \| `null`\> \| `null`
 
-Defined in: [annotations/AnnotationStore.ts:66](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/AnnotationStore.ts#L66)
+Defined in: [annotations/AnnotationStore.ts:66](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/annotations/AnnotationStore.ts#L66)
 
 Table name the store's `toJSON()` output tags with. When a Signal is
 passed (the facade passes `state.baseTableName`), the value is read at

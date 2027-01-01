@@ -32,7 +32,7 @@
 import { parseDuckDBType } from '../../core/duckdbType';
 import { DataTableError, QueryError } from '../../core/errors';
 import type { ColumnSchema, Filter } from '../../core/types';
-import type { RangeFilter } from '../../filters/FilterTypes';
+import type { RangeFilter, SetFilter } from '../../filters/FilterTypes';
 import { compareNumbers } from '../../filters/typedNumbers';
 import type { NumericColumnStats } from '../../statistics/ColumnStatsTypes';
 import type { VisualizationOptions } from '../BaseVisualization';
@@ -43,6 +43,7 @@ import {
   fetchDiscreteBins,
 } from './HistogramData';
 import type { ColumnStats, HistogramBin, HistogramData } from './HistogramData';
+import { barsInRange } from './rangeBars';
 import { SharedHistogramBase, FONTS, PADDING, LAYOUT } from './SharedHistogramBase';
 
 // =========================================
@@ -106,6 +107,51 @@ function numberOnAxis(value: unknown): number | string {
 /** The least value of a bin and the greatest, each exactly. */
 function binBounds(bin: HistogramBin): [least: number | string, greatest: number | string] {
   return [bin.minValue ?? bin.x0, bin.maxValue ?? bin.x1];
+}
+
+/** The bars of the numbers `range` keeps, or null for none. */
+function barsOfRange(
+  range: Pick<RangeFilter, 'min' | 'max' | 'minExclusive' | 'maxInclusive'>,
+  { bins, isWholeNumbers }: HistogramData,
+): [number, number] | null {
+  const min = numberOnAxis(range.min);
+  const max = numberOnAxis(range.max);
+  return barsInRange(
+    bins.length,
+    (i) => {
+      const [from, to] = binBounds(bins[i]!);
+      // A discrete bin holds its one value, and one of whole numbers its
+      // last. A continuous one leaves its end out, except the last bin.
+      return { from, to, closed: from === to || !!isWholeNumbers || i === bins.length - 1 };
+    },
+    Number.isFinite(Number(min)) ? min : -Infinity,
+    Number.isFinite(Number(max)) ? max : Infinity,
+    range,
+    compareNumbers,
+  );
+}
+
+/**
+ * The run of bars whose rows a set of numbers keeps, or null when they are no
+ * run of bars: a brush from the first to the last of 1 and 5 would be over 2
+ * to 4 too, and count their rows. So would one over a bar that holds more
+ * numbers than the one named, and nulls are in no bar of the axis.
+ */
+function barsOfSet(filter: SetFilter, data: HistogramData): [number, number] | null {
+  if (filter.includeNull) return null;
+  const named = new Set<number>();
+  for (const given of filter.values) {
+    const value = numberOnAxis(given);
+    if (!Number.isFinite(Number(value))) continue;
+    const bar = barsOfRange({ min: value, max: value, maxInclusive: true }, data)?.[0];
+    if (bar === undefined) continue; // No row has it
+    if (!holdsOneValue(data.bins[bar]!, data.bins[bar]!)) return null;
+    named.add(bar);
+  }
+  if (named.size === 0) return null;
+  const [first, last] = [Math.min(...named), Math.max(...named)];
+  const gap = data.bins.some((bin, i) => i > first && i < last && !named.has(i) && bin.count > 0);
+  return gap ? null : [first, last];
 }
 
 /** Whether the bins from `first` to `last` hold one value between them. */
@@ -346,14 +392,8 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
       // Emit column stats for default stats display
       this.emitDefaultStats(rows);
 
-      // Sync visual state from filter (e.g., panel-created range → brush overlay)
-      if (this.isFilterUpdate || hasAnyFilter) {
-        this.syncVisualStateFromFilter();
-      }
-
-      // Keep the committed-selection stats text in step with the synced
-      // visual state (also clears it when this column's filter was removed).
-      this.emitCommittedStats();
+      // Draw this column's filter, however it was made, and its text
+      this.settleSelection();
 
       this.render();
     } catch (error) {
@@ -493,13 +533,13 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
       if (this.data.isDiscrete) {
         // Discrete: use point/set filters for exact value matching
         if (startIdx === endIdx) {
-          this.options.onFilterChange?.({
+          this.emitFilter({
             column: this.column.name,
             type: 'point',
             value: binBounds(startBin)[0],
           });
         } else {
-          this.options.onFilterChange?.({
+          this.emitFilter({
             column: this.column.name,
             type: 'set',
             values: this.data.bins.slice(startIdx, endIdx + 1).map((bin) => binBounds(bin)[0]),
@@ -512,7 +552,7 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
         const [min] = binBounds(startBin);
         const [, max] = binBounds(endBin);
         const { name: column } = this.column;
-        this.options.onFilterChange?.(
+        this.emitFilter(
           this.data.isWholeNumbers && min === max
             ? { column, type: 'point', value: min }
             : {
@@ -532,8 +572,7 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
   // =========================================
 
   protected override syncVisualStateFromFilter(): void {
-    const filters = this.options.filters;
-    const ownFilter = filters.find((f) => f.column === this.column.name);
+    const ownFilter = this.ownFilter();
     const data = this.backgroundData ?? this.data;
 
     if (!ownFilter || !data || data.bins.length === 0) {
@@ -547,56 +586,19 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
 
     switch (ownFilter.type) {
       case 'range':
-        this.syncBrushFromNumericRange(ownFilter, data);
+        this.drawBrushOver(barsOfRange(ownFilter, data));
         break;
       case 'point': {
-        // A value that is no number is on no bar, so none stays selected.
+        // A value that is no finite number is on no bar, so none stays selected.
         const value = numberOnAxis(ownFilter.value);
-        this.selectedNull = false;
-        let found = false;
-        for (let i = 0; i < data.bins.length; i++) {
-          const [least, greatest] = binBounds(data.bins[i]!);
-          // A discrete bin holds its one value, and one of whole numbers its
-          // last. A continuous one leaves its end out, except the last bin.
-          const closed = least === greatest || data.isWholeNumbers || i === data.bins.length - 1;
-          const end = compareNumbers(value, greatest);
-          if (compareNumbers(value, least) >= 0 && (closed ? end <= 0 : end < 0)) {
-            this.setBrushFromBinRange(i, i);
-            found = true;
-            break;
-          }
-        }
-        if (!found) {
-          if (this.brushState.committed) this.clearBrushStateOnly();
-          this.selectedBin = null;
-        }
+        const only = { min: value, max: value, maxInclusive: true };
+        this.drawBrushOver(Number.isFinite(Number(value)) ? barsOfRange(only, data) : null);
         break;
       }
-      case 'set': {
+      case 'set':
         // Discrete histograms emit set filters for multi-bin brush selections
-        const values = ownFilter.values.map(numberOnAxis);
-        if (values.length > 0) {
-          let minIdx = Infinity;
-          let maxIdx = -Infinity;
-          for (const val of values) {
-            for (let i = 0; i < data.bins.length; i++) {
-              if (compareNumbers(val, binBounds(data.bins[i]!)[0]) === 0) {
-                minIdx = Math.min(minIdx, i);
-                maxIdx = Math.max(maxIdx, i);
-                break;
-              }
-            }
-          }
-          if (minIdx <= maxIdx && minIdx !== Infinity) {
-            this.setBrushFromBinRange(minIdx, maxIdx);
-          } else {
-            if (this.brushState.committed) this.clearBrushStateOnly();
-            this.selectedBin = null;
-            this.selectedNull = false;
-          }
-        }
+        this.drawBrushOver(barsOfSet(ownFilter, data));
         break;
-      }
       case 'null':
         this.clearBrushStateOnly();
         this.selectedBin = null;
@@ -614,42 +616,6 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
         this.selectedBin = null;
         this.selectedNull = false;
         break;
-    }
-  }
-
-  private syncBrushFromNumericRange(
-    filter: RangeFilter,
-    { bins, isWholeNumbers = false }: HistogramData,
-  ): void {
-    const min = numberOnAxis(filter.min);
-    const max = numberOnAxis(filter.max);
-    const filterMin = Number.isFinite(Number(min)) ? min : -Infinity;
-    const filterMax = Number.isFinite(Number(max)) ? max : Infinity;
-
-    let startIdx = -1;
-    let endIdx = -1;
-
-    for (let i = 0; i < bins.length; i++) {
-      const [least, greatest] = binBounds(bins[i]!);
-      const fromMin = compareNumbers(greatest, filterMin);
-      const toMax = compareNumbers(least, filterMax);
-      // A bar of whole numbers holds both its ends, so one that meets a bound
-      // the filter takes in has a number it keeps.
-      if (
-        (fromMin > 0 || (isWholeNumbers && fromMin === 0 && !filter.minExclusive)) &&
-        (toMax < 0 || (isWholeNumbers && toMax === 0 && filter.maxInclusive === true))
-      ) {
-        if (startIdx === -1) startIdx = i;
-        endIdx = i;
-      }
-    }
-
-    if (startIdx >= 0 && endIdx >= 0) {
-      this.setBrushFromBinRange(startIdx, endIdx);
-    } else {
-      if (this.brushState.committed) this.clearBrushStateOnly();
-      this.selectedBin = null;
-      this.selectedNull = false;
     }
   }
 }

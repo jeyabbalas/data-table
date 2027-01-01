@@ -6,13 +6,15 @@
 
 # Class: ExportError
 
-Defined in: [core/errors.ts:249](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/errors.ts#L249)
+Defined in: [core/errors.ts:251](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/errors.ts#L251)
 
 Export-pipeline failure (CSV / JSON / Parquet / clipboard).
 
 The export helpers of `/advanced` reject with it, or with a `QueryError`
-when reading the rows fails. No `error` event fires, and the export dialog
-shows its own failures.
+when reading the rows fails, and fire no event. The export dialog shows its
+failures, and the table emits an `error` event for each, with `source:
+'export'`. `EXPORT_DATA_CHANGED` says that the data changed while an export
+was reading it: export again.
 
 ## Example
 
@@ -34,7 +36,7 @@ catch (err) {
 
 > **new ExportError**(`message`, `options?`): `ExportError`
 
-Defined in: [core/errors.ts:250](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/errors.ts#L250)
+Defined in: [core/errors.ts:252](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/errors.ts#L252)
 
 #### Parameters
 
@@ -60,7 +62,7 @@ Defined in: [core/errors.ts:250](https://github.com/jeyabbalas/data-table/blob/3
 
 > `readonly` **code**: `string`
 
-Defined in: [core/errors.ts:56](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/errors.ts#L56)
+Defined in: [core/errors.ts:56](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/errors.ts#L56)
 
 #### Inherited from
 
@@ -72,7 +74,7 @@ Defined in: [core/errors.ts:56](https://github.com/jeyabbalas/data-table/blob/34
 
 > `readonly` `optional` **details?**: `Record`\<`string`, `unknown`\>
 
-Defined in: [core/errors.ts:57](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/errors.ts#L57)
+Defined in: [core/errors.ts:57](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/errors.ts#L57)
 
 #### Inherited from
 
@@ -84,7 +86,7 @@ Defined in: [core/errors.ts:57](https://github.com/jeyabbalas/data-table/blob/34
 
 > **toJSON**(): `object`
 
-Defined in: [core/errors.ts:66](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/errors.ts#L66)
+Defined in: [core/errors.ts:66](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/errors.ts#L66)
 
 #### Returns
 

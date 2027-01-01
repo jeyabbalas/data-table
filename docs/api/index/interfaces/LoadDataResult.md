@@ -6,7 +6,7 @@
 
 # Interface: LoadDataResult
 
-Defined in: [data/WorkerBridge.ts:44](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/WorkerBridge.ts#L44)
+Defined in: [data/WorkerBridge.ts:55](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/WorkerBridge.ts#L55)
 
 Outcome of a successful [WorkerBridge.loadData](../classes/WorkerBridge.md#loaddata): the DuckDB table
 name, the row count, the column-name list, and the resolved schema.
@@ -18,7 +18,7 @@ Internally maps to the public `loadComplete` event payload.
 
 > **columns**: `string`[]
 
-Defined in: [data/WorkerBridge.ts:47](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/WorkerBridge.ts#L47)
+Defined in: [data/WorkerBridge.ts:58](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/WorkerBridge.ts#L58)
 
 ***
 
@@ -26,7 +26,7 @@ Defined in: [data/WorkerBridge.ts:47](https://github.com/jeyabbalas/data-table/b
 
 > **rowCount**: `number`
 
-Defined in: [data/WorkerBridge.ts:46](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/WorkerBridge.ts#L46)
+Defined in: [data/WorkerBridge.ts:57](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/WorkerBridge.ts#L57)
 
 ***
 
@@ -34,7 +34,7 @@ Defined in: [data/WorkerBridge.ts:46](https://github.com/jeyabbalas/data-table/b
 
 > **schema**: [`ColumnSchema`](ColumnSchema.md)[]
 
-Defined in: [data/WorkerBridge.ts:48](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/WorkerBridge.ts#L48)
+Defined in: [data/WorkerBridge.ts:59](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/WorkerBridge.ts#L59)
 
 ***
 
@@ -42,4 +42,14 @@ Defined in: [data/WorkerBridge.ts:48](https://github.com/jeyabbalas/data-table/b
 
 > **tableName**: `string`
 
-Defined in: [data/WorkerBridge.ts:45](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/WorkerBridge.ts#L45)
+Defined in: [data/WorkerBridge.ts:56](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/WorkerBridge.ts#L56)
+
+***
+
+### warnings?
+
+> `optional` **warnings?**: [`LoadWarning`](LoadWarning.md)[]
+
+Defined in: [data/WorkerBridge.ts:61](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/WorkerBridge.ts#L61)
+
+What the app may want to know about the load, if anything.

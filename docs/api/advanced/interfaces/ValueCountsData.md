@@ -6,7 +6,7 @@
 
 # Interface: ValueCountsData
 
-Defined in: [visualizations/valuecounts/ValueCountsData.ts:42](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/valuecounts/ValueCountsData.ts#L42)
+Defined in: [visualizations/valuecounts/ValueCountsData.ts:43](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/valuecounts/ValueCountsData.ts#L43)
 
 Complete value counts data including segments and metadata
 
@@ -16,7 +16,7 @@ Complete value counts data including segments and metadata
 
 > **distinctCount**: `number`
 
-Defined in: [visualizations/valuecounts/ValueCountsData.ts:48](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/valuecounts/ValueCountsData.ts#L48)
+Defined in: [visualizations/valuecounts/ValueCountsData.ts:49](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/valuecounts/ValueCountsData.ts#L49)
 
 Total number of distinct non-null values
 
@@ -26,7 +26,7 @@ Total number of distinct non-null values
 
 > **isAllUnique**: `boolean`
 
-Defined in: [visualizations/valuecounts/ValueCountsData.ts:52](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/valuecounts/ValueCountsData.ts#L52)
+Defined in: [visualizations/valuecounts/ValueCountsData.ts:53](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/valuecounts/ValueCountsData.ts#L53)
 
 True when every value is unique (no repeated values)
 
@@ -36,7 +36,7 @@ True when every value is unique (no repeated values)
 
 > **nullCount**: `number`
 
-Defined in: [visualizations/valuecounts/ValueCountsData.ts:46](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/valuecounts/ValueCountsData.ts#L46)
+Defined in: [visualizations/valuecounts/ValueCountsData.ts:47](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/valuecounts/ValueCountsData.ts#L47)
 
 Count of null values in the column
 
@@ -46,7 +46,7 @@ Count of null values in the column
 
 > **segments**: [`CategorySegment`](CategorySegment.md)[]
 
-Defined in: [visualizations/valuecounts/ValueCountsData.ts:44](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/valuecounts/ValueCountsData.ts#L44)
+Defined in: [visualizations/valuecounts/ValueCountsData.ts:45](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/valuecounts/ValueCountsData.ts#L45)
 
 Array of category segments (top N + "Other" if applicable)
 
@@ -56,6 +56,6 @@ Array of category segments (top N + "Other" if applicable)
 
 > **total**: `number`
 
-Defined in: [visualizations/valuecounts/ValueCountsData.ts:50](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/valuecounts/ValueCountsData.ts#L50)
+Defined in: [visualizations/valuecounts/ValueCountsData.ts:51](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/valuecounts/ValueCountsData.ts#L51)
 
 Total row count (including nulls)

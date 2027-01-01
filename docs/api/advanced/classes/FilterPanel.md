@@ -6,7 +6,7 @@
 
 # Class: FilterPanel
 
-Defined in: [filters/FilterPanel.ts:82](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPanel.ts#L82)
+Defined in: [filters/FilterPanel.ts:82](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPanel.ts#L82)
 
 Floating panel that hosts the type-aware filter editor for a single
 column. Composed by the facade lazily (one instance per
@@ -19,7 +19,7 @@ bespoke container shell that reuses the built-in filter UX.
 
 > **new FilterPanel**(`state`, `actions`, `options?`): `FilterPanel`
 
-Defined in: [filters/FilterPanel.ts:104](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPanel.ts#L104)
+Defined in: [filters/FilterPanel.ts:104](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPanel.ts#L104)
 
 #### Parameters
 
@@ -45,7 +45,7 @@ Defined in: [filters/FilterPanel.ts:104](https://github.com/jeyabbalas/data-tabl
 
 > **close**(): `void`
 
-Defined in: [filters/FilterPanel.ts:318](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPanel.ts#L318)
+Defined in: [filters/FilterPanel.ts:318](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPanel.ts#L318)
 
 Close the panel
 
@@ -65,7 +65,7 @@ or when the panel itself is destroyed.
 
 > **destroy**(): `void`
 
-Defined in: [filters/FilterPanel.ts:372](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPanel.ts#L372)
+Defined in: [filters/FilterPanel.ts:372](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPanel.ts#L372)
 
 Destroy and clean up
 
@@ -79,7 +79,7 @@ Destroy and clean up
 
 > **getCurrentColumn**(): `string` \| `null`
 
-Defined in: [filters/FilterPanel.ts:365](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPanel.ts#L365)
+Defined in: [filters/FilterPanel.ts:365](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPanel.ts#L365)
 
 Get the currently focused column (if panel is open)
 
@@ -93,7 +93,7 @@ Get the currently focused column (if panel is open)
 
 > **getElement**(): `HTMLElement`
 
-Defined in: [filters/FilterPanel.ts:351](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPanel.ts#L351)
+Defined in: [filters/FilterPanel.ts:351](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPanel.ts#L351)
 
 Get the panel's DOM element
 
@@ -107,7 +107,7 @@ Get the panel's DOM element
 
 > **getIsOpen**(): `boolean`
 
-Defined in: [filters/FilterPanel.ts:358](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPanel.ts#L358)
+Defined in: [filters/FilterPanel.ts:358](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPanel.ts#L358)
 
 Check if the panel is currently open
 
@@ -121,7 +121,7 @@ Check if the panel is currently open
 
 > **open**(`column`, `anchorElement`): `void`
 
-Defined in: [filters/FilterPanel.ts:240](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPanel.ts#L240)
+Defined in: [filters/FilterPanel.ts:240](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPanel.ts#L240)
 
 Open the panel for the given column
 
@@ -145,7 +145,7 @@ Open the panel for the given column
 
 > **toggle**(`column`, `anchorElement`): `void`
 
-Defined in: [filters/FilterPanel.ts:229](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPanel.ts#L229)
+Defined in: [filters/FilterPanel.ts:229](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPanel.ts#L229)
 
 Toggle the panel open/closed for the given column
 

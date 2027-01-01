@@ -6,7 +6,7 @@
 
 # Interface: AnnotationChangePayload
 
-Defined in: [annotations/types.ts:128](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/types.ts#L128)
+Defined in: [annotations/types.ts:128](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/annotations/types.ts#L128)
 
 Event payload emitted by `AnnotationStore.on('change', …)`.
 
@@ -21,7 +21,7 @@ two: `cleared` for what the store held (when it held anything), then
 
 > `optional` **annotations?**: [`Annotation`](../type-aliases/Annotation.md)[]
 
-Defined in: [annotations/types.ts:143](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/types.ts#L143)
+Defined in: [annotations/types.ts:143](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/annotations/types.ts#L143)
 
 The affected annotations, parallel to `ids`: for `added` and
 `updated` as they are now, for `removed` and `cleared` as they were.
@@ -33,7 +33,7 @@ Absent for `filterChanged`.
 
 > **ids**: `string`[]
 
-Defined in: [annotations/types.ts:137](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/types.ts#L137)
+Defined in: [annotations/types.ts:137](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/annotations/types.ts#L137)
 
 Ids of the affected annotations, in the order of `annotations`.
 
@@ -43,7 +43,7 @@ Ids of the affected annotations, in the order of `annotations`.
 
 > **kind**: `"added"` \| `"removed"` \| `"updated"` \| `"cleared"` \| `"filterChanged"`
 
-Defined in: [annotations/types.ts:135](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/types.ts#L135)
+Defined in: [annotations/types.ts:135](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/annotations/types.ts#L135)
 
 `'filterChanged'` is a visual-only signal — it fires when
 `setSeverityFilter` actually toggled at least one flag. The store's
@@ -56,7 +56,7 @@ skip this kind; renderers should reapply.
 
 > `optional` **previous?**: [`Annotation`](../type-aliases/Annotation.md)[]
 
-Defined in: [annotations/types.ts:148](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/types.ts#L148)
+Defined in: [annotations/types.ts:148](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/annotations/types.ts#L148)
 
 For `updated` only: each annotation as it was before the update,
 parallel to `annotations`.

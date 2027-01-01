@@ -8,6 +8,6 @@
 
 > `const` **ANNOTATION\_FILE\_VERSION**: `1` = `1`
 
-Defined in: [annotations/types.ts:103](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/types.ts#L103)
+Defined in: [annotations/types.ts:103](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/annotations/types.ts#L103)
 
 Current on-disk version of the annotation file format. Bump if the shape changes.

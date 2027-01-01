@@ -6,7 +6,7 @@
 
 # Interface: Strings
 
-Defined in: [core/Strings.ts:39](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/Strings.ts#L39)
+Defined in: [core/Strings.ts:39](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/Strings.ts#L39)
 
 Typed shape of every user-facing string the library renders. Pass a
 `messages: DeepPartial<Strings>` override to [createDataTable](../functions/createDataTable.md) to
@@ -21,7 +21,7 @@ directly so locale grammar stays inside the consumer's translation.
 
 > **a11y**: `object`
 
-Defined in: [core/Strings.ts:377](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/Strings.ts#L377)
+Defined in: [core/Strings.ts:381](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/Strings.ts#L381)
 
 #### ascending
 
@@ -486,7 +486,7 @@ Column-header aria-label fragments.
 
 > **annotations**: `object`
 
-Defined in: [core/Strings.ts:461](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/Strings.ts#L461)
+Defined in: [core/Strings.ts:465](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/Strings.ts#L465)
 
 #### navigation
 
@@ -683,7 +683,7 @@ A severity's name, wherever one is shown or announced.
 
 > **common**: `object`
 
-Defined in: [core/Strings.ts:43](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/Strings.ts#L43)
+Defined in: [core/Strings.ts:43](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/Strings.ts#L43)
 
 #### apply
 
@@ -747,7 +747,7 @@ Defined in: [core/Strings.ts:43](https://github.com/jeyabbalas/data-table/blob/3
 
 > **derived**: `object`
 
-Defined in: [core/Strings.ts:304](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/Strings.ts#L304)
+Defined in: [core/Strings.ts:308](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/Strings.ts#L308)
 
 #### addButtonLabel
 
@@ -1162,7 +1162,31 @@ Modal: "New Derived Column".
 
 > **errors**: `object`
 
-Defined in: [core/Strings.ts:746](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/Strings.ts#L746)
+Defined in: [core/Strings.ts:750](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/Strings.ts#L750)
+
+#### retryRows
+
+> **retryRows**: `string`
+
+Button beside `rowsFailed` that asks for the rows again.
+
+#### rowsFailed
+
+> **rowsFailed**: (`reason`) => `string`
+
+Shown over the grid, and announced, when the query for its rows or for
+their count failed. `reason` is DuckDB's, in English: "Could not load
+the rows: Conversion Error: Could not convert string 'NY' to INT64".
+
+##### Parameters
+
+###### reason
+
+`string`
+
+##### Returns
+
+`string`
 
 #### stylesheetMissing
 
@@ -1174,7 +1198,7 @@ Defined in: [core/Strings.ts:746](https://github.com/jeyabbalas/data-table/blob/
 
 > **export**: `object`
 
-Defined in: [core/Strings.ts:250](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/Strings.ts#L250)
+Defined in: [core/Strings.ts:250](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/Strings.ts#L250)
 
 #### cancelButton
 
@@ -1238,6 +1262,12 @@ A copy failed: in the dialog when there is no better reason, and announced for `
 
 > **nullValuePlaceholder**: `string`
 
+#### dataChanged
+
+> **dataChanged**: `string`
+
+Why a download or a copy stopped: new data, or a changed derived column.
+
 #### downloadButton
 
 > **downloadButton**: `string`
@@ -1265,6 +1295,12 @@ A copy failed: in the dialog when there is no better reason, and announced for `
 ##### formats.parquet
 
 > **parquet**: `string`
+
+#### includeHiddenColumnsLabel
+
+> **includeHiddenColumnsLabel**: `string`
+
+Label on the checkbox that adds the columns hidden in the grid.
 
 #### includeSystemColumnsLabel
 
@@ -1326,7 +1362,7 @@ Label on the "include system columns (e.g. __rowid__)" checkbox.
 
 > **filters**: `object`
 
-Defined in: [core/Strings.ts:63](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/Strings.ts#L63)
+Defined in: [core/Strings.ts:63](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/Strings.ts#L63)
 
 #### activeFiltersLabel
 
@@ -2001,7 +2037,7 @@ Followed by `: ` and DuckDB's reason, which is in English.
 
 > **presets**: `object`
 
-Defined in: [core/Strings.ts:219](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/Strings.ts#L219)
+Defined in: [core/Strings.ts:219](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/Strings.ts#L219)
 
 #### closeLabel
 
@@ -2150,7 +2186,7 @@ import, as the `presets: { allowRawSQL }` option is off.
 
 > **statistics**: `object`
 
-Defined in: [core/Strings.ts:521](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/Strings.ts#L521)
+Defined in: [core/Strings.ts:525](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/Strings.ts#L525)
 
 #### allNull
 
@@ -2488,7 +2524,7 @@ Truncation suffix for a long multi-select value list (total = selected values).
 
 > **values**: `object`
 
-Defined in: [core/Strings.ts:584](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/Strings.ts#L584)
+Defined in: [core/Strings.ts:588](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/Strings.ts#L588)
 
 #### addAsColumn
 

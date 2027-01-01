@@ -6,7 +6,7 @@
 
 # Interface: KeyboardNavigatorOptions
 
-Defined in: [table/KeyboardNavigator.ts:88](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/KeyboardNavigator.ts#L88)
+Defined in: [table/KeyboardNavigator.ts:88](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/KeyboardNavigator.ts#L88)
 
 Construction options for [KeyboardNavigator](../classes/KeyboardNavigator.md).
 
@@ -16,7 +16,7 @@ Construction options for [KeyboardNavigator](../classes/KeyboardNavigator.md).
 
 > **actions**: [`StateActions`](../classes/StateActions.md)
 
-Defined in: [table/KeyboardNavigator.ts:104](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/KeyboardNavigator.ts#L104)
+Defined in: [table/KeyboardNavigator.ts:104](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/KeyboardNavigator.ts#L104)
 
 State mutation surface.
 
@@ -26,7 +26,7 @@ State mutation surface.
 
 > `optional` **announce?**: (`message`) => `void`
 
-Defined in: [table/KeyboardNavigator.ts:150](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/KeyboardNavigator.ts#L150)
+Defined in: [table/KeyboardNavigator.ts:150](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/KeyboardNavigator.ts#L150)
 
 Write a transient message to a polite live region. Column layout mode is
 invisible without it — a width or a new position is not something the
@@ -48,7 +48,7 @@ cursor announces on its own. `TableContainer.announce` is the wiring.
 
 > **bodyScroll**: `HTMLElement`
 
-Defined in: [table/KeyboardNavigator.ts:100](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/KeyboardNavigator.ts#L100)
+Defined in: [table/KeyboardNavigator.ts:100](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/KeyboardNavigator.ts#L100)
 
 Body horizontal-scroll container (for horizontal cell scroll).
 
@@ -58,7 +58,7 @@ Body horizontal-scroll container (for horizontal cell scroll).
 
 > `optional` **getBridge?**: () => [`WorkerBridge`](../../index/classes/WorkerBridge.md) \| `undefined`
 
-Defined in: [table/KeyboardNavigator.ts:144](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/KeyboardNavigator.ts#L144)
+Defined in: [table/KeyboardNavigator.ts:144](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/KeyboardNavigator.ts#L144)
 
 Optional bridge for clipboard copy; when absent, Ctrl+C is a no-op.
 
@@ -72,7 +72,7 @@ Optional bridge for clipboard copy; when absent, Ctrl+C is a no-op.
 
 > `optional` **getColumnHeaders?**: () => [`ColumnHeader`](../classes/ColumnHeader.md)[]
 
-Defined in: [table/KeyboardNavigator.ts:113](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/KeyboardNavigator.ts#L113)
+Defined in: [table/KeyboardNavigator.ts:113](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/KeyboardNavigator.ts#L113)
 
 Late-bound accessor for the live ColumnHeader instances — `render()`
 adds, removes and rebuilds them, so they cannot be captured at
@@ -89,7 +89,7 @@ inert.
 
 > **getTableBody**: () => [`TableBody`](../classes/TableBody.md) \| `null`
 
-Defined in: [table/KeyboardNavigator.ts:106](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/KeyboardNavigator.ts#L106)
+Defined in: [table/KeyboardNavigator.ts:106](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/KeyboardNavigator.ts#L106)
 
 Late-bound accessor for the TableBody (may be recreated on data loads).
 
@@ -103,7 +103,7 @@ Late-bound accessor for the TableBody (may be recreated on data loads).
 
 > `optional` **gridElement?**: `HTMLElement`
 
-Defined in: [table/KeyboardNavigator.ts:98](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/KeyboardNavigator.ts#L98)
+Defined in: [table/KeyboardNavigator.ts:98](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/KeyboardNavigator.ts#L98)
 
 The `role="grid"` element that owns focus. Escape from controls mode
 returns focus here. Defaults to `rootElement` when omitted.
@@ -114,7 +114,7 @@ returns focus here. Defaults to `rootElement` when omitted.
 
 > `optional` **messages?**: [`Strings`](../../index/interfaces/Strings.md)
 
-Defined in: [table/KeyboardNavigator.ts:152](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/KeyboardNavigator.ts#L152)
+Defined in: [table/KeyboardNavigator.ts:152](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/KeyboardNavigator.ts#L152)
 
 Resolved i18n strings for the live-region announcements. Defaults to English.
 
@@ -124,7 +124,7 @@ Resolved i18n strings for the live-region announcements. Defaults to English.
 
 > **rootElement**: `HTMLElement`
 
-Defined in: [table/KeyboardNavigator.ts:93](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/KeyboardNavigator.ts#L93)
+Defined in: [table/KeyboardNavigator.ts:93](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/KeyboardNavigator.ts#L93)
 
 Element the keydown listener is attached to. Bubble-phase, so it sees
 keystrokes from every descendant of the table root.
@@ -135,6 +135,6 @@ keystrokes from every descendant of the table root.
 
 > **state**: [`TableState`](TableState.md)
 
-Defined in: [table/KeyboardNavigator.ts:102](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/KeyboardNavigator.ts#L102)
+Defined in: [table/KeyboardNavigator.ts:102](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/KeyboardNavigator.ts#L102)
 
 Reactive state for the grid.

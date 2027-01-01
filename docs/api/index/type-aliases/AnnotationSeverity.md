@@ -8,6 +8,6 @@
 
 > **AnnotationSeverity** = `"error"` \| `"warning"` \| `"info"`
 
-Defined in: [annotations/types.ts:26](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/annotations/types.ts#L26)
+Defined in: [annotations/types.ts:26](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/annotations/types.ts#L26)
 
 Severity of an annotation. Fixed three-level set; ordering error > warning > info.

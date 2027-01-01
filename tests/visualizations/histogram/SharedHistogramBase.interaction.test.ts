@@ -540,30 +540,33 @@ describe('SharedHistogramBase — committed brush hit region', () => {
 
     release(outsideEdge);
 
-    // Exactly one emission for the whole gesture, and it is the same range —
-    // not a clear followed by a fresh one-bin brush.
-    expect(onFilterChange).toHaveBeenCalledTimes(1);
-    expect(onFilterChange).toHaveBeenCalledWith({
-      column: 'v',
-      type: 'range',
-      min: 20,
-      max: 30,
-    });
+    // The brush is over the bars it was over, so its filter is not sent again.
+    expect(onFilterChange).not.toHaveBeenCalled();
     expect(state.brushState.startBinIndex).toBe(2);
     expect(state.brushState.endBinIndex).toBe(2);
 
     viz.destroy();
   });
 
-  it('clears once the press crosses into the next bar', async () => {
+  it('moves to the next bar once the press crosses into it, when it ends', async () => {
     const viz = await withBrushOn(2);
     const state = stateOf(viz);
 
     press(barBoundary(viz, 2) + 0.01);
 
+    // What the press is for is not known yet, so nothing changes.
     expect(state.brushState.sliding).toBe(false);
-    expect(state.brushState.committed).toBe(false);
-    expect(onFilterChange).toHaveBeenCalledWith(null);
+    expect(state.brushState.committed).toBe(true);
+    expect(onFilterChange).not.toHaveBeenCalled();
+
+    release(barBoundary(viz, 2) + 0.01);
+    click(barBoundary(viz, 2) + 0.01);
+
+    expect(state.brushState.startBinIndex).toBe(3);
+    expect(state.brushState.endBinIndex).toBe(3);
+    // One change, and no moment without a filter.
+    expect(onFilterChange).toHaveBeenCalledTimes(1);
+    expect(onFilterChange).toHaveBeenCalledWith({ column: 'v', type: 'range', min: 30, max: 40 });
 
     viz.destroy();
   });
@@ -637,6 +640,7 @@ describe('SharedHistogramBase — null bar crossfiltered to zero', () => {
     const state = stateOf(viz);
     (viz as unknown as { backgroundData: HistogramData }).backgroundData = background;
     state.data = foreground;
+    (viz as unknown as { settleSelection(): void }).settleSelection();
     viz.render();
     onFilterChange.mockClear();
 

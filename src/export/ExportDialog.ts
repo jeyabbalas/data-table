@@ -157,6 +157,11 @@ export class ExportDialog {
   private systemColumnsSection!: HTMLElement;
   private systemColumnsCheckbox!: HTMLInputElement;
 
+  // Hidden-column opt-in (visible only when a column other than a system one
+  // is hidden in the grid).
+  private hiddenColumnsSection!: HTMLElement;
+  private hiddenColumnsCheckbox!: HTMLInputElement;
+
   // Modal infrastructure (focus trap, Escape, scroll lock, ARIA).
   private modalHost = new ModalHost();
 
@@ -225,6 +230,7 @@ export class ExportDialog {
     body.appendChild(this.createFormatSection());
     body.appendChild(this.createScopeSection());
     body.appendChild(this.createSystemColumnsSection());
+    body.appendChild(this.createHiddenColumnsSection());
     body.appendChild(this.createCSVOptions());
     body.appendChild(this.createJSONOptions());
 
@@ -382,20 +388,61 @@ export class ExportDialog {
     return container;
   }
 
+  private createHiddenColumnsSection(): HTMLElement {
+    const container = document.createElement('div');
+    container.className = `${this.prefix}-export-field`;
+    // Hidden by default; `open()` reveals it only while a column is hidden.
+    container.style.display = 'none';
+
+    const label = document.createElement('label');
+    this.hiddenColumnsCheckbox = document.createElement('input');
+    this.hiddenColumnsCheckbox.type = 'checkbox';
+    this.hiddenColumnsCheckbox.checked = false;
+    label.appendChild(this.hiddenColumnsCheckbox);
+    label.appendChild(
+      document.createTextNode(` ${this.messages.export.includeHiddenColumnsLabel}`),
+    );
+
+    container.appendChild(label);
+    this.hiddenColumnsSection = container;
+    return container;
+  }
+
+  /** The names of the system columns, which only their own checkbox adds. */
+  private systemColumnNames(): string[] {
+    return this.state.schema
+      .get()
+      .filter((c) => c.system === true)
+      .map((c) => c.name);
+  }
+
+  /** Whether the grid hides a column that is not a system one. */
+  private hasHiddenColumns(): boolean {
+    const system = new Set(this.systemColumnNames());
+    const visible = new Set(this.state.visibleColumns.get());
+    return this.state.columnOrder.get().some((n) => !visible.has(n) && !system.has(n));
+  }
+
   /**
-   * Return the columns option to pass to exporters: 'all' when no system
-   * columns exist or the user has not opted in; otherwise an explicit array
-   * that prepends system columns to the default column order.
+   * Return the columns option to pass to exporters: the columns the grid
+   * shows, or every one when the user asks for the hidden ones too. System
+   * columns follow their own checkbox, whether the grid shows them or not,
+   * and go first. `'all'` when that is every column but the system ones.
    */
   private getColumnsForExport(): 'all' | string[] {
-    const schema = this.state.schema.get();
-    const systemNames = schema.filter((c) => c.system === true).map((c) => c.name);
-    if (systemNames.length === 0 || !this.systemColumnsCheckbox?.checked) {
-      return 'all';
-    }
-    const order = this.state.columnOrder.get();
-    const nonSystem = order.filter((n) => !systemNames.includes(n));
-    return [...systemNames, ...nonSystem];
+    const systemNames = this.systemColumnNames();
+    const withHidden = this.hiddenColumnsCheckbox.checked || !this.hasHiddenColumns();
+    const withSystem = systemNames.length > 0 && this.systemColumnsCheckbox.checked;
+    if (withHidden && !withSystem) return 'all';
+
+    const visible = this.state.visibleColumns.get();
+    const system = new Set(systemNames);
+    const columns = (withHidden ? this.state.columnOrder.get() : visible).filter(
+      (n) => !system.has(n),
+    );
+    if (withSystem) return [...systemNames, ...columns];
+    // Only system columns are left in the grid: write those, not an empty file.
+    return columns.length > 0 ? columns : [...visible];
   }
 
   private createCSVOptions(): HTMLElement {
@@ -599,6 +646,10 @@ export class ExportDialog {
     const hasSystem = this.state.schema.get().some((c) => c.system === true);
     this.systemColumnsSection.style.display = hasSystem ? '' : 'none';
     this.systemColumnsCheckbox.checked = false;
+
+    // The same for the hidden columns: offered only while there are any.
+    this.hiddenColumnsSection.style.display = this.hasHiddenColumns() ? '' : 'none';
+    this.hiddenColumnsCheckbox.checked = false;
 
     // Clear any previous error
     this.errorEl.style.display = 'none';

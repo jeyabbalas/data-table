@@ -209,6 +209,7 @@ export const frenchMessages: DeepPartial<Strings> = {
     exportFailedFallback: "Échec de l'export",
     copyFailedFallback: 'Échec de la copie',
     includeSystemColumnsLabel: 'Inclure les colonnes système (par ex. __rowid__)',
+    includeHiddenColumnsLabel: 'Inclure les colonnes masquées',
 
     csv: {
       delimiterLabel: 'Séparateur',

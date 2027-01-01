@@ -346,11 +346,13 @@ Prefer a per-instance `VisualizationRegistry` over mutating `defaultVisualizatio
 
 ---
 
-### 10. Exported files hold the hidden columns
+### 10. A hidden column is missing from an exported file
 
-Cause: the export dialog writes every column, the hidden ones too, in all three formats and in its Copy button, and it shows no list of them. Hiding a column does not keep its data out of a file you send on. (`Ctrl`/`Cmd`+`C` in the grid does copy the visible columns only.)
+Cause: the export dialog writes the columns the grid shows, in all three formats and with its Copy button, as `Ctrl`/`Cmd`+`C` in the grid does. (Up to 0.11 it wrote the hidden columns too, so a file from one of those versions can hold them.)
 
-Fix: name the columns yourself, with the export helpers of `/advanced`:
+Fix: tick **Include hidden columns**. The dialog offers the checkbox only while a column is hidden, and it is not ticked when the dialog opens. `__rowid__` is not one of these columns: **Include system columns** adds it.
+
+The export helpers of `/advanced` write what you ask for. With `columns: 'all'`, the default, that includes the hidden columns. To leave them out, name the columns:
 
 ```ts
 import { exportFromState } from '@jeyabbalas/data-table/advanced';
@@ -361,7 +363,9 @@ const csv = await exportFromState(table.state, table.bridge, {
 });
 ```
 
-`exportJSONFromState` and `exportParquetFromState` take `columns` the same way. To keep the dialog, and its hidden columns, away from your users, pass `exportDialog: false`.
+`exportJSONFromState` and `exportParquetFromState` take `columns` the same way.
+
+Hiding a column does not keep it from your users, who can show it again or tick the box. Leave such a column out of the data you load.
 
 ---
 

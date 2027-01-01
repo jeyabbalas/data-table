@@ -979,6 +979,128 @@ describe('ExportDialog', () => {
   });
 
   // =========================================
+  // Hidden columns: left out, unless their checkbox is ticked
+  // =========================================
+
+  describe('hidden columns', () => {
+    const ROWID: ColumnSchema = {
+      name: '__rowid__',
+      type: 'integer',
+      nullable: false,
+      originalType: 'BIGINT',
+      system: true,
+    };
+
+    /** The checkbox whose label holds `text`, or `null` while the dialog does not offer it. */
+    const offered = (text: string): HTMLInputElement | null => {
+      const field = Array.from(
+        dialog.getElement().querySelectorAll<HTMLElement>('.dt-export-field'),
+      ).find((element) => element.textContent?.includes(text));
+      if (!field) throw new Error(`no field "${text}"`);
+      return field.style.display === 'none' ? null : field.querySelector('input');
+    };
+    const hiddenBox = () => offered('Include hidden columns');
+    const systemBox = () => offered('Include system columns');
+
+    /** Press a button of the open dialog, and return the `columns` the exporter was given. */
+    const columnsOf = async (
+      button: '.dt-export-btn' | '.dt-export-copy-btn',
+      exporter: unknown = exportFromState,
+    ): Promise<'all' | string[]> => {
+      const mock = exporter as ReturnType<typeof vi.fn>;
+      mock.mockClear();
+      (dialog.getElement().querySelector(button) as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(mock).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() =>
+        expect(dialog.getElement().querySelector('.dt-export-btn')!.textContent).toBe('Download'),
+      );
+      return (mock.mock.calls[0]![2] as { columns: 'all' | string[] }).columns;
+    };
+
+    beforeEach(() => {
+      initializeColumnsFromSchema(state, [ROWID, ...testSchema]);
+    });
+
+    it('stay out of every format and out of a copy', async () => {
+      actions.hideColumn('name');
+      for (const [format, exporter] of [
+        ['csv', exportFromState],
+        ['json', exportJSONFromState],
+        ['parquet', exportParquetFromState],
+      ] as const) {
+        dialog.open();
+        const radio = dialog
+          .getElement()
+          .querySelector(`input[value="${format}"]`) as HTMLInputElement;
+        radio.checked = true;
+        expect(await columnsOf('.dt-export-btn', exporter), format).toEqual(['id', 'price']);
+      }
+      dialog.open();
+      const csv = dialog.getElement().querySelector('input[value="csv"]') as HTMLInputElement;
+      csv.checked = true;
+      expect(await columnsOf('.dt-export-copy-btn')).toEqual(['id', 'price']);
+    });
+
+    it('come back in their places with the checkbox ticked', async () => {
+      actions.hideColumn('name');
+      dialog.open();
+      hiddenBox()!.checked = true;
+      expect(await columnsOf('.dt-export-btn')).toBe('all');
+    });
+
+    it('have a checkbox only while there are any, unticked each time the dialog opens', () => {
+      // `__rowid__` is hidden from the start, and is no hidden column.
+      dialog.open();
+      expect(hiddenBox()).toBeNull();
+      dialog.close();
+
+      actions.hideColumn('name');
+      dialog.open();
+      expect(hiddenBox()!.checked).toBe(false);
+      hiddenBox()!.checked = true;
+      dialog.close();
+      dialog.open();
+      expect(hiddenBox()!.checked).toBe(false);
+      dialog.close();
+
+      actions.showColumn('name');
+      dialog.open();
+      expect(hiddenBox()).toBeNull();
+    });
+
+    it('do not include the system columns, which follow their own checkbox', async () => {
+      actions.hideColumn('name');
+      dialog.open();
+      systemBox()!.checked = true;
+      expect(await columnsOf('.dt-export-btn')).toEqual(['__rowid__', 'id', 'price']);
+
+      dialog.open();
+      systemBox()!.checked = true;
+      hiddenBox()!.checked = true;
+      expect(await columnsOf('.dt-export-btn')).toEqual(['__rowid__', 'id', 'name', 'price']);
+
+      // Shown in the grid, `__rowid__` still waits for its checkbox.
+      actions.showColumn('__rowid__');
+      dialog.open();
+      expect(await columnsOf('.dt-export-btn')).toEqual(['id', 'price']);
+    });
+
+    it('leave __rowid__ in the file when the grid shows nothing else', async () => {
+      actions.showColumn('__rowid__');
+      for (const { name } of testSchema) actions.hideColumn(name);
+      dialog.open();
+      expect(await columnsOf('.dt-export-btn')).toEqual(['__rowid__']);
+    });
+
+    it('follow the order of the grid, pinned columns first', async () => {
+      actions.toggleColumnPin('price');
+      actions.hideColumn('id');
+      dialog.open();
+      expect(await columnsOf('.dt-export-btn')).toEqual(['price', 'name']);
+    });
+  });
+
+  // =========================================
   // beforeExport: what the filters read, brought up to date first
   // =========================================
 

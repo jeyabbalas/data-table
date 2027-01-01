@@ -56,7 +56,12 @@ export { resolveColumns, isContiguousRange } from './ExportQuery';
 export interface ExportOptions {
   /** Which rows to export */
   scope: 'all' | 'filtered' | 'selected';
-  /** Which columns to include */
+  /**
+   * Which columns to include: a list of names, in that order, or `'all'`,
+   * every column but the system ones (`__rowid__`), those hidden in the grid
+   * too. `state.visibleColumns.get()` lists what the grid shows, which the
+   * export dialog writes.
+   */
   columns: 'all' | string[];
   /** Whether to include a header row */
   includeHeaders: boolean;

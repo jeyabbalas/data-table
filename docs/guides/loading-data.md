@@ -766,6 +766,11 @@ a VARIANT: select a VARIANT as `CAST(c AS JSON)`, and a type holding one
 
 ### Exporting
 
+- **Which columns.** The export dialog writes the columns the grid shows, in
+  their order, for a download and a copy. "Include hidden columns", offered
+  while there are any, adds the others, and "Include system columns" adds
+  `__rowid__`. The export functions of `/advanced` write every column but
+  `__rowid__`, hidden or not, or those you name in `columns`.
 - **CSV and the clipboard** write a nested value as standard JSON:
   `[56,3,91]`, `{"x":1.25,"tier":"bronze"}`, a MAP as an object in key
   order, a UNION as `{"tag":value}`. Every digit is kept, and `NaN` and

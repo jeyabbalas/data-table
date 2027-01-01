@@ -274,6 +274,8 @@ export interface Strings {
     copyFailedFallback: string;
     /** Label on the "include system columns (e.g. __rowid__)" checkbox. */
     includeSystemColumnsLabel: string;
+    /** Label on the checkbox that adds the columns hidden in the grid. */
+    includeHiddenColumnsLabel: string;
 
     csv: {
       delimiterLabel: string;
@@ -967,6 +969,7 @@ export const defaultStrings: Strings = {
     exportFailedFallback: 'Export failed',
     copyFailedFallback: 'Copy failed',
     includeSystemColumnsLabel: 'Include system columns (e.g. __rowid__)',
+    includeHiddenColumnsLabel: 'Include hidden columns',
 
     csv: {
       delimiterLabel: 'Delimiter',

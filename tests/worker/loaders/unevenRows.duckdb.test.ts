@@ -125,6 +125,40 @@ describe('uneven CSV files (real DuckDB)', () => {
       }
     });
 
+    it('keeps the rows that start with #', async () => {
+      // DuckDB takes these for comments once it fills short rows.
+      const lines = ['#4,2,3', 'x,5', '#7,8,9', 'y,1,2', '#3,1'];
+      const result = await load(['unit,b,c', ...lines]);
+      expect((await rows()).map((row) => row[0])).toEqual(['#4', 'x', '#7', 'y', '#3']);
+      expect(warnings(result)).toEqual(padded(2));
+    });
+
+    it.each([
+      ['shorter', '2,7'],
+      ['longer', '2,7,G,x'],
+    ])('keeps a header that starts with # above a %s row', async (_label, odd) => {
+      const result = await load(['# made in 2024', '#CHROM,POS,REF', '1,5,A', '1,6,C', odd]);
+      expect(result.columns.slice(1, 4)).toEqual(['#CHROM', 'POS', 'REF']);
+      expect(result.rowCount).toBe(3);
+    });
+
+    it('drops no row over a delimiter that only one value holds', async () => {
+      const lines = [',1.5,F,7,extra', 'x,2.5,T,8', 'semi;colon,3.5,T,9', ',4.5,F,1'];
+      expect((await load(['a,b,c,d', ...lines])).rowCount).toBe(lines.length);
+    });
+
+    it.each([
+      ['a thousands separator', ['100', '200', '1,300', '400']],
+      ['several of them', ['100', '1,300', '1,400', '1,500', '1,600', '200']],
+      ['a remark', ['10.5', '11.5', '12.5,late', '13.5']],
+      ['a remark in the first row', ['2024-08-16,late', '2024-05-16']],
+    ])('keeps every row of one column in which values hold %s', async (_label, lines) => {
+      const result = await load(['amount', ...lines]);
+      expect(types(result)).toEqual({ amount: 'VARCHAR' });
+      expect((await rows()).flat()).toEqual(lines);
+      expect(result.warnings).toEqual([]);
+    });
+
     it('does not give the columns wrong names when only the header is short', async () => {
       // As R's write.table() writes row names: the first column has none.
       const result = await load('mpg\tcyl\nMazda\t21.5\t6\nDatsun\t22.8\t4\nHornet\t21.4\t6\n');

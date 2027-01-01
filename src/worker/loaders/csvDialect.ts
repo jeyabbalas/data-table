@@ -87,6 +87,12 @@ export async function sniffCSV(
 /** The option of `read_csv` that fills short rows. */
 const PADDING = 'null_padding = true';
 
+/**
+ * Options to look with for a dialect that fills short rows. DuckDB would take
+ * `#` for the start of a comment, and leave out the rows that start with it.
+ */
+const PADDED_LOOK = [PADDING, "comment = ''"];
+
 /** The most lines above a table that are taken for titles when its rows are uneven. */
 const TITLE_LINES = 20;
 
@@ -117,6 +123,21 @@ function records(lines: readonly string[], { quote }: CSVDialect): string[] {
   return rows;
 }
 
+/** How many fields most rows have, how many rows these are, and out of how many. */
+function usualFields(
+  lines: readonly string[],
+  dialect: CSVDialect,
+): { fields: number; count: number; of: number } {
+  const counts = new Map<number, number>();
+  const rows = records(lines, dialect).filter((row) => row.trim() !== '');
+  for (const row of rows) {
+    const fields = fieldCount(row, dialect);
+    counts.set(fields, (counts.get(fields) ?? 0) + 1);
+  }
+  const [fields, count] = [...counts].reduce((a, b) => (b[1] > a[1] ? b : a), [0, 0]);
+  return { fields, count, of: rows.length };
+}
+
 /** Whether a line above the table is neither blank nor a `#` comment. */
 function saysSomething(line: string): boolean {
   return line.trim() !== '' && !line.startsWith('#');
@@ -143,12 +164,12 @@ async function sniffPadded(
   options: readonly string[],
   skip: number,
 ): Promise<CSVDialect | null> {
-  if (skip === 0) return sniffCSV(conn, fileName, [...options, PADDING]);
+  if (skip === 0) return sniffCSV(conn, fileName, [...options, ...PADDED_LOOK]);
   const rest = `${fileName}.rest`;
   try {
     const bytes = await db.copyFileToBuffer(fileName);
     await db.registerFileBuffer(rest, bytes.subarray(lineStart(bytes, skip)));
-    const dialect = await sniffCSV(conn, rest, [...options, PADDING]);
+    const dialect = await sniffCSV(conn, rest, [...options, ...PADDED_LOOK]);
     return dialect && { ...dialect, skip: dialect.skip + skip };
   } catch {
     // No room for the copy.
@@ -190,14 +211,20 @@ export async function findDialect(
   let padded = await sniffPadded(context, fileName, options, skip ?? 0);
   if (padded && skip === undefined) {
     // With padding, DuckDB takes a title for a short row, and the header for
-    // the next. The table starts with the first line of several fields.
+    // the next. The table starts with the first line of several fields, and
+    // with one that starts with `#` only if it has as many as a row.
     const dialect = padded;
+    const usual = usualFields(lines, dialect).fields;
     const first = lines.findIndex((line) => {
       const fields = fieldCount(line, dialect);
-      return fields > 1 && (saysSomething(line) || fields === dialect.columns.length);
+      return (
+        fields > 1 && (saysSomething(line) || fields === usual || fields === dialect.columns.length)
+      );
     });
     if (first > dialect.skip && first <= TITLE_LINES) {
       padded = await sniffPadded(context, fileName, options, first);
+      // Where the table starts was told by this delimiter.
+      if (padded?.delimiter !== dialect.delimiter) return plain;
     }
   }
   if (!padded || padded.columns.length < 2) return plain;
@@ -205,19 +232,17 @@ export async function findDialect(
 
   const isTyped = (c: { type: string }): boolean => c.type !== 'VARCHAR';
   if (oneText) {
-    // A table, or one column of text with commas in it? In a table, most
-    // rows have the same number of fields. And with a line above them that
-    // could be the name of the one column, some column is not text.
-    const counts = new Map<number, number>();
-    const rows = records(lines.slice(padded.skip), padded).filter((row) => row.trim() !== '');
-    for (const row of rows) {
-      const fields = fieldCount(row, padded);
-      counts.set(fields, (counts.get(fields) ?? 0) + 1);
-    }
-    const [fields, count] = [...counts].reduce((a, b) => (b[1] > a[1] ? b : a), [0, 0]);
-    const titled = lines.slice(0, padded.skip).some(saysSomething);
+    // A table, or one column of values with commas in some? In a table, most
+    // rows have the same number of fields. Lines above them could be the name
+    // and first values of the one column: they are titles if the table has a
+    // header, a column that is not text, and more such rows than there are
+    // lines above.
+    const { fields, count, of } = usualFields(lines.slice(padded.skip), padded);
+    const titles = lines.slice(0, padded.skip).filter(saysSomething).length;
     const isTable =
-      fields > 1 && count * 2 >= rows.length && (!titled || padded.columns.some(isTyped));
+      fields > 1 &&
+      count * 2 >= of &&
+      (titles === 0 || (padded.header && count > titles && padded.columns.some(isTyped)));
     return isTable ? padded : plain;
   }
 

@@ -15,6 +15,7 @@ import { vi } from 'vitest';
 import type { ColumnSchema, Filter } from '@/core/types';
 import { mapDuckDBType } from '@/data/SchemaDetector';
 import { filterToSQL } from '@/filters/FilterSQL';
+import type { ColumnStatsData } from '@/statistics/ColumnStatsTypes';
 import type { BaseVisualization } from '@/visualizations/BaseVisualization';
 import { DateHistogram } from '@/visualizations/histogram/DateHistogram';
 import { Histogram } from '@/visualizations/histogram/Histogram';
@@ -83,6 +84,8 @@ export class ChartInTable {
   private held: Promise<void> | null = null;
   private filtersHeld = false;
   private readonly updates: Promise<void>[] = [];
+  /** What the chart worked out about its column, last. */
+  stats: ColumnStatsData | null = null;
   private canvas!: HTMLCanvasElement;
   private now = 1_700_000_000_000;
 
@@ -122,6 +125,9 @@ export class ChartInTable {
       onFilterChange: (filter) => this.setOwn(filter),
       onStatsChange: (html) => {
         this.detail = html === null ? null : html.replace(/<br>/g, ' | ').replace(/<[^>]*>/g, '');
+      },
+      onDefaultStatsChange: (stats) => {
+        this.stats = stats;
       },
       onBrushCommit: () => this.told.push('brush'),
       onBrushClear: () => this.told.push('no brush'),
@@ -189,6 +195,10 @@ export class ChartInTable {
     };
   }
 
+  get cursor(): string {
+    return this.canvas.style.cursor;
+  }
+
   get own(): Filter | null {
     return this.filters.find((f) => f.column === 'v') ?? null;
   }
@@ -229,6 +239,11 @@ export class ChartInTable {
 
   move(x: number, y = IN_BARS): void {
     this.canvas.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: y }));
+  }
+
+  /** Take the pointer off the chart. */
+  leave(): void {
+    this.canvas.dispatchEvent(new MouseEvent('mouseleave'));
   }
 
   /** Let go: over the chart a click follows, as in a browser. */

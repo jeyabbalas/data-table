@@ -52,9 +52,15 @@ describe('the segments of a category chart', () => {
     expect(table.detail).toBe('Category: Other (30 values) | 150 rows (10.0%)');
     table.move(table.x(NULLS));
     expect(colors()).toEqual(['pale blue', 'pale blue', 'pale gray', 'dark amber']);
+    expect(table.cursor).toBe('pointer');
     table.move(table.x(NULLS), ON_LABELS);
     expect(colors()).toEqual(['blue', 'blue', 'gray', 'amber']);
     expect(table.detail).toBeNull();
+    expect(table.cursor).toBe('default');
+    table.move(table.x(NULLS));
+    table.leave();
+    expect(colors()).toEqual(['blue', 'blue', 'gray', 'amber']);
+    expect(table.cursor).toBe('default');
   });
 
   it('have a line under them while they are selected', async () => {
@@ -100,6 +106,27 @@ describe('the segments of a category chart', () => {
       'blue 157–232, 35 high',
       'amber 233–236, 35 high',
     ]);
+  });
+
+  it('keep those 3 px between the others too', async () => {
+    table = await ChartInTable.draw(
+      `CASE WHEN i < 900 THEN 'Paris' WHEN i < 1400 THEN 'Oslo' WHEN i < 1402 THEN 'rare ' || i END`,
+    );
+    expect(boxes()).toEqual([
+      'blue 4–140, 35 high',
+      'blue 141–216, 35 high',
+      'gray 217–220, 35 high',
+      'amber 221–236, 35 high',
+    ]);
+  });
+
+  it('of a column of booleans are its two values, and the nulls', async () => {
+    table = await ChartInTable.draw('CASE WHEN i < 900 THEN TRUE WHEN i < 1400 THEN FALSE END');
+    expect(table.stats).toMatchObject({ trueCount: 900, nonNullCount: 1400 });
+    expect(texts().map((text) => text.split(' ')[1])).toEqual(['true', 'false', '∅']);
+    await table.destroy();
+    table = await ChartInTable.draw('FALSE');
+    expect(table.stats).toMatchObject({ trueCount: 0 });
   });
 
   it('are one gray bar when no two values are alike', async () => {

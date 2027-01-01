@@ -20,7 +20,9 @@ export interface Box {
 export interface Text {
   text: string;
   color: string;
+  font: string;
   x: number;
+  y: number;
   align: string;
 }
 
@@ -38,6 +40,7 @@ export function paintCanvases(): void {
   const methods = {
     fillStyle: '',
     strokeStyle: '',
+    font: '',
     textAlign: 'left',
     measureText: (text: string) => ({ width: text.length * 5 }),
     clearRect: () => {
@@ -45,6 +48,7 @@ export function paintCanvases(): void {
       painted.texts = [];
       painted.frames = [];
       painted.lines = [];
+      methods.font = ''; // So that a text drawn without its font shows
     },
     beginPath: () => {
       path = [];
@@ -70,8 +74,15 @@ export function paintCanvases(): void {
     strokeRect: (x: number, y: number, width: number, height: number) =>
       painted.frames.push({ color: methods.strokeStyle, x, y, width, height, round: 0 }),
     stroke: () => painted.lines.push(path[0]![0]),
-    fillText: (text: string, x: number) =>
-      painted.texts.push({ text, color: methods.fillStyle, x, align: methods.textAlign }),
+    fillText: (text: string, x: number, y: number) =>
+      painted.texts.push({
+        text,
+        color: methods.fillStyle,
+        font: methods.font,
+        x,
+        y,
+        align: methods.textAlign,
+      }),
   };
   const context = new Proxy(methods, {
     get: (target, name) => (name in target ? target[name as keyof typeof target] : () => {}),

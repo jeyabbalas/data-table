@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
+import { FONTS } from '@/visualizations/histogram/SharedHistogramBase';
 import { ChartInTable, ON_LABELS } from '../../helpers/chartInTable';
 import { boxes, painted, paintCanvases, texts } from '../../helpers/paintedCanvas';
 
@@ -30,6 +31,7 @@ describe('the bars of a histogram', () => {
     expect(painted.boxes.map((box) => box.round)).toEqual([2, 2, 0, 2]);
     expect(new Set(painted.boxes.map((box) => box.y + box.height))).toEqual(new Set([38]));
     expect(texts()).toEqual(['dark gray 1 from 4', 'dark gray 3 to 216', 'amber ∅ at 228']);
+    for (const text of painted.texts) expect(text).toMatchObject({ y: 57, font: FONTS.axis });
   });
 
   it('fade but for the one under the pointer', async () => {
@@ -40,6 +42,41 @@ describe('the bars of a histogram', () => {
     expect(boxes().map((box) => box.split(' ')[0])).toEqual(['pale', 'pale', 'pale', 'dark']);
     table.move(table.x(1), ON_LABELS);
     expect(boxes()).toContain('blue 78–142, 18 high');
+    table.move(table.x(1));
+    table.leave();
+    expect(boxes()).toContain('blue 78–142, 18 high');
+    expect(table.detail).toBeNull();
+  });
+
+  it('show by the cursor what a press on them does', async () => {
+    table = await ChartInTable.draw(RATINGS);
+    table.move(table.x(0));
+    expect(table.cursor).toBe('pointer');
+    table.move(table.x(0), ON_LABELS);
+    expect(table.cursor).toBe('default');
+    table.press(table.x(0));
+    expect(table.cursor).toBe('crosshair');
+    table.release(table.x(0));
+    await table.settle();
+    table.move(table.x(0));
+    expect(table.cursor).toBe('grab');
+    table.press(table.x(0));
+    expect(table.cursor).toBe('grabbing');
+    table.release(table.x(0));
+    expect(table.cursor).toBe('grab');
+    table.move(table.x(1));
+    expect(table.cursor).toBe('pointer');
+    table.leave();
+    expect(table.cursor).toBe('default');
+  });
+
+  it('tell how many of their rows pass the filters, once there are any', async () => {
+    table = await ChartInTable.draw(RATINGS);
+    table.move(table.x(0));
+    expect(table.detail).toBe('Bin: 1 | 800 rows (53.3%)');
+    table.setOther(3);
+    await table.settle();
+    expect(table.detail).toBe('Bin: 1 | 800 rows (53.3%) · 344 match');
   });
 
   it('fade but for the selected ones, which have a line under them', async () => {
@@ -121,12 +158,17 @@ describe('a histogram of one value, of none, and of nulls alone', () => {
     table = await ChartInTable.draw('7');
     expect(boxes()).toEqual(['blue 90–150, 35 high']);
     expect(texts()).toEqual(['dark gray 7 at 120']);
+    await table.destroy();
+    // At most two fifths of a narrow column.
+    table = await ChartInTable.draw('7', { width: 108 });
+    expect(boxes()).toEqual(['blue 34–74, 35 high']);
   });
 
   it('none: says so', async () => {
     table = await ChartInTable.draw('7', { where: 'FALSE' });
     expect(boxes()).toEqual([]);
     expect(texts()).toEqual(['dark gray No data at 120']);
+    expect(painted.texts[0]).toMatchObject({ y: 30, font: FONTS.axis });
   });
 
   it('nulls alone: one bar over the whole width, that makes a filter on them', async () => {

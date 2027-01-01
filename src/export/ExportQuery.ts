@@ -8,8 +8,9 @@
  * Arrow returns (see {@link exportColumnRead}): nested values as exact
  * JSON, dates, times and a few other scalars as DuckDB's text (a TIMESTAMP
  * WITH TIME ZONE in UTC), and a DECIMAL as the double nearest its value.
- * Parquet export reads every column as it is, since a Parquet file holds
- * nested values and dates natively.
+ * Parquet export reads a column as it is, since a Parquet file holds nested
+ * values and dates natively, but for the few types it holds only in part (see
+ * `buildParquetQuery`).
  */
 
 import { watchDataChanges } from '../core/dataChanges';
@@ -312,10 +313,11 @@ export function exportTimestampColumns(
 
 /**
  * The select list for `columns`. Without `schema`, every column is read as
- * it is (the Parquet path, and callers from before projections existed).
+ * it is (callers from before projections existed).
  * With it, each column is read as {@link exportColumnRead} says, under its
  * own name: `CAST(to_json("tags") AS VARCHAR) AS "tags"`. A column the
- * schema does not know is read as it is.
+ * schema does not know is read as it is: a Parquet export gives the columns
+ * it writes as text alone.
  */
 function selectList(
   columns: readonly string[],

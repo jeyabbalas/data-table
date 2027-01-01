@@ -7,7 +7,7 @@
  * HUGEINT and INTERVAL inside a nested value arrive wrong that way, and a
  * VARIANT not at all. A CSV cell is that text made standard JSON, a JSON
  * export holds the value as a real structure, and a Parquet export writes
- * every column as it is. INTERVAL, BLOB, BIT, GEOMETRY, BIGNUM and ENUM
+ * it as it is. INTERVAL, BLOB, BIT, GEOMETRY, BIGNUM and ENUM
  * columns are read as DuckDB's text, and so are dates and times, a
  * TIMESTAMP WITH TIME ZONE in UTC: JSON writes a timestamp with `T` between
  * date and time, CSV and the TSV with a space.

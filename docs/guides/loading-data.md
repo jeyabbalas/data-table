@@ -826,12 +826,19 @@ a VARIANT: select a VARIANT as `CAST(c AS JSON)`, and a type holding one
   takes a `TIMESTAMP` column holding `infinity` for a
   `TIMESTAMP WITH TIME ZONE`, and its JSON reader can read `infinity` as
   `1900-01-01`.
-- **Parquet** writes every column natively. A few types come back in part:
-  an ARRAY loads back as a LIST, a `HUGEINT` or `UHUGEINT` as a `DOUBLE`, an
-  `INTERVAL` to the millisecond, and an `ENUM` inside a struct or a `BIT`
-  inside a list as `VARCHAR`; a UNION or unnamed STRUCT column exports but
-  its file does not load again, and a VARIANT inside a list or struct does
-  not export.
+- **Parquet** writes numbers, dates, times and nested values natively. An
+  `INTERVAL` and a `TIME WITH TIME ZONE` column are DuckDB's text, `-1 day` and
+  `12:34:56+05:30`, since Parquet has no negative interval, no microseconds in
+  one, and no offset for a time. `CAST(c AS INTERVAL)` and `CAST(c AS TIMETZ)`
+  give the values back. Inside a list, struct or map they are native, so a
+  negative `INTERVAL` there fails the export, and a `TIME WITH TIME ZONE` loses
+  its offset. An `infinity` in a `TIMESTAMP_S` or `TIMESTAMP_MS` column fails
+  the export too: export a derived column `CAST(c AS TIMESTAMP)` in its place,
+  which keeps it. A few other types come back in part: an ARRAY loads back as a
+  LIST, a `HUGEINT` or `UHUGEINT` as a `DOUBLE`, and an `ENUM`, `BIT`, `BIGNUM`
+  or `TIME_NS` as `VARCHAR`, with the same text; a UNION or unnamed STRUCT
+  column exports but its file does not load again, and a VARIANT inside a list
+  or struct does not export.
 - **A type that holds a VARIANT** (`VARIANT[]`, `STRUCT(v VARIANT)`) is read
   through VARIANT, in every export and value read: a UNION inside it loses
   its tag and is its member's value, read as its JSON holds it, and CSV and

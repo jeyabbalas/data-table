@@ -235,4 +235,125 @@ describe('ParquetExport — round-trip via real DuckDB', () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toEqual({ id: 1, name: 'alpha' });
   });
+
+  describe('the types Parquet cannot hold as they are', () => {
+    // A negative interval failed the export ("Parquet files do not support
+    // negative intervals"), a positive one lost its microseconds, and a time lost
+    // its offset: 12:34:56+05:30 came back as 12:34:56+00.
+    const DURATIONS = ['-1 day', '1 year 2 months 3 days 04:05:06.789012', '-04:05:06', null];
+    const TIMES = ['12:34:56+05:30', '23:59:59.999999-15:59', null, '01:00:00+00'];
+    const schema: ColumnSchema[] = [
+      {
+        name: '__rowid__',
+        type: 'integer',
+        nullable: false,
+        originalType: 'BIGINT',
+        system: true,
+      },
+      { name: 'id', type: 'integer', nullable: false, originalType: 'INTEGER' },
+      { name: 'dur', type: 'interval', nullable: true, originalType: 'INTERVAL' },
+      { name: 'tz', type: 'time', nullable: true, originalType: 'TIME WITH TIME ZONE' },
+      { name: 'd', type: 'date', nullable: true, originalType: 'DATE' },
+      { name: 'tags', type: 'nested', nullable: true, originalType: 'VARCHAR[]' },
+    ];
+    let table: string;
+
+    beforeAll(async () => {
+      table = uniqueTableName('rt_text');
+      await conn.query(
+        `CREATE TABLE ${table} (__rowid__ BIGINT, id INTEGER, dur INTERVAL, tz TIMETZ, d DATE, tags VARCHAR[])`,
+      );
+      const text = (value: string | null | undefined) => (value == null ? 'NULL' : `'${value}'`);
+      for (let i = 0; i < 4; i++) {
+        await conn.query(
+          `INSERT INTO ${table} VALUES (${i}, ${i}, ${text(DURATIONS[i])}, ${text(TIMES[i])}, DATE '2024-01-0${i + 1}', ['a', 'b'])`,
+        );
+      }
+    });
+
+    async function back(
+      options: Parameters<typeof exportToParquet>[1],
+      more: Partial<ExportContext> = {},
+    ): Promise<{ types: Record<string, string>; rows: Record<string, unknown>[] }> {
+      const ctx = {
+        ...makeContext(
+          table,
+          schema.map((c) => c.name),
+          schema,
+        ),
+        ...more,
+      };
+      const file = `${uniqueTableName('rt_text_file')}.parquet`;
+      await db.registerFileBuffer(file, await exportToParquet(table, options, ctx));
+      const described = (await conn.query(`DESCRIBE SELECT * FROM '${file}'`))
+        .toArray()
+        .map((row) => row.toJSON());
+      const read = await conn.query(
+        `SELECT * REPLACE (CAST(d AS VARCHAR) AS d, array_to_string(tags, '') AS tags) FROM '${file}'`,
+      );
+      return {
+        types: Object.fromEntries(described.map((c) => [c.column_name, c.column_type])),
+        rows: read.toArray().map((row) => row.toJSON()),
+      };
+    }
+
+    const row = (i: number) => ({
+      id: i,
+      dur: DURATIONS[i],
+      tz: TIMES[i],
+      d: `2024-01-0${i + 1}`,
+      tags: 'ab',
+    });
+
+    it('are written as text, and the others as they are', async () => {
+      const { types, rows } = await back({});
+      expect(types).toEqual({
+        id: 'INTEGER',
+        dur: 'VARCHAR',
+        tz: 'VARCHAR',
+        d: 'DATE',
+        tags: 'VARCHAR[]',
+      });
+      // Text comes back as DuckDB writes it, the sign of each part its own.
+      expect(rows).toEqual([row(0), row(1), row(2), row(3)]);
+      // A cast gives the values back.
+      const casts = await conn.query(
+        `SELECT count(*) AS n FROM ${table} WHERE CAST(CAST(dur AS VARCHAR) AS INTERVAL) = dur
+           AND CAST(CAST(tz AS VARCHAR) AS TIMETZ) = tz`,
+      );
+      expect(Number(casts.toArray()[0].n)).toBe(2);
+    });
+
+    it('filtered and sorted by their values, not by their text', async () => {
+      const { rows } = await back(
+        { scope: 'filtered' },
+        {
+          sortColumns: [{ column: 'dur', direction: 'desc' }],
+          filters: [
+            { type: 'raw-sql', column: '__raw_sql_x__', id: 'x', sql: `dur < INTERVAL 2 YEAR` },
+          ],
+        },
+      );
+      expect(rows.map(({ id }) => id)).toEqual([1, 2, 0]);
+    });
+
+    it('in an export of selected rows, in one run or not, and of none', async () => {
+      expect((await back({ scope: 'selected' }, { selectedRows: new Set([1, 2]) })).rows).toEqual([
+        row(1),
+        row(2),
+      ]);
+      const sorted = { sortColumns: [{ column: 'id', direction: 'desc' as const }] };
+      expect(
+        (await back({ scope: 'selected' }, { selectedRows: new Set([0, 1]), ...sorted })).rows,
+      ).toEqual([row(3), row(2)]);
+      expect(
+        (await back({ scope: 'selected' }, { selectedRows: new Set([0, 3]), ...sorted })).rows,
+      ).toEqual([row(3), row(0)]);
+
+      // The types of the columns do not depend on the rows.
+      const none = await back({ scope: 'selected' });
+      expect(none.rows).toEqual([]);
+      expect(none.types).toMatchObject({ dur: 'VARCHAR', tz: 'VARCHAR', d: 'DATE' });
+    });
+  });
 });

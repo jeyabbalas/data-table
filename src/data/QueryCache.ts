@@ -17,7 +17,12 @@ import type { WorkerBridge } from './WorkerBridge';
 export interface QueryCacheOptions {
   /** Maximum number of cached query results. Set to 0 to disable caching. Default: 100 */
   maxEntries: number;
-  /** Time-to-live in milliseconds for each cached entry. Default: 30000 (30s) */
+  /**
+   * Time-to-live in milliseconds for each cached entry. Default: 30000 (30 s),
+   * and 1800000 (30 min) for what the built-in header charts read. Those read
+   * only the table, and a change to it empties the cache; any other query may
+   * read what changes unseen, such as a file at a URL or the time of day.
+   */
   ttlMs: number;
 }
 
@@ -26,26 +31,30 @@ interface CacheEntry {
   expiresAt: number;
 }
 
-const DEFAULT_OPTIONS: QueryCacheOptions = {
-  maxEntries: 100,
-  ttlMs: 30_000,
-};
+const DEFAULT_MAX_ENTRIES = 100;
+const DEFAULT_TTL_MS = 30_000;
+/** For a result that only a change which empties the cache can make stale. */
+const DEFAULT_LASTING_TTL_MS = 30 * 60_000;
 
 export class QueryCache {
   private cache = new Map<string, CacheEntry>();
   private maxEntries: number;
   private ttlMs: number;
+  private lastingTtlMs: number;
   private clears = 0;
 
   constructor(options?: Partial<QueryCacheOptions>) {
-    const resolved = { ...DEFAULT_OPTIONS, ...options };
-    this.maxEntries = resolved.maxEntries;
-    this.ttlMs = resolved.ttlMs;
+    this.maxEntries = options?.maxEntries ?? DEFAULT_MAX_ENTRIES;
+    this.ttlMs = options?.ttlMs ?? DEFAULT_TTL_MS;
+    this.lastingTtlMs = options?.ttlMs ?? DEFAULT_LASTING_TTL_MS;
   }
 
   /**
    * Get a cached result. Returns undefined on miss or expiry.
    * Promotes the entry to most-recently-used on hit.
+   *
+   * The array is the caller's own, to sort or cut as it likes; the rows in
+   * it are those every other caller gets.
    */
   get<T>(key: string): T[] | undefined {
     const entry = this.cache.get(key);
@@ -60,7 +69,7 @@ export class QueryCache {
     // LRU promotion: delete and re-insert to move to end
     this.cache.delete(key);
     this.cache.set(key, entry);
-    return entry.value as T[];
+    return entry.value.slice() as T[];
   }
 
   /**
@@ -79,8 +88,10 @@ export class QueryCache {
    * the result is stored only if the cache has not been cleared, in whole or
    * in part, since: a clear means what the queries read changed, and a
    * result in flight across it may have read the data from before.
+   *
+   * A `lasting` result is kept for longer: see {@link QueryCacheOptions.ttlMs}.
    */
-  set(key: string, value: unknown[], generation?: number): void {
+  set(key: string, value: unknown[], generation?: number, lasting = false): void {
     if (this.maxEntries <= 0) return;
     if (generation !== undefined && generation !== this.clears) return;
 
@@ -96,8 +107,9 @@ export class QueryCache {
     }
 
     this.cache.set(key, {
-      value,
-      expiresAt: Date.now() + this.ttlMs,
+      // The caller keeps `value`, and may change it.
+      value: value.slice(),
+      expiresAt: Date.now() + (lasting ? this.lastingTtlMs : this.ttlMs),
     });
   }
 

@@ -3,8 +3,8 @@
  * is numbered per bridge. They were named by column alone, so two tables
  * sharing a bridge, each with a vector column `v`, shared one helper table:
  * the second add dropped and refilled the first's, and removing either
- * column took the other's values with it. A table that loads new data or
- * undoes a change gets a new manager, and a new name, too.
+ * column took the other's values with it. A table that loads new data gets
+ * a new manager, and a new name, too.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StateActions } from '@/core/Actions';
@@ -90,8 +90,7 @@ describe('vector helper tables on a shared bridge', () => {
   });
 
   it('names the helper tables of two managers of one table apart', async () => {
-    // A load that keeps the table name, or an undo, gives a table a new
-    // manager: the DROPs the old one sends must not reach the new one's
+    // A load that keeps the table name gives a table a new manager: the DROPs the old one sends must not reach the new one's
     // helper table, however late they land.
     const previous = new DerivedColumnManager(bridge, 't3', () => 3);
     await previous.addColumn(vector([1, 2, 3]));

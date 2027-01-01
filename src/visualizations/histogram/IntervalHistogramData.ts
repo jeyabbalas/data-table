@@ -16,6 +16,7 @@ import type { Filter } from '../../core/types';
 import type { WorkerBridge } from '../../data/WorkerBridge';
 import { filtersToWhereClause, quoteIdentifier } from '../../filters/FilterSQL';
 import type { RangeFilter } from '../../filters/FilterTypes';
+import { chartQuery } from '../chartQuery';
 
 // =========================================
 // Constants
@@ -530,7 +531,7 @@ export async function fetchIntervalColumnStats(
     FROM ${tbl}
     ${whereSQL}
   `;
-  const results = await bridge.query<IntervalStatsResult>(sql);
+  const results = await chartQuery<IntervalStatsResult>(bridge, sql);
 
   if (results.length === 0) {
     return { minSeconds: null, maxSeconds: null, medianSeconds: null, count: 0, nullCount: 0 };
@@ -623,7 +624,7 @@ export async function fetchIntervalNumericBins(
     filters,
     values,
   );
-  const binResults = await bridge.query<IntervalBinResult>(sql);
+  const binResults = await chartQuery<IntervalBinResult>(bridge, sql);
 
   // Create all bins (even empty ones)
   const bins: IntervalHistogramBin[] = [];

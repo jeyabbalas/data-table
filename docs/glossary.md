@@ -178,8 +178,8 @@ See: [API reference](./api-reference.md) · [Troubleshooting](./troubleshooting.
 A user-added column whose values are computed from existing columns. Comes in
 two shapes: [`ExpressionColumnDef`](#expressioncolumndef) — a SQL expression
 evaluated by DuckDB as a VIEW; [`VectorColumnDef`](#vectorcolumndef) — a
-pre-computed array the library stores in a DuckDB helper table joined on
-`__rowid__`. `actions.addNestedFieldColumn(column, path)` writes an
+pre-computed array the library stores in a DuckDB helper table joined to its
+rows. `actions.addNestedFieldColumn(column, path)` writes an
 expression column that reads one part of a [Nested Column](#nested-column).
 Names are unique ignoring the case of ASCII letters, as DuckDB binds them.
 Changes kick off [Reconciliation](#reconciliation) so the UI stays aligned
@@ -597,7 +597,7 @@ A [Derived Column](#derived-column) definition whose values are supplied as a
 pre-computed array matching the row order. Useful when a column's value comes
 from JavaScript logic (a geocoding lookup, a cached ML score) that DuckDB SQL
 cannot express. The library stores the vector in a DuckDB helper table joined
-on `__rowid__`; it behaves like any other column afterwards.
+to its rows; it behaves like any other column afterwards.
 See: [Derived columns](./guides/derived-columns.md) · Source: `src/derived/types.ts`
 
 ### Virtual Scrolling

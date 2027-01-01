@@ -618,7 +618,7 @@ export function buildSelectedRowsQuery(
  * after a 30,000-row export of one such column, and evicted the chart and
  * stats results it is there for. Nothing reads a batch twice.
  */
-const EXPORT_QUERY_OPTIONS = { cache: false } as const;
+const EXPORT_QUERY_OPTIONS = { cache: false, own: true } as const;
 
 /**
  * Fetch all rows matching the given scope, calling `onBatch` for each batch

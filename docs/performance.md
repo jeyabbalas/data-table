@@ -181,27 +181,44 @@ in 0.41 s where they took 1.11 s, and a 128-row grid block of 30 columns in
 
 ### Query cache
 
-`WorkerBridge` has an LRU query cache, default size 100 entries, each kept
-for 30 seconds. Cached queries return instantly. The table empties it
-whenever its filters, its sort, its derived columns, its row count or its
-data change.
+`WorkerBridge` has an LRU query cache of 100 results. What the built-in
+header charts read is kept for 30 minutes, any other `SELECT` for 30
+seconds. A cached query returns instantly. The cache is emptied when it may
+no longer be right:
 
-**Implication:** a chart that is built again soon after, as when its column
-scrolls back into view, finds its results there. After a filter change every
-chart in view asks DuckDB again.
+- when a table's filters, sort, derived columns, row count or data change;
+- by a statement of your own through `bridge.query()` that is not a query,
+  such as an `UPDATE`, an `INSERT` or a `SET`, or by several statements in one
+  text, also when it fails;
+- by `bridge.loadData()` and `bridge.dropTable()`.
+
+Where tables share a bridge, each of these empties it for all of them, which
+costs time and nothing else.
+
+**Implication:** a chart that is built again later, as when its column
+scrolls back into view, finds its results there. At 5 million rows × 24
+columns, scrolling back sideways after 31 seconds took 20 queries and 4.0 s
+on an Apple M5 Pro, and takes none. After a filter change every chart in view
+asks DuckDB again.
 
 Taking the last filter off is the exception. Each built-in chart keeps the
 unfiltered data it drew before the first filter, for the faded bars behind
-the filtered ones, and draws that again without a query. **If you change a
-table that is on screen with SQL of your own, call
-`table.bridge.clearQueryCache()` afterwards:** the charts then read the
-table again when the last filter goes. They also do after an `INSERT`,
-`UPDATE`, `DELETE` or other statement that changes rows and goes through
-`bridge.query()`.
+the filtered ones, and draws that again without a query, unless a statement
+of yours may have changed rows meanwhile.
+
+**What the bridge cannot see** is a change outside DuckDB. A `SELECT` of your
+own over a file at a URL, or one that calls `now()`, gives its old result for
+up to 30 seconds: pass `{ cache: false }` with it, or call
+`table.bridge.clearQueryCache()` once the file has changed. The chart of a
+derived column whose expression reads such a file or the clock can be 30
+minutes old, unless a filter, a sort or that call intervenes. A chart class
+of your own reads through `bridge.query()` too, so its results are kept for
+30 seconds; `bridgeOptions: { cache: { ttlMs } }` sets one time for
+everything.
 
 Viewport row fetches deliberately bypass this cache (`cache: false` on
 `WorkerBridge.query` — see `QueryOptions`,
-`src/data/WorkerBridge.ts:54`). The block-based row cache in `TableBody`
+`src/data/WorkerBridge.ts`). The block-based row cache in `TableBody`
 is the authoritative store for scroll data, invalidated in lockstep with
 the fetch epoch; a second SQL-keyed copy would only add a second
 staleness domain. Keeping scroll SQL out of the LRU also means a fast
@@ -365,7 +382,8 @@ milliseconds (the projection's plan and the exact JSON read).
   plus whatever DuckDB takes to evaluate the expression on each query.
 - **Vector columns** store N values in a DuckDB helper table, where N =
   base row count. Memory cost is `sizeof(type) * N` plus some
-  overhead.
+  overhead. A query reads them at the cost of a column of the table, and one
+  that does not read them costs the same as without them.
 
 **Implication:** for 1M rows, a `float` vector column is ~8 MB of extra
 memory. A `string` vector is harder to estimate (varies with value
@@ -510,8 +528,10 @@ actually bounds the work.
 ### Query cache size
 
 Pass `bridgeOptions: { cache: { maxEntries: 200 } }` to increase the cache.
-The default, 100, is fine for most apps; raise if you have many
-visualizations driving lots of repeated queries.
+The default, 100, is fine for most apps. A header chart takes two or three
+results, so raise it for a wide table whose users scroll back and forth over
+more than some 40 columns with charts. Each chart result is small, a row for
+each bar; a result of your own `SELECT` is as large as you make it.
 
 ### Scroll fetch pipeline: `fetchBlockSize`, `rowCacheRows`, `prefetch`
 
@@ -575,15 +595,51 @@ façade does not expose a separate `batch` primitive.
 
 ### Derived columns: expression over vector
 
-SQL expressions execute in DuckDB (fast, vectorized); vectors sit in a
-helper table and get joined in. Both work; an expression that reads its own
-row, such as `price * 1.1`, is cheaper both in memory and in query time.
+An expression takes no memory of its own, and DuckDB computes it in each query
+that reads it; a vector's values are stored in a helper table, 5 to 20 bytes a
+row, and read like a column of the table. For an expression that reads its own
+row, such as `price * 1.1`, the two take about the same time in a query, so
+prefer the expression.
 
-A window function with an order, such as `rank() OVER (ORDER BY price)`, is
-the exception: DuckDB computes it over the whole table again for each block
-of rows and each chart. At 5 million rows a block took about 0.4 s with one,
-and 1 ms without. For a large table, compute such a column once and add it
-as a vector.
+A window function with an order, such as `rank() OVER (ORDER BY price)`, is the
+exception: DuckDB computes it over the whole table again for each block of
+rows, each chart and each count, also when its column is hidden. At 5 million
+rows a block took about 0.4 s with one, and 1 ms without. At 2 million rows ×
+12 columns, the charts, count and rows after a filter change took:
+
+| Beside the 12 columns      | 3 filter changes     |
+| -------------------------- | -------------------- |
+| nothing                    | 1.63 / 1.50 / 1.31 s |
+| `m1 * 2`                   | 1.75 / 1.60 / 1.41 s |
+| a hidden vector column     | 1.72 / 1.55 / 1.38 s |
+| a hidden `rank() OVER (…)` | 3.90 / 3.61 / 3.57 s |
+
+(Chromium, Apple M5 Pro. The vector column took 3.44 / 3.15 / 2.76 s before the
+library read it by position.)
+
+For a large table, store such a column once, as a vector:
+
+```ts
+await table.actions.addDerivedColumn({
+  kind: 'expression',
+  name: 'price_rank',
+  expression: 'rank() OVER (ORDER BY price)',
+});
+const ranks = await table.actions.getColumnValues('price_rank');
+await table.actions.replaceDerivedColumn('price_rank', {
+  kind: 'vector',
+  name: 'price_rank',
+  vectorType: 'integer',
+  values: Array.from(ranks, Number),
+});
+```
+
+The values do not follow later changes of the columns the function read, and
+storing them takes about 3 s for each million rows.
+
+If SQL of your own deletes, adds or moves rows of the loaded table, reading a
+vector column's values gets slower, not wrong: see
+[How the VIEW reads vector columns](./guides/derived-columns.md#how-the-view-reads-vector-columns).
 
 ### Disable unused features
 
@@ -721,6 +777,11 @@ table = await createDataTable({ container, source: largeSource3 });
 
 ### Deep undo stacks with big vector columns
 
+An undo or a redo keeps the values DuckDB has stored for the vector columns
+it does not change: beside two of them at 500,000 rows, taking back an
+expression column takes about 10 ms (Apple M5 Pro). It took 2.5 s when every
+vector was stored again.
+
 The undo entries share a vector column's values with the table, in memory
 and in the saved session, so sorts and filters add next to nothing. Each
 change of the values keeps the older ones, though, while an undo entry has
@@ -738,6 +799,19 @@ memory before any data of note: ten small tables take about 1.4 GB. Share one
 [Multi-table dashboards](./guides/multi-table.md#sharing-a-workerbridge).
 One table with derived columns, or lazy-mounting tables via
 `IntersectionObserver`, helps too.
+
+### Hiding many columns in a loop
+
+```ts
+// Bad — draws the header and the row of hidden columns for each name
+for (const name of rest) table.actions.hideColumn(name);
+
+// Good — draws once, and one undo brings them all back
+table.actions.hideColumns(rest);
+```
+
+Hiding 980 of 1,000 columns took 7.0 s in a loop, and takes 0.03 s in one
+call (Chromium, Apple M5 Pro). `showColumns` is the same for showing them.
 
 ### Rebuilding the table on every prop change
 
@@ -1181,11 +1255,11 @@ shared chunk 100.88 kB.
 
 | Budget                                 | Size      | Cap     |
 | -------------------------------------- | --------- | ------- |
-| Root entry · ESM                       | 11.89 kB  | 12.1 kB |
+| Root entry · ESM                       | 12.18 kB  | 12.8 kB |
 | `/advanced` entry · ESM                | 2.10 kB   | 2.25 kB |
 | Stylesheet                             | 9.22 kB   | 9.45 kB |
 | Worker script (`assets/worker-*.js`)   | 55.64 kB  | 58 kB   |
-| Shared `VisualizationRegistry-*` chunk | 128.64 kB | 130 kB  |
+| Shared `VisualizationRegistry-*` chunk | 130.38 kB | 135 kB  |
 | Lazy `SQLFilterModal` chunk            | 2.55 kB   | 2.6 kB  |
 | Lazy `DerivedColumnModal` chunk        | 3.84 kB   | 3.95 kB |
 | Lazy `DerivedColumnEditPanel` chunk    | 3.19 kB   | 3.3 kB  |

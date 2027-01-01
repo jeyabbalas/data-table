@@ -10,7 +10,8 @@
  * - applySnapshot(state, snapshot) — writes a snapshot back to signals
  */
 
-import type { DerivedColumnDef, ExpressionColumnDef, VectorColumnDef } from '../derived/types';
+import type { DerivedColumnDef, ExpressionColumnDef } from '../derived/types';
+import { sameVector } from '../derived/vectorValues';
 import { annotatedFilterMask } from '../filters/annotatedFilters';
 import { createSignal, batch, type Signal } from './Signal';
 import {
@@ -157,10 +158,8 @@ function hiddenInfoMapsEqual(
 // ── Derived column equality (exported for Actions.ts) ───────────────
 
 /**
- * Shallow equality check for derived column lists.
- * Compares by name, kind, expression (for expression cols), and
- * values.length (for vector cols). Does not deep-compare vector values
- * since the full reconciliation handles that.
+ * Equality check for derived column lists: by name, kind, expression (for
+ * expression cols), and type and values (for vector cols).
  */
 export function derivedColumnsEqual(a: DerivedColumnDef[], b: DerivedColumnDef[]): boolean {
   if (a.length !== b.length) return false;
@@ -172,16 +171,7 @@ export function derivedColumnsEqual(a: DerivedColumnDef[], b: DerivedColumnDef[]
       if ((ai as ExpressionColumnDef).expression !== (bi as ExpressionColumnDef).expression)
         return false;
     }
-    if (ai.kind === 'vector' && bi.kind === 'vector') {
-      const av = ai as VectorColumnDef;
-      const bv = bi as VectorColumnDef;
-      if (av.vectorType !== bv.vectorType) return false;
-      if (av.values === bv.values) continue; // reference fast-path (common after captureSnapshot)
-      if (av.values.length !== bv.values.length) return false;
-      for (let j = 0; j < av.values.length; j++) {
-        if (av.values[j] !== bv.values[j]) return false;
-      }
-    }
+    if (ai.kind === 'vector' && bi.kind === 'vector' && !sameVector(ai, bi)) return false;
   }
   return true;
 }

@@ -136,11 +136,14 @@ is a thin Promise-based RPC wrapper:
   resolves the corresponding Promise.
 - **Types.** `init`, `query`, `load`, `export`, `cancel`, `progress`.
 - **Query cache.** SELECTs are cached by SQL text (LRU with configurable
-  size/TTL). Non-SELECTs bypass. Cache is invalidated automatically on
-  mutation via `attachCacheInvalidation`. Individual queries can opt out
+  size/TTL). The cache is emptied when the table's state changes (via
+  `attachCacheInvalidation`), by any statement of the app that is not a
+  query, and by a load or a `dropTable()`. The library's own statements, such
+  as those that build a derived column's VIEW, leave it as it is (an internal
+  `QueryOptions` flag says whose they are). Individual queries can opt out
   or jump the queue through a `QueryOptions` third parameter on
   `query(sql, signal?, options?)`
-  ([`src/data/WorkerBridge.ts:51-79`](../../src/data/WorkerBridge.ts)):
+  ([`src/data/WorkerBridge.ts`](../../src/data/WorkerBridge.ts)):
   `cache: false` bypasses the SQL-text cache — viewport row fetches use
   it, since their rows already live in `TableBody`'s row cache (see
   [Row fetching](#row-fetching)) — and

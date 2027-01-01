@@ -1246,7 +1246,7 @@ export class TableBody {
       const filters = this.state.filters.get();
       const usedFastPath = this.useRowidFastPath(sortColumns, filters);
       const sql = buildRowQuery({
-        tableName,
+        tableName: (usedFastPath && this.actions?.rowRangeTable()) || tableName,
         columns: [...columns.names],
         sortColumns,
         filters,

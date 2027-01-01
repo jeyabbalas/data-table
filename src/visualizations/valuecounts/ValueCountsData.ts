@@ -11,6 +11,7 @@ import { QueryError } from '../../core/errors';
 import type { Filter } from '../../core/types';
 import type { WorkerBridge } from '../../data/WorkerBridge';
 import { filtersToWhereClause, formatSQLValue, quoteIdentifier } from '../../filters/FilterSQL';
+import { chartQuery } from '../chartQuery';
 
 // Re-export SQL utilities for use by other modules
 export { filtersToWhereClause, formatSQLValue } from '../../filters/FilterSQL';
@@ -98,7 +99,7 @@ async function fetchColumnStats(
     ${whereSQL}
   `;
 
-  const results = await bridge.query<StatsResult>(sql);
+  const results = await chartQuery<StatsResult>(bridge, sql);
 
   if (results.length === 0) {
     return {
@@ -147,7 +148,7 @@ async function fetchTopCategories(
     LIMIT ${limit}
   `;
 
-  return bridge.query<CategoryResult>(sql);
+  return chartQuery<CategoryResult>(bridge, sql);
 }
 
 /**
@@ -314,7 +315,7 @@ export async function fetchAlignedValueCountsData(
         GROUP BY CAST(${col} AS VARCHAR)
       `;
 
-      const results = await bridge.query<CategoryResult>(sql);
+      const results = await chartQuery<CategoryResult>(bridge, sql);
       const countByValue = new Map<string, number>();
       for (const row of results) {
         countByValue.set(row.value, Number(row.count));

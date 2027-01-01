@@ -24,13 +24,13 @@ import {
   type CreateDataTableOptions,
   type DataTable,
 } from '@/index';
+import { exportFromState, exportJSONFromState } from '@/advanced';
 import type { Filter } from '@/core/types';
-import { WorkerBridge } from '@/data/WorkerBridge';
+import type { WorkerBridge } from '@/data/WorkerBridge';
 import { BaseStatsPanel } from '@/visualizations/BaseStatsPanel';
-import type { LoadPayload, QueryPayload } from '@/worker/types';
 
 import { createNodeDuckDB, type NodeDuckDBHarness } from './helpers/duckdbNode';
-import { createMockWorker } from './helpers/mockWorker';
+import { duckdbWorkerBridge, type DuckDBWorkerBridge } from './helpers/duckdbWorkerBridge';
 import { makeNodeBridge } from './helpers/nodeBridge';
 
 const originalClientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
@@ -90,33 +90,10 @@ afterEach(async () => {
 });
 
 /** A bridge over the Node DuckDB, and the SQL its worker is sent, `LOAD` for a load. */
-async function duckdbBridge(): Promise<{ bridge: WorkerBridge; sent: string[] }> {
-  const duckdb = makeNodeBridge(harness.conn, harness.db);
-  const sent: string[] = [];
-  const mock = createMockWorker({
-    onMessage: (msg) => {
-      const answer = async (): Promise<unknown> => {
-        if (msg.type === 'load') {
-          const { data, ...options } = msg.payload as LoadPayload;
-          return duckdb.loadData(data, options);
-        }
-        const { sql } = msg.payload as QueryPayload;
-        return { rows: await duckdb.query(sql) };
-      };
-      if (msg.type !== 'query' && msg.type !== 'load') return undefined;
-      sent.push(msg.type === 'load' ? 'LOAD' : (msg.payload as QueryPayload).sql);
-      void answer().then(
-        (payload) => mock.sendFromWorker({ id: msg.id, type: 'result', payload }),
-        (error: Error) =>
-          mock.sendFromWorker({ id: msg.id, type: 'error', payload: { message: error.message } }),
-      );
-      return undefined;
-    },
-  });
-  const bridge = new WorkerBridge({ workerFactory: () => mock.worker });
-  bridges.push(bridge);
-  await bridge.initialize();
-  return { bridge, sent };
+async function duckdbBridge(): Promise<DuckDBWorkerBridge> {
+  const made = await duckdbWorkerBridge(harness);
+  bridges.push(made.bridge);
+  return made;
 }
 
 async function mount(
@@ -271,6 +248,131 @@ describe('taking the last filter off', () => {
     });
     await clear(table);
     await vi.waitFor(() => expect(headers(table).twice).toMatch(/min 1 .* max 399$/));
+  });
+});
+
+describe('a chart built again long after', () => {
+  afterEach(() => vi.useRealTimers());
+
+  /** Hide every column but `id`, let `minutes` pass, and show them again. */
+  async function away(
+    table: DataTable,
+    { idle }: DuckDBWorkerBridge,
+    minutes: number,
+    meanwhile?: () => Promise<unknown>,
+  ) {
+    const rest = Object.keys(headers(table)).filter((name) => name !== 'id');
+    for (const name of rest) table.actions.hideColumn(name);
+    await vi.waitFor(() => expect(Object.keys(headers(table))).toEqual(['id']));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + minutes * 60_000);
+    await meanwhile?.();
+    table.actions.showAllColumns();
+    table.actions.hideColumn('__rowid__');
+    await vi.waitFor(() => {
+      for (const text of Object.values(headers(table))) expect(text).toMatch(/^200 rows/);
+    });
+    await idle();
+  }
+
+  it('sends no query while nothing changed the table', async () => {
+    const made = await duckdbBridge();
+    const { bridge, sent } = made;
+    const table = await mount(bridge, 'away_a');
+    const before = headers(table);
+    sent.length = 0;
+    await away(table, made, 20);
+    expect(chartQueries(sent, 'away_a')).toEqual([]);
+    expect(headers(table)).toEqual(before);
+  });
+
+  it.each([
+    ['clearQueryCache()', (bridge: WorkerBridge) => Promise.resolve(bridge.clearQueryCache())],
+    [
+      'a statement of the app',
+      (bridge: WorkerBridge) => bridge.query(`UPDATE "away_b" SET price = price + 1000`),
+    ],
+  ])('reads the table again after %s', async (_how, change) => {
+    const made = await duckdbBridge();
+    const { bridge, sent } = made;
+    const table = await mount(bridge, 'away_b');
+    sent.length = 0;
+    await away(table, made, 1, () => change(bridge));
+    for (const name of ['price', 'few', 'seen', 'at', 'took', 'country', 'tags']) {
+      expect(
+        chartQueries(sent, 'away_b').some((sql) => sql.includes(`"${name}"`)),
+        name,
+      ).toBe(true);
+    }
+  });
+
+  it('sends none after the library’s own work on a derived column’s tables', async () => {
+    const made = await duckdbBridge();
+    const { bridge, sent } = made;
+    const table = await mount(bridge, 'away_c');
+    const other = await mount(bridge, 'away_d');
+    await other.actions.addDerivedColumn({
+      kind: 'expression',
+      name: 'twice',
+      expression: 'id * 2',
+    });
+    await table.actions.getCellValue(3, 'price');
+    await away(table, made, 0);
+    sent.length = 0;
+    // What only binds an expression, or reads, leaves the results there.
+    await table.actions.validateExpression('id * 3');
+    await away(table, made, 1);
+    expect(chartQueries(sent, 'away_c').filter((sql) => !/LIMIT 0|^DESCRIBE/.test(sql))).toEqual(
+      [],
+    );
+  });
+});
+
+describe('a statement of the library’s own', () => {
+  // The bridge takes any other for the app's, and empties its cache.
+  it('says that it is', async () => {
+    const { bridge } = await duckdbBridge();
+    const query = vi.spyOn(bridge, 'query');
+    const table = await mount(bridge, 'own_a', { persistence: true });
+    const { actions, annotations, state } = table;
+    const define = (expression: string) =>
+      ({ kind: 'expression', name: 'twice', expression }) as const;
+
+    await actions.addDerivedColumn(define('id * 2'));
+    await actions.addDerivedColumn({
+      kind: 'vector',
+      name: 'scores',
+      vectorType: 'float',
+      values: Array.from({ length: 200 }, (_, i) => i / 2),
+    });
+    await actions.addDerivedColumn({ kind: 'expression', name: 'sum', expression: 'twice + id' });
+    await actions.updateDerivedColumn('twice', define('id * 2 + 1'));
+    await actions.replaceDerivedColumn('twice', define('id * 3'));
+    await actions.addNestedFieldColumn('tags', [0]);
+    await actions.removeDerivedColumn('sum');
+    await actions.undo();
+    await actions.redo();
+    await actions.validateExpression('id * 4');
+    annotations.add({ scope: 'cell', rowId: 7, column: 'price', severity: 'error', message: 'x' });
+    annotations.add({ scope: 'row', rowId: 70, severity: 'info', message: 'y' });
+    await actions.nextAnnotation();
+    actions.showAnnotatedRows();
+    await vi.waitFor(() => expect(state.filteredRows.get()).toBe(2));
+    actions.toggleSort('price');
+    await actions.previousAnnotation();
+    await actions.revealRow(70, 'price');
+    actions.addRawSQLFilter('id > 1');
+    await actions.validateSQLFilter('id > 1');
+    await actions.getColumnValues('tags');
+    await exportFromState(state, bridge, { scope: 'filtered' });
+    await exportJSONFromState(state, bridge, { scope: 'all' });
+    await actions.resetToInitial();
+
+    const statements = query.mock.calls
+      .filter(([sql]) => !/^\s*SELECT\b/i.test(sql))
+      .map(([sql, , options]) => `${options?.own ? 'own' : 'the app’s'}: ${sql.slice(0, 60)}`);
+    expect(statements.length).toBeGreaterThan(20);
+    expect(statements.filter((statement) => !statement.startsWith('own'))).toEqual([]);
   });
 });
 

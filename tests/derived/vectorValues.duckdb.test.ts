@@ -5,9 +5,10 @@
  * lost its UTC offset there, and a float's infinities became NULL, each
  * without an error.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { StateActions } from '@/core/Actions';
 import { createTableState, initializeColumnsFromSchema } from '@/core/State';
+import { DerivedColumnManager } from '@/derived/DerivedColumnManager';
 import type { VectorColumnDef, VectorDataType } from '@/derived/types';
 
 import { createNodeDuckDB, type NodeDuckDBHarness } from '../helpers/duckdbNode';
@@ -29,6 +30,7 @@ afterAll(async () => {
 
 afterEach(async () => {
   await bridge.query(`SET TimeZone = 'UTC'`);
+  vi.restoreAllMocks();
 });
 
 let tables = 0;
@@ -131,6 +133,37 @@ describe('a float vector', () => {
 });
 
 describe('an integer vector', () => {
+  it.each([
+    [[1, 1.5, 3], 'values[1] is 1.5'],
+    [['1', '2', '-0.5'], 'values[2] is -0.5'],
+    [['15e-1', '2', '3'], 'values[0] is 15e-1'],
+    [['1', ' 2.5 ', '3.5'], 'values[1] is 2.5'],
+    [['9007199254740993.5', '2', '3'], 'values[0] is 9007199254740993.5'],
+  ])('refuses the fraction in %j', async (values, message) => {
+    const table = await tableOf(3);
+    const error = expect.stringContaining(
+      `Vector column "v" is an integer column, but ${message}`,
+    ) as string;
+
+    await expect(table.actions.addDerivedColumn(vector('integer', values))).resolves.toEqual({
+      success: false,
+      error,
+    });
+    expect(table.state.schema.get().map((c) => c.name)).toEqual(['id']);
+
+    await table.actions.addDerivedColumn(vector('integer', [7, 8, 9]));
+    await expect(
+      table.actions.updateDerivedColumn('v', vector('integer', values)),
+    ).resolves.toEqual({ success: false, error });
+    await expect(
+      table.actions.replaceDerivedColumn('v', vector('integer', values)),
+    ).resolves.toMatchObject({
+      success: false,
+      error: { message: error, code: 'EXPRESSION_INVALID' },
+    });
+    expect(await stored(table)).toEqual(['7', '8', '9']);
+  });
+
   it('stores integers written with a point or an exponent, long ones to the last digit', async () => {
     const values = ['2.0', '1e3', '9007199254740993', '-9223372036854775808'];
     expect(await storedOf('integer', values)).toEqual([
@@ -148,5 +181,37 @@ describe('an integer vector', () => {
 
   it('stores NULL for NaN, which BIGINT does not have', async () => {
     expect(await storedOf('integer', [1, NaN, null])).toEqual(['1', null, null]);
+  });
+
+  // A session saved before fractions were refused may hold some.
+  it('restores a saved column that holds fractions, rounded as it was, and renames it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const table = await tableOf(3);
+    const saved = vector('integer', [1.5, 2, 3.2]);
+    const manager = new DerivedColumnManager(bridge, table.name, () => 3);
+
+    await expect(manager.restoreColumns([saved])).resolves.toHaveLength(1);
+    expect(warn).not.toHaveBeenCalled();
+    table.state.tableName.set(manager.viewName);
+    expect(await stored(table)).toEqual(['2', '2', '3']);
+
+    // A rename hands the values back, in the array the column has or in a copy.
+    await manager.updateColumn('v', { ...saved, name: 'w' });
+    await manager.updateColumn('w', { ...vector('integer', [1.5, 2, 3.2]), name: 'v' });
+    expect(await stored(table)).toEqual(['2', '2', '3']);
+    await expect(manager.updateColumn('v', vector('integer', [1.5, 2, 3.3]))).rejects.toMatchObject(
+      { code: 'EXPRESSION_INVALID' },
+    );
+    await manager.destroy();
+  });
+
+  it('refuses the fractions of a float vector that is made an integer one', async () => {
+    const table = await tableOf(3);
+    const floats = vector('float', [1.5, 2, 3]);
+    await table.actions.addDerivedColumn(floats);
+    await expect(
+      table.actions.updateDerivedColumn('v', { ...floats, vectorType: 'integer' }),
+    ).resolves.toMatchObject({ success: false });
+    expect(await stored(table)).toEqual(['1.5', '2.0', '3.0']);
   });
 });

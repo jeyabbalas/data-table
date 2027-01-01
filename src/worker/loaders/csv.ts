@@ -2,6 +2,7 @@
  * CSV data loader using DuckDB's native CSV parsing
  */
 
+import type { AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 import { generateTableName } from '../../core/tableNames';
 import { ROWID_COLUMN, type ColumnSchema } from '../../core/types';
 import { mapDuckDBType } from '../../data/SchemaDetector';
@@ -19,9 +20,47 @@ import {
   sqlString,
   type LoaderContext,
 } from './common';
-import { readCSV, readCSVUnaided, settleDates, sniffCSV } from './csvDialect';
+import {
+  datedColumns,
+  readCSV,
+  readCSVAsText,
+  readCSVUnaided,
+  sniffCSV,
+  type CSVDialect,
+} from './csvDialect';
+import { checkDateFormats, columnsInFormats, uncertainDates, type DateFormats } from './dates';
 import { textBytes } from './textSource';
 import type { LoadResult, CSVLoadOptions } from './types';
+
+/**
+ * SQL that reads a file as `dialect` says, except for its dates: a column
+ * that the app's formats fit is read in them, and one whose dates are not
+ * certain stays text.
+ *
+ * @param nullValues - The `nullstr` option, if the app gave one.
+ * @param sampled - Whether `dialect` comes from some of the rows only.
+ */
+async function readTypedCSV(
+  conn: AsyncDuckDBConnection,
+  fileName: string,
+  dialect: CSVDialect,
+  nullValues: readonly string[],
+  formats: DateFormats,
+  sampled: boolean,
+): Promise<string> {
+  const text = readCSVAsText(fileName, dialect, nullValues);
+  const names = dialect.columns.map((c) => c.name);
+  const converted = await columnsInFormats(conn, text, names, formats);
+  const dated = datedColumns(dialect).filter((c) => !converted.has(c.name));
+  const uncertain = await uncertainDates(conn, text, dated, sampled);
+  const columns = dialect.columns.map((c) =>
+    converted.has(c.name) || uncertain.has(c.name) ? { ...c, type: 'VARCHAR' } : c,
+  );
+  const source = readCSV(fileName, { ...dialect, columns }, nullValues);
+  if (converted.size === 0) return source;
+  const replaced = Array.from(converted, ([name, sql]) => `${sql} AS ${quoteIdentifier(name)}`);
+  return `(SELECT * REPLACE (${replaced.join(', ')}) FROM ${source})`;
+}
 
 /**
  * Load CSV data into a DuckDB table
@@ -107,12 +146,14 @@ export async function loadCSV(
       csvOptions.push(...nullValues);
     }
 
+    await checkDateFormats(conn, 'csv', options);
+
     const dialect = await sniffCSV(conn, fileName, [
       ...csvOptions,
       ...(sample.length > 0 ? sample : ['sample_size = -1']),
     ]);
     const relation = dialect
-      ? readCSV(fileName, await settleDates(conn, fileName, dialect, nullValues), nullValues)
+      ? await readTypedCSV(conn, fileName, dialect, nullValues, options, sample.length > 0)
       : await readCSVUnaided(conn, fileName, [...csvOptions, ...sample]);
 
     // Inject a synthetic __rowid__ as the first column of a new table.

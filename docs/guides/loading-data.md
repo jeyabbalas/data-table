@@ -147,20 +147,24 @@ await table.loadData(file, {
 A load reads the entry for its source's format and ignores the others, so
 one object can go with sources of any format.
 
-| Option            | Default      | What it does                                                                                                                          |
-| ----------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `csv.delimiter`   | detected     | The one character between fields; not a line break or NUL.                                                                            |
-| `csv.header`      | detected     | Whether the first row names the columns. Without one, they are `column0`, `column1`, …, or `column00`, `column01`, … from 10 columns. |
-| `csv.skip`        | `0`          | Lines to skip before the header, such as a title line.                                                                                |
-| `csv.nullValues`  | `['']`       | Field values read as `null`. They replace the default: include `''` to keep empty fields `null`.                                      |
-| `csv.sampleSize`  | every row    | Rows DuckDB reads to detect the dialect and the column types, such as `20_480`. Fewer load faster; see below.                         |
-| `csv.encoding`    | detected     | The encoding of the file, such as `'windows-1252'`. See [Text in other encodings](#text-in-other-encodings).                          |
-| `json.format`     | detected     | `'array'` for a JSON array of objects, `'ndjson'` for one object per line. Text that starts with `{` is read as lines.                |
-| `json.sampleSize` | every object | Objects DuckDB reads to detect the column types. Fewer load faster; see below.                                                        |
-| `json.maxDepth`   | no limit     | Levels of nested objects that get types of their own. Deeper values load as JSON text.                                                |
-| `json.encoding`   | detected     | As `csv.encoding`.                                                                                                                    |
-| `parquet.columns` | every column | The columns to load, by their names in the file (case-sensitive), in this order.                                                      |
-| `timezone`        | `'UTC'`      | The time zone DuckDB works in. See below.                                                                                             |
+| Option                 | Default         | What it does                                                                                                                          |
+| ---------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `csv.delimiter`        | detected        | The one character between fields; not a line break or NUL.                                                                            |
+| `csv.header`           | detected        | Whether the first row names the columns. Without one, they are `column0`, `column1`, …, or `column00`, `column01`, … from 10 columns. |
+| `csv.skip`             | `0`             | Lines to skip before the header, such as a title line.                                                                                |
+| `csv.nullValues`       | `['']`          | Field values read as `null`. They replace the default: include `''` to keep empty fields `null`.                                      |
+| `csv.sampleSize`       | every row       | Rows DuckDB reads to detect the dialect and the column types, such as `20_480`. Fewer load faster; see below.                         |
+| `csv.dateFormat`       | ISO, or certain | The form of the file's dates, such as `'%m/%d/%Y'`. See [Dates in other forms](#dates-in-other-forms).                                |
+| `csv.timestampFormat`  | ISO, or certain | The form of its timestamps, such as `'%m/%d/%Y %I:%M %p'`.                                                                            |
+| `csv.encoding`         | detected        | The encoding of the file, such as `'windows-1252'`. See [Text in other encodings](#text-in-other-encodings).                          |
+| `json.format`          | detected        | `'array'` for a JSON array of objects, `'ndjson'` for one object per line. Text that starts with `{` is read as lines.                |
+| `json.sampleSize`      | every object    | Objects DuckDB reads to detect the column types. Fewer load faster; see below.                                                        |
+| `json.maxDepth`        | no limit        | Levels of nested objects that get types of their own. Deeper values load as JSON text.                                                |
+| `json.dateFormat`      | ISO             | As `csv.dateFormat`, for strings that are not inside a list or an object.                                                             |
+| `json.timestampFormat` | ISO             | As `csv.timestampFormat`, for the same strings.                                                                                       |
+| `json.encoding`        | detected        | As `csv.encoding`.                                                                                                                    |
+| `parquet.columns`      | every column    | The columns to load, by their names in the file (case-sensitive), in this order.                                                      |
+| `timezone`             | `'UTC'`         | The time zone DuckDB works in. See below.                                                                                             |
 
 A value of the wrong type or out of range, or a key the reader does not
 know, rejects the load before the source is read, with `LoadError` code
@@ -429,6 +433,40 @@ To use a column that stayed text as dates, fix its values upstream, or add a
 [derived column](./derived-columns.md) such as `TRY_CAST(due AS DATE)`, which
 turns the values that do not convert into `null` deliberately. See
 [Troubleshooting §28](../troubleshooting.md#28-a-column-of-dates-loaded-as-text).
+
+### Dates in other forms
+
+`03/04/2024` is March 4 in one country and April 3 in another, so the loader
+takes such dates as dates only when the file itself says which they are:
+
+- **In a CSV**, a column loads as dates when one order of day, month and year
+  reads every row and no other order does. One `03/25/2024` settles the whole
+  column. In monthly data, all on the first, no row does, and the column stays
+  text. So does a month-first column whose first day above 12 comes after
+  about 2,000 rows: DuckDB has settled on day first by then. Two-digit years have three orders to tell
+  apart, as `14/02/24` may start with its year.
+- **In JSON**, they always stay text, inside lists and objects too.
+
+Say what the form is, and they load as dates:
+
+```ts
+await table.loadData(file, {
+  sourceOptions: { csv: { dateFormat: '%m/%d/%Y', timestampFormat: '%m/%d/%Y %I:%M %p' } },
+});
+```
+
+The formats are those of DuckDB's
+[`strptime`](https://duckdb.org/docs/stable/sql/functions/dateformat). Each
+applies to every column that it fits, from the first row to the last, blank
+values aside, and leaves the others as they would load without it: ISO dates
+still load as dates, and with a `dateFormat` alone, timestamps in an
+uncertain order still stay text. `dateFormat: '%Y%m%d'` also reads
+`20240304` in a CSV, which is a number otherwise. A `timestampFormat` with
+`%z` or `%Z` loads `TIMESTAMP WITH TIME ZONE`. A format DuckDB does not know
+rejects the load with `LOAD_INVALID_OPTIONS`.
+
+For a file with dates in two forms, add a derived column for the second, such
+as `CAST(try_strptime(due, '%d.%m.%Y') AS DATE)`.
 
 ## Nested and JSON columns
 

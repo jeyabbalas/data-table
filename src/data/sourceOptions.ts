@@ -31,6 +31,20 @@ export interface CSVSourceOptions {
    */
   nullValues?: readonly string[] | undefined;
   /**
+   * The form of the dates in the file, such as `'%m/%d/%Y'`, in the format
+   * specifiers of DuckDB's `strptime`. Every column whose values all fit it
+   * loads as DATE. Without it, dates such as `03/04/2024` load as DATE only
+   * if some row tells their day from their month, `03/25/2024`, and as text
+   * otherwise. ISO dates, `2024-03-04`, need no format.
+   */
+  dateFormat?: string | undefined;
+  /**
+   * The form of the timestamps in the file, such as `'%m/%d/%Y %I:%M %p'`,
+   * as `dateFormat`. They load as TIMESTAMP, or as TIMESTAMPTZ if the format
+   * reads their offset (`%z`) or zone (`%Z`).
+   */
+  timestampFormat?: string | undefined;
+  /**
    * The encoding the file is in, by any name `TextDecoder` knows, such as
    * `'windows-1252'`, `'shift_jis'` or `'utf-16le'`. A byte-order mark in
    * the file comes before it, and text passed as a string has none. Default:
@@ -58,6 +72,19 @@ export interface JSONSourceOptions {
    * deeper load as JSON text. Default: no limit.
    */
   maxDepth?: number | undefined;
+  /**
+   * The form of the dates in the file, such as `'%m/%d/%Y'`, in the format
+   * specifiers of DuckDB's `strptime`. Every column of strings that all fit
+   * it loads as DATE. Without it, only ISO dates do, `2024-03-04`. Dates in
+   * lists and objects stay text.
+   */
+  dateFormat?: string | undefined;
+  /**
+   * The form of the timestamps in the file, such as `'%m/%d/%Y %I:%M %p'`,
+   * as `dateFormat`. They load as TIMESTAMP, or as TIMESTAMPTZ if the format
+   * reads their offset (`%z`) or zone (`%Z`).
+   */
+  timestampFormat?: string | undefined;
   /**
    * The encoding the file is in, by any name `TextDecoder` knows, such as
    * `'windows-1252'`, `'shift_jis'` or `'utf-16le'`. A byte-order mark in
@@ -133,8 +160,17 @@ export const TIMEZONE_PATTERN = /^[A-Za-z0-9_/+-]+$/;
 
 const KEYS = {
   sourceOptions: ['timezone', 'csv', 'json', 'parquet'],
-  csv: ['delimiter', 'header', 'sampleSize', 'skip', 'nullValues', 'encoding'],
-  json: ['format', 'sampleSize', 'maxDepth', 'encoding'],
+  csv: [
+    'delimiter',
+    'header',
+    'sampleSize',
+    'skip',
+    'nullValues',
+    'dateFormat',
+    'timestampFormat',
+    'encoding',
+  ],
+  json: ['format', 'sampleSize', 'maxDepth', 'dateFormat', 'timestampFormat', 'encoding'],
   parquet: ['columns'],
 } as const;
 
@@ -198,6 +234,25 @@ function checkEncoding(value: unknown, option: string): void {
   throw invalid(option, "expected an encoding TextDecoder knows, such as 'windows-1252'", value);
 }
 
+/** Whether DuckDB can read the format is left to the worker. */
+function checkDateFormats(options: Record<string, unknown>, source: 'csv' | 'json'): void {
+  for (const key of ['dateFormat', 'timestampFormat']) {
+    const value = options[key];
+    if (value === undefined) continue;
+    if (typeof value !== 'string' || !value.includes('%') || value.includes('\0')) {
+      throw invalid(`${source}.${key}`, "expected a format such as '%m/%d/%Y'", value);
+    }
+  }
+  const time = /%-?[HIMSfgnpzZcX]/.exec(String(options['dateFormat'] ?? ''))?.[0];
+  if (time) {
+    throw invalid(
+      `${source}.dateFormat`,
+      `${time} reads a time of day, which a date does not have; use timestampFormat`,
+      options['dateFormat'],
+    );
+  }
+}
+
 function checkStrings(value: unknown, option: string, { unique }: { unique: boolean }): void {
   if (value === undefined) return;
   if (!Array.isArray(value) || value.length === 0) {
@@ -256,6 +311,7 @@ export function validateSourceOptions(options: unknown): void {
     checkCount(csv['sampleSize'], 'csv.sampleSize', { min: 1, allowAll: true });
     checkCount(csv['skip'], 'csv.skip', { min: 0 });
     checkEncoding(csv['encoding'], 'csv.encoding');
+    checkDateFormats(csv, 'csv');
     checkStrings(csv['nullValues'], 'csv.nullValues', { unique: false });
     if ((csv['nullValues'] as string[] | undefined)?.some((v) => v.includes('\0'))) {
       throw invalid('csv.nullValues', 'a value holds a NUL character', csv['nullValues']);
@@ -271,6 +327,7 @@ export function validateSourceOptions(options: unknown): void {
     checkCount(json['sampleSize'], 'json.sampleSize', { min: 1, allowAll: true });
     checkCount(json['maxDepth'], 'json.maxDepth', { min: 1 });
     checkEncoding(json['encoding'], 'json.encoding');
+    checkDateFormats(json, 'json');
   }
 
   const parquet = checkObject(top['parquet'], 'parquet', KEYS.parquet);

@@ -2,6 +2,7 @@
  * JSON data loader using DuckDB's native JSON parsing
  */
 
+import type { AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 import { generateTableName } from '../../core/tableNames';
 import { ROWID_COLUMN, type ColumnSchema } from '../../core/types';
 import { mapDuckDBType } from '../../data/SchemaDetector';
@@ -19,6 +20,7 @@ import {
   sqlString,
   type LoaderContext,
 } from './common';
+import { checkDateFormats, columnsInFormats } from './dates';
 import { textBytes } from './textSource';
 import type { LoadResult, JSONLoadOptions } from './types';
 
@@ -60,7 +62,69 @@ function suitsEveryRow(
  * Options of `read_json` under which dates and timestamps stay text, inside
  * lists and objects too: no value fits these formats.
  */
-const DATES_AS_TEXT = ["dateformat = '\\u0001'", "timestampformat = '\\u0001'"];
+const DATES_AS_TEXT = ["dateformat = '\u0001'", "timestampformat = '\u0001'"];
+
+/**
+ * A date in a form DuckDB guesses at, as an RE2 pattern for a value's JSON:
+ * `03-04-2024` or `15-03-24`, with or without a time. The order of its parts
+ * is never certain, as DuckDB reads each value in the first order that fits
+ * it: April 3, and March 25 for the `03-25-2024` beside it.
+ */
+const GUESSED_DATE = '"\\s*\\d{1,2}-\\d{1,2}-\\d+[ :\\dAPM]*"([,}\\]]|$)';
+
+/**
+ * Whether a file may hold a {@link GUESSED_DATE}: a quick look at the bytes,
+ * which spares nearly every file the query that finds its column.
+ */
+function mayGuessDates(bytes: Uint8Array): boolean {
+  const digit = (i: number): boolean => bytes[i]! >= 0x30 && bytes[i]! <= 0x39;
+  for (let dash = bytes.indexOf(0x2d); dash !== -1; dash = bytes.indexOf(0x2d, dash + 1)) {
+    // One or two digits after a quote or a space,
+    if (!digit(dash - 1)) continue;
+    const before = bytes[digit(dash - 2) ? dash - 3 : dash - 2];
+    if (before !== 0x22 && before !== 0x20) continue;
+    // and one or two more before another dash and a digit.
+    if (!digit(dash + 1)) continue;
+    const second = digit(dash + 2) ? dash + 3 : dash + 2;
+    if (bytes[second] === 0x2d && digit(second + 1)) return true;
+  }
+  return false;
+}
+
+/** The columns of `text`, out of those named, that hold a {@link GUESSED_DATE}. */
+async function guessedDates(
+  conn: AsyncDuckDBConnection,
+  text: string,
+  names: readonly string[],
+): Promise<string[]> {
+  const result = await conn.query(
+    `SELECT ${names
+      .map(
+        (name, i) =>
+          `bool_or(regexp_matches(CAST(to_json(${quoteIdentifier(name)}) AS VARCHAR), '${GUESSED_DATE}')) AS "${i}"`,
+      )
+      .join(', ')} FROM ${text}`,
+  );
+  const found = result.toArray()[0]?.toJSON() as Record<string, unknown> | undefined;
+  return names.filter((_, i) => found?.[String(i)] === true);
+}
+
+/**
+ * SQL for a read of a file, with the columns in `replaced` taken from a
+ * second read of it: by the SQL given for each, and row by row, as every read
+ * lists the rows in the order of the file.
+ */
+function withColumnsOf(
+  source: string,
+  second: string,
+  replaced: ReadonlyMap<string, string>,
+): string {
+  if (replaced.size === 0) return source;
+  const names = Array.from(replaced.keys(), quoteIdentifier);
+  const columns = Array.from(replaced, ([name, sql]) => `${sql} AS ${quoteIdentifier(name)}`);
+  return `(SELECT a.* REPLACE (${names.map((name) => `b.${name} AS ${name}`).join(', ')})
+    FROM ${source} a POSITIONAL JOIN (SELECT ${columns.join(', ')} FROM ${second}) b)`;
+}
 
 /**
  * Load JSON data into a DuckDB table
@@ -91,6 +155,9 @@ export async function loadJSON(
 
   // Detect format if not specified
   const format = options.format || (isNDJSON(bytes) ? 'ndjson' : 'array');
+
+  // Before DuckDB takes the bytes over.
+  const mayGuess = mayGuessDates(bytes);
 
   // Register file with DuckDB's virtual filesystem
   const fileName = sourceFileName('json');
@@ -130,6 +197,8 @@ export async function loadJSON(
       jsonOptions.push(`maximum_depth = ${n}`);
     }
 
+    await checkDateFormats(conn, 'json', options);
+
     // DuckDB types a column by the first 20,480 objects by itself, casts what
     // comes later to that type, and drops a key it has not seen. So look at
     // every object too, and if that changes a column, read them all before
@@ -159,20 +228,37 @@ export async function loadJSON(
     // Always cast __rowid__ to BIGINT — see the matching note in csv.ts for
     // the rationale (single typed-array shape on read, symmetry across
     // loaders), and for a source's "__RowID__".
+    // Read again as text: the columns that hold a date whose order is not
+    // certain, and those that a format of the app's fits.
+    const isDated = (row: Record<string, unknown>): boolean =>
+      /\b(DATE|TIME)/.test(String(row['column_type']));
+    const dated = source.rows.filter(isDated).map((row) => String(row['column_name']));
+    const text = source.bare(read([...sample, ...DATES_AS_TEXT]));
+    const replaced = new Map<string, string>();
+    if (mayGuess && dated.length > 0) {
+      for (const name of await guessedDates(conn, text, dated)) {
+        replaced.set(name, quoteIdentifier(name));
+      }
+    }
+    const strings = source.rows
+      .filter((row) => /^(VARCHAR|DATE|TIMESTAMP.*)$/.test(String(row['column_type'])))
+      .map((row) => String(row['column_name']));
+    for (const [name, sql] of await columnsInFormats(conn, text, strings, options)) {
+      replaced.set(name, sql);
+    }
+
     const create = (relation: string) =>
       conn.query(
         `CREATE OR REPLACE TABLE ${tbl} AS SELECT CAST(row_number() OVER () - 1 AS BIGINT) AS ${quoteIdentifier(ROWID_COLUMN)}, * FROM ${relation}`,
       );
     try {
-      await create(source.relation);
+      await create(withColumnsOf(source.relation, text, replaced));
     } catch (err) {
       // DuckDB can guess a type for a column of dates that it then cannot
       // read, as for a date followed by a timestamp. Read them as text.
-      if (!source.rows.some((row) => /\b(DATE|TIME)/.test(String(row['column_type'])))) {
-        throw wrapReservedColumnError(err);
-      }
+      if (dated.length === 0) throw wrapReservedColumnError(err);
       try {
-        await create((await describeSource(conn, read([...sample, ...DATES_AS_TEXT]))).relation);
+        await create(withColumnsOf(text, text, replaced));
       } catch {
         throw wrapReservedColumnError(err);
       }

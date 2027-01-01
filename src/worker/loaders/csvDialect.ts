@@ -9,7 +9,8 @@
  */
 
 import type { AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
-import { quoteIdentifier, sqlString } from './common';
+import { sqlString } from './common';
+import type { DatedColumn } from './dates';
 
 /** How one file is read, as `sniff_csv` finds it. */
 export interface CSVDialect {
@@ -116,42 +117,29 @@ export function readCSV(
   ].join(', ')})`;
 }
 
-/** An offset from UTC other than zero after a time of day: `14:30:00+05:30`, `14:30-08`. */
-const OFFSET = ':\\d{2}(\\.\\d+)?\\s*[-+][\\d:]*[1-9]';
-
-/**
- * Make text of the columns whose dates DuckDB would change as it reads them.
- *
- * It picks a type by the first 2,048 rows and then asks of the others only
- * that they cast to it, and a cast to TIMESTAMP drops a UTC offset. As text,
- * the column converts after the load, if all of it does without a loss.
- *
- * @param options - Options of `read_csv` that `dialect` does not hold.
- */
-export async function settleDates(
-  conn: AsyncDuckDBConnection,
+/** SQL that reads a file as `dialect` says, with every column as text. */
+export function readCSVAsText(
   fileName: string,
   dialect: CSVDialect,
   options: readonly string[],
-): Promise<CSVDialect> {
-  const text = readCSV(
-    fileName,
-    { ...dialect, columns: dialect.columns.map(({ name }) => ({ name, type: 'VARCHAR' })) },
-    options,
-  );
-  const stamps = dialect.columns.filter((c) => c.type === 'TIMESTAMP');
-  if (stamps.length === 0) return dialect;
-  const found = await conn.query(
-    `SELECT ${stamps
-      .map((c, i) => `bool_or(regexp_matches(${quoteIdentifier(c.name)}, '${OFFSET}')) AS "${i}"`)
-      .join(', ')} FROM ${text}`,
-  );
-  const zoned = found.toArray()[0]?.toJSON() as Record<string, unknown> | undefined;
-  const changed = new Set(stamps.filter((_, i) => zoned?.[String(i)] === true));
-  return {
-    ...dialect,
-    columns: dialect.columns.map((c) => (changed.has(c) ? { ...c, type: 'VARCHAR' } : c)),
+): string {
+  const columns = dialect.columns.map(({ name }) => ({ name, type: 'VARCHAR' }));
+  return readCSV(fileName, { ...dialect, columns }, options);
+}
+
+/**
+ * The columns that `dialect` reads as dates or timestamps, and the format of
+ * each.
+ */
+export function datedColumns(dialect: CSVDialect): DatedColumn[] {
+  const formats: Record<string, string | null> = {
+    DATE: dialect.dateFormat,
+    TIMESTAMP: dialect.timestampFormat,
+    'TIMESTAMP WITH TIME ZONE': null,
   };
+  return dialect.columns.flatMap(({ name, type }) =>
+    type in formats ? [{ name, type, format: formats[type]! }] : [],
+  );
 }
 
 /**

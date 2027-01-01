@@ -122,11 +122,17 @@ export async function setSessionTimeZone(
  * that comes twice.
  *
  * @param source - SQL for the source, such as `read_parquet('…')`.
+ * @returns Its `DESCRIBE` rows, the relation, and `bare`, which gives another
+ *   read of the same columns the same names.
  */
 export async function describeSource(
   conn: AsyncDuckDBConnection,
   source: string,
-): Promise<{ relation: string; rows: Record<string, unknown>[] }> {
+): Promise<{
+  relation: string;
+  rows: Record<string, unknown>[];
+  bare: (source: string) => string;
+}> {
   const result = await conn.query(
     `SELECT *, starts_with(column_name, chr(65279)) AS marked FROM (DESCRIBE SELECT * FROM ${source})`,
   );
@@ -144,9 +150,9 @@ export async function describeSource(
     row['column_name'] = name;
     renames.push(`${quoteIdentifier(inFile)} AS ${quoteIdentifier(name)}`);
   });
-  const relation =
-    renames.length > 0 ? `(SELECT * RENAME (${renames.join(', ')}) FROM ${source})` : source;
-  return { relation, rows };
+  const bare = (read: string): string =>
+    renames.length > 0 ? `(SELECT * RENAME (${renames.join(', ')}) FROM ${read})` : read;
+  return { relation: bare(source), rows, bare };
 }
 
 /**

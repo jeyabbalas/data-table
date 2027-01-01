@@ -76,10 +76,8 @@ describe('neutralizeFormulaPrefix — CSV-injection prefixes', () => {
   });
 
   it('prepends a single quote to a cell starting with `-` (catches negative-number-like strings)', () => {
-    // Genuine negative numbers stored as strings get escaped too — documents
-    // the trade-off. (Numeric `-1` cells go through formatCellValue → "-1"
-    // which IS escaped here. Consumers who need un-escaped negative numbers
-    // in CSV should pre-format their cells outside the export pipeline.)
+    // Text that reads as a negative number gets escaped too. A cell of a
+    // number column does not: `rowToCSVLine` writes it without this step.
     expect(neutralizeFormulaPrefix('-1')).toBe("'-1");
     expect(neutralizeFormulaPrefix('-1+CMD()')).toBe("'-1+CMD()");
   });
@@ -186,6 +184,53 @@ describe('formatCellValue', () => {
 
   it('should format negative numbers', () => {
     expect(formatCellValue(-42, '')).toBe('-42');
+  });
+});
+
+// =========================================
+// Numbers and the formula guard
+// =========================================
+
+describe('rowToCSVLine: numbers, and the text for NULL', () => {
+  const field = (value: unknown, delimiter = ',', nullValue = ''): string =>
+    rowToCSVLine({ v: value }, ['v'], delimiter, nullValue);
+
+  it('writes a negative number as the number, without an apostrophe', () => {
+    expect(field(-5)).toBe('-5');
+    expect(field(-16.5)).toBe('-16.5');
+    expect(field(-1.5e-7)).toBe('-1.5e-7');
+    expect(field(-9223372036854775808n)).toBe('-9223372036854775808');
+    expect(field(-16.5, '\t')).toBe('-16.5');
+  });
+
+  it('guards text, a number in a text cell included', () => {
+    expect(field('-16.5')).toBe("'-16.5");
+    expect(field('=1+2')).toBe("'=1+2");
+    expect(field('-5 days')).toBe("'-5 days");
+  });
+
+  it('guards -Infinity, which a spreadsheet does not read as a number', () => {
+    expect(field(-Infinity)).toBe("'-Infinity");
+    expect(field(Infinity)).toBe('Infinity');
+    expect(field(NaN)).toBe('NaN');
+  });
+
+  it('quotes a number that holds the delimiter', () => {
+    expect(field(-16.5, '.')).toBe('"-16.5"');
+    expect(field(-16n, '-')).toBe('"-16"');
+  });
+
+  it('writes the text chosen for NULL as it is, quoted where it has to be', () => {
+    expect(field(null, ',', '-')).toBe('-');
+    expect(field(undefined, ',', '-')).toBe('-');
+    expect(field(null, ',', '=NA()')).toBe('=NA()');
+    expect(field(null, ',', '-,-')).toBe('"-,-"');
+    // The same text as a value of the data is guarded.
+    expect(field('-', ',', '-')).toBe("'-");
+  });
+
+  it("writes a nested column's NULL the same way", () => {
+    expect(rowToCSVLine({ v: null }, ['v'], ',', '-', new Set(['v']))).toBe('-');
   });
 });
 
@@ -910,7 +955,7 @@ describe('rowToCSVLine — nested values as standard JSON', () => {
   it('writes other columns as before: text, a JSON column, a negative number', () => {
     const row = { s: '[1,NaN]', j: '{"x":NaN}', neg: -5, n: '[NaN]' };
     expect(rowToCSVLine(row, ['s', 'j', 'neg', 'n'], ',', '', nested)).toBe(
-      `"[1,NaN]","{""x"":NaN}",'-5,[null]`,
+      `"[1,NaN]","{""x"":NaN}",-5,[null]`,
     );
     // Without jsonColumns, a nested column's text is written as any text.
     expect(rowToCSVLine({ n: '[NaN]' }, ['n'], ',', '')).toBe('[NaN]');

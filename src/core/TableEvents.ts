@@ -70,12 +70,14 @@ export type TableEvents = {
   /**
    * General error event. Fired for the typed errors of the running table:
    * load failures (also `loadError`), a worker that failed, persistence
-   * writes, visualizations, stats panels, listeners that threw.
+   * writes, visualizations, stats panels, downloads and copies of the export
+   * dialog, listeners that threw.
    * `source` discriminates which subsystem produced the error. Nothing emits
-   * the sources `'export'`, `'sql-validation'` and `'derived-column'`: export
-   * helpers reject, `actions.validateSQLFilter` resolves
-   * `{ valid: false, error }`, and adding, updating or replacing a derived
-   * column resolves `{ success: false, error }`.
+   * the sources `'sql-validation'` and `'derived-column'`:
+   * `actions.validateSQLFilter` resolves `{ valid: false, error }`, and
+   * adding, updating or replacing a derived column resolves
+   * `{ success: false, error }`. An export helper your app calls rejects, and
+   * emits nothing.
    *
    * @example
    * table.on('error', ({ error, source }) => {

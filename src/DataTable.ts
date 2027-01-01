@@ -1555,6 +1555,7 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
         // The filtered rows an annotated filter keeps, as the annotations
         // in the store say.
         beforeExport: (signal) => actions.ensureFiltersFresh(signal),
+        onError: (error) => emitError({ error, source: 'export' }),
       });
     }
     tableContainer.mountOverPage(exportDialog.getElement());

@@ -1,6 +1,6 @@
 /**
  * How CSV and JSON exports read each column, and that Parquet export reads
- * every column as it is.
+ * an INTERVAL and a TIME WITH TIME ZONE as text and the others as they are.
  *
  * A nested column (LIST, ARRAY, STRUCT, MAP, UNION, VARIANT) is read as its
  * exact JSON text (`jsonValueSQL`), and dates, times, INTERVAL, BLOB, BIT,
@@ -345,8 +345,10 @@ describe('projections in the export query builders', () => {
   });
 });
 
-describe('buildParquetQuery reads nested columns and dates natively', () => {
+describe('buildParquetQuery reads nested columns and dates natively, an interval as text', () => {
   const columns = ['id', 'tags', 'point', 'v', 'span', 'bytes', 'day', 'at'];
+  const selected =
+    'SELECT "id", "tags", "point", "v", CAST("span" AS VARCHAR) AS "span", "bytes", "day", "at" FROM "t"';
 
   function context(overrides: Partial<ExportContext> = {}): ExportContext {
     return {
@@ -366,21 +368,21 @@ describe('buildParquetQuery reads nested columns and dates natively', () => {
     ['selected', new Set<number>()],
     ['selected', new Set([3, 4, 5])],
     ['selected', new Set([0, 7])],
-  ] as const)('scope %s, selection %o: no projection', (scope, selectedRows) => {
+  ] as const)('scope %s, selection %o: no other projection', (scope, selectedRows) => {
     const sql = buildParquetQuery(
       't',
       columns,
       { scope, columns: 'all' },
       context({ selectedRows: new Set(selectedRows) }),
     );
-    expect(sql).toContain('SELECT "id", "tags", "point", "v", "span", "bytes", "day", "at"');
+    expect(sql).toContain(selected);
     expect(sql).not.toContain('to_json');
-    expect(sql).not.toContain('AS VARCHAR');
+    expect(sql.match(/AS VARCHAR/g)).toHaveLength(1);
     expect(sql).not.toContain('make_timestamp');
     expect(sql).not.toContain('create_sort_key');
   });
 
-  it('numbers selected rows sorted by a VARIANT by its sort key, reading every column as it is', () => {
+  it('numbers selected rows sorted by a VARIANT by its sort key, and reads that as it is', () => {
     const sql = buildParquetQuery(
       't',
       columns,
@@ -390,9 +392,7 @@ describe('buildParquetQuery reads nested columns and dates natively', () => {
     expect(sql).toContain(
       'ROW_NUMBER() OVER(ORDER BY create_sort_key("t"."v", \'DESC NULLS LAST\'), "t"."__rowid__" ASC)',
     );
-    expect(sql).toContain(
-      'SELECT "id", "tags", "point", "v", "span", "bytes", "day", "at" FROM "t" WHERE',
-    );
+    expect(sql).toContain(`${selected} WHERE`);
     expect(sql).not.toContain('to_json');
   });
 });

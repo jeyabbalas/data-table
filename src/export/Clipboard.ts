@@ -10,7 +10,7 @@ import { ExportError } from '../core/errors';
 import type { TableState } from '../core/State';
 import type { WorkerBridge } from '../data/WorkerBridge';
 import { escapeCSVField, exportToCSV } from './CSVExport';
-import { resolveColumns, type ExportContext } from './ExportQuery';
+import { exportContextOf, resolveColumns } from './ExportQuery';
 
 /**
  * Copy a string to the clipboard.
@@ -143,8 +143,9 @@ class NothingToCopy extends Error {}
  *   copy; an index past the view's last row copies nothing
  * @param state  - Reactive table state (signals are read, not mutated)
  * @param bridge - WorkerBridge for querying DuckDB
- * @throws ExportError - `NO_TABLE_LOADED`, or `CLIPBOARD_UNAVAILABLE` as
- *   {@link copyToClipboard} throws it
+ * @throws ExportError - `NO_TABLE_LOADED`, `EXPORT_DATA_CHANGED` when the
+ *   data changed while the rows were being read, or `CLIPBOARD_UNAVAILABLE`
+ *   as {@link copyToClipboard} throws it
  */
 export async function copyRowsToClipboard(
   rows: number[],
@@ -158,14 +159,7 @@ export async function copyRowsToClipboard(
     throw new ExportError('No table loaded', { code: 'NO_TABLE_LOADED' });
   }
 
-  const context: ExportContext = {
-    bridge,
-    filters: state.filters.get(),
-    sortColumns: state.sortColumns.get(),
-    selectedRows: new Set(rows),
-    columnOrder: state.columnOrder.get(),
-    schema: state.schema.get(),
-  };
+  const context = exportContextOf(state, bridge, new Set(rows));
 
   // What the grid shows, of the columns the schema has: between a schema
   // write and the `visibleColumns` write after it (a derived rename, a

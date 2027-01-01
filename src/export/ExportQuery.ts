@@ -8,12 +8,16 @@
  * Arrow returns (see {@link exportColumnRead}): nested values as exact
  * JSON, dates, times and a few other scalars as DuckDB's text (a TIMESTAMP
  * WITH TIME ZONE in UTC), and a DECIMAL as the double nearest its value.
- * Parquet export reads every column as it is, since a Parquet file holds
- * nested values and dates natively.
+ * Parquet export reads a column as it is, since a Parquet file holds nested
+ * values and dates natively, but for the few types it holds only in part (see
+ * `buildParquetQuery`).
  */
 
+import { watchDataChanges } from '../core/dataChanges';
 import { dataTypeOf, holdsVariant, parseDuckDBType, type DuckDBTypeNode } from '../core/duckdbType';
+import { ExportError, QueryError } from '../core/errors';
 import { sortDirectionSQL } from '../core/sortDirection';
+import type { TableState } from '../core/State';
 import { ROWID_COLUMN, type ColumnSchema, type Filter, type SortColumn } from '../core/types';
 import { jsonValueSQL } from '../data/valueSql';
 import type { WorkerBridge } from '../data/WorkerBridge';
@@ -31,6 +35,31 @@ export interface ExportContext {
    * view of derived columns, whose rows a Parquet export has to sort.
    */
   schema: ColumnSchema[];
+  /**
+   * Whether the table may have changed since the export began. The exports
+   * that read a `TableState` set it ({@link exportContextOf}); one given
+   * plain values cannot know.
+   *
+   * @internal
+   */
+  dataChanged?: (() => boolean) | undefined;
+}
+
+/** What an export of the table `state` shows reads, as it is at this call. */
+export function exportContextOf(
+  state: TableState,
+  bridge: WorkerBridge,
+  selectedRows: Set<number> = state.selectedRows.get(),
+): ExportContext {
+  return {
+    bridge,
+    filters: state.filters.get(),
+    sortColumns: state.sortColumns.get(),
+    selectedRows,
+    columnOrder: state.columnOrder.get(),
+    schema: state.schema.get(),
+    dataChanged: watchDataChanges(state),
+  };
 }
 
 /** Number of rows to fetch per query batch */
@@ -284,10 +313,11 @@ export function exportTimestampColumns(
 
 /**
  * The select list for `columns`. Without `schema`, every column is read as
- * it is (the Parquet path, and callers from before projections existed).
+ * it is (callers from before projections existed).
  * With it, each column is read as {@link exportColumnRead} says, under its
  * own name: `CAST(to_json("tags") AS VARCHAR) AS "tags"`. A column the
- * schema does not know is read as it is.
+ * schema does not know is read as it is: a Parquet export gives the columns
+ * it writes as text alone.
  */
 function selectList(
   columns: readonly string[],
@@ -618,6 +648,37 @@ export async function fetchAllRows(
   }
 }
 
+/**
+ * A reader of an export's batches, one query each. They are of one table, or
+ * the export stops: a load and a derived column's change leave the name with
+ * other rows. The first batch alone is of one table whatever changes, so an
+ * export of one batch stops only when that change made its query fail.
+ */
+function batchReader(
+  context: ExportContext,
+  signal: AbortSignal | undefined,
+): (sql: string) => Promise<RowData[]> {
+  const stopped = (cause?: unknown): ExportError =>
+    new ExportError('The data changed while it was being exported. Export it again.', {
+      code: 'EXPORT_DATA_CHANGED',
+      cause,
+    });
+  let batches = 0;
+
+  return async (sql) => {
+    let rows: RowData[];
+    try {
+      rows = await context.bridge.query<RowData>(sql, signal, EXPORT_QUERY_OPTIONS);
+    } catch (error) {
+      // A failed worker keeps its own error, which the table reports once.
+      const queryFailed = error instanceof QueryError && !signal?.aborted;
+      throw queryFailed && context.dataChanged?.() ? stopped(error) : error;
+    }
+    if (++batches > 1 && context.dataChanged?.()) throw stopped();
+    return rows;
+  };
+}
+
 async function fetchBatchedRows(
   tableName: string,
   columns: string[],
@@ -627,6 +688,7 @@ async function fetchBatchedRows(
   signal?: AbortSignal,
 ): Promise<void> {
   const filters = scope === 'filtered' ? context.filters : [];
+  const readBatch = batchReader(context, signal);
   let offset = 0;
 
   while (true) {
@@ -644,7 +706,7 @@ async function fetchBatchedRows(
       context.schema,
     );
 
-    const rows = await context.bridge.query<RowData>(sql, signal, EXPORT_QUERY_OPTIONS);
+    const rows = await readBatch(sql);
     if (rows.length > 0) {
       onBatch(rows);
     }
@@ -706,6 +768,7 @@ async function fetchSelectedRows(
 ): Promise<void> {
   const { filters, sortColumns, schema } = context;
   const positions = Array.from(context.selectedRows).sort((a, b) => a - b);
+  const readBatch = batchReader(context, signal);
 
   for (const batch of selectionBatches(positions)) {
     if (signal?.aborted) {
@@ -725,7 +788,7 @@ async function fetchSelectedRows(
             schema,
           );
 
-    const rows = await context.bridge.query<RowData>(sql, signal, EXPORT_QUERY_OPTIONS);
+    const rows = await readBatch(sql);
     if (rows.length > 0) {
       onBatch(rows);
     }

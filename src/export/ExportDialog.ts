@@ -18,7 +18,7 @@
  * dialog.open();
  */
 
-import { ExportError } from '../core/errors';
+import { DataTableError, ExportError } from '../core/errors';
 import { nextInstanceId } from '../core/instanceId';
 import { ModalHost } from '../core/ModalHost';
 import { effectiveRowCount, type TableState } from '../core/State';
@@ -33,6 +33,14 @@ export type ExportFormat = 'csv' | 'json' | 'parquet';
 export type ExportScope = 'all' | 'filtered' | 'selected';
 
 const FILENAME_STEM_MAX_LENGTH = 100;
+
+/**
+ * For how long after a click on Download, or on the Cancel it turns into, the
+ * button takes no other: the second click of a double click would cancel the
+ * export the first one started, or start again the one it cancelled. Half a
+ * second is what systems take for a double click by default.
+ */
+const DOUBLE_CLICK_MS = 500;
 
 /**
  * Sanitise a user-provided filename stem (no extension) for safe use as a
@@ -95,6 +103,13 @@ export interface ExportDialogOptions {
    * @internal
    */
   beforeExport?: ((signal: AbortSignal) => Promise<void>) | undefined;
+  /**
+   * Called with the error of each download or copy that failed, as the
+   * dialog shows it. Not for one the user cancelled.
+   *
+   * @internal
+   */
+  onError?: ((error: DataTableError) => void) | undefined;
 }
 
 /**
@@ -111,6 +126,7 @@ export class ExportDialog {
   private readonly colorSchemeSource?: HTMLElement | undefined;
   private readonly messages: Strings;
   private readonly beforeExport: ((signal: AbortSignal) => Promise<void>) | undefined;
+  private readonly onError: ((error: DataTableError) => void) | undefined;
 
   // Source file base name (without extension) for export filenames
   private sourceName: string | null = null;
@@ -118,6 +134,11 @@ export class ExportDialog {
   // Export execution
   private abortController: AbortController | null = null;
   private exporting = false;
+  /**
+   * When Download, or the Cancel it turns into, last did something, by
+   * `performance.now()`: see {@link DOUBLE_CLICK_MS}.
+   */
+  private lastClickAt = -Infinity;
 
   // Reactive subscriptions (created on open, cleaned on close)
   private unsubscribes: (() => void)[] = [];
@@ -157,6 +178,11 @@ export class ExportDialog {
   private systemColumnsSection!: HTMLElement;
   private systemColumnsCheckbox!: HTMLInputElement;
 
+  // Hidden-column opt-in (visible only when a column other than a system one
+  // is hidden in the grid).
+  private hiddenColumnsSection!: HTMLElement;
+  private hiddenColumnsCheckbox!: HTMLInputElement;
+
   // Modal infrastructure (focus trap, Escape, scroll lock, ARIA).
   private modalHost = new ModalHost();
 
@@ -174,6 +200,7 @@ export class ExportDialog {
     this.colorSchemeSource = options.colorSchemeSource;
     this.messages = options.messages ?? defaultStrings;
     this.beforeExport = options.beforeExport;
+    this.onError = options.onError;
     this.element = this.createElement();
   }
 
@@ -225,6 +252,7 @@ export class ExportDialog {
     body.appendChild(this.createFormatSection());
     body.appendChild(this.createScopeSection());
     body.appendChild(this.createSystemColumnsSection());
+    body.appendChild(this.createHiddenColumnsSection());
     body.appendChild(this.createCSVOptions());
     body.appendChild(this.createJSONOptions());
 
@@ -382,20 +410,61 @@ export class ExportDialog {
     return container;
   }
 
+  private createHiddenColumnsSection(): HTMLElement {
+    const container = document.createElement('div');
+    container.className = `${this.prefix}-export-field`;
+    // Hidden by default; `open()` reveals it only while a column is hidden.
+    container.style.display = 'none';
+
+    const label = document.createElement('label');
+    this.hiddenColumnsCheckbox = document.createElement('input');
+    this.hiddenColumnsCheckbox.type = 'checkbox';
+    this.hiddenColumnsCheckbox.checked = false;
+    label.appendChild(this.hiddenColumnsCheckbox);
+    label.appendChild(
+      document.createTextNode(` ${this.messages.export.includeHiddenColumnsLabel}`),
+    );
+
+    container.appendChild(label);
+    this.hiddenColumnsSection = container;
+    return container;
+  }
+
+  /** The names of the system columns, which only their own checkbox adds. */
+  private systemColumnNames(): string[] {
+    return this.state.schema
+      .get()
+      .filter((c) => c.system === true)
+      .map((c) => c.name);
+  }
+
+  /** Whether the grid hides a column that is not a system one. */
+  private hasHiddenColumns(): boolean {
+    const system = new Set(this.systemColumnNames());
+    const visible = new Set(this.state.visibleColumns.get());
+    return this.state.columnOrder.get().some((n) => !visible.has(n) && !system.has(n));
+  }
+
   /**
-   * Return the columns option to pass to exporters: 'all' when no system
-   * columns exist or the user has not opted in; otherwise an explicit array
-   * that prepends system columns to the default column order.
+   * Return the columns option to pass to exporters: the columns the grid
+   * shows, or every one when the user asks for the hidden ones too. System
+   * columns follow their own checkbox, whether the grid shows them or not,
+   * and go first. `'all'` when that is every column but the system ones.
    */
   private getColumnsForExport(): 'all' | string[] {
-    const schema = this.state.schema.get();
-    const systemNames = schema.filter((c) => c.system === true).map((c) => c.name);
-    if (systemNames.length === 0 || !this.systemColumnsCheckbox?.checked) {
-      return 'all';
-    }
-    const order = this.state.columnOrder.get();
-    const nonSystem = order.filter((n) => !systemNames.includes(n));
-    return [...systemNames, ...nonSystem];
+    const systemNames = this.systemColumnNames();
+    const withHidden = this.hiddenColumnsCheckbox.checked || !this.hasHiddenColumns();
+    const withSystem = systemNames.length > 0 && this.systemColumnsCheckbox.checked;
+    if (withHidden && !withSystem) return 'all';
+
+    const visible = this.state.visibleColumns.get();
+    const system = new Set(systemNames);
+    const columns = (withHidden ? this.state.columnOrder.get() : visible).filter(
+      (n) => !system.has(n),
+    );
+    if (withSystem) return [...systemNames, ...columns];
+    // Only system columns are left in the grid: write those, not an empty file.
+    return columns.length > 0 ? columns : [...visible];
   }
 
   private createCSVOptions(): HTMLElement {
@@ -600,6 +669,10 @@ export class ExportDialog {
     this.systemColumnsSection.style.display = hasSystem ? '' : 'none';
     this.systemColumnsCheckbox.checked = false;
 
+    // The same for the hidden columns: offered only while there are any.
+    this.hiddenColumnsSection.style.display = this.hasHiddenColumns() ? '' : 'none';
+    this.hiddenColumnsCheckbox.checked = false;
+
     // Clear any previous error
     this.errorEl.style.display = 'none';
     this.errorEl.textContent = '';
@@ -661,23 +734,29 @@ export class ExportDialog {
   // =========================================
 
   private async handleExport(): Promise<void> {
+    const now = performance.now();
+    if (now - this.lastClickAt < DOUBLE_CLICK_MS) return;
+
     if (this.exporting) {
       // Cancel in-flight export
+      this.lastClickAt = now;
       this.abortController?.abort();
       return;
     }
 
     const tableName = this.state.tableName.get();
     if (!tableName) return;
+    this.lastClickAt = now;
 
     const format = this.getFormat();
     const scope = this.getScope();
 
-    this.abortController = new AbortController();
+    const controller = new AbortController();
+    const { signal } = controller;
+    this.abortController = controller;
     this.setExportingState(true);
 
     try {
-      const signal = this.abortController.signal;
       await this.prepareRows(scope, signal);
 
       const columns = this.getColumnsForExport();
@@ -734,16 +813,9 @@ export class ExportDialog {
       // Auto-close on successful download
       this.close();
     } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') {
-        // Silently reset on cancel
-      } else {
-        this.showError(
-          error instanceof Error ? error.message : this.messages.export.exportFailedFallback,
-        );
-      }
+      this.exportFailed(error, signal, this.messages.export.exportFailedFallback);
     } finally {
-      this.abortController = null;
-      this.setExportingState(false);
+      this.exportEnded(controller);
     }
   }
 
@@ -758,33 +830,53 @@ export class ExportDialog {
 
     const scope = this.getScope();
 
-    this.abortController = new AbortController();
+    const controller = new AbortController();
+    const { signal } = controller;
+    this.abortController = controller;
     this.setExportingState(true);
 
     try {
       // The write starts now, while the click is being handled.
-      await writeWhenRead(this.readForCopy(format, scope, this.abortController.signal));
+      await writeWhenRead(this.readForCopy(format, scope, signal));
       this.showCopiedFeedback();
     } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') {
-        // Silently reset on cancel
-      } else {
+      this.exportFailed(error, signal, this.messages.export.copyFailedFallback);
+    } finally {
+      this.exportEnded(controller);
+    }
+  }
+
+  /**
+   * Show why a download or a copy failed, and report it. One that was
+   * cancelled ends without a word, whatever it rejects with: the bridge
+   * rejects with a `QueryError`, not an `AbortError`.
+   */
+  private exportFailed(error: unknown, signal: AbortSignal, fallback: string): void {
+    if (signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) return;
+
+    let message = error instanceof Error ? error.message : fallback;
+    if (error instanceof ExportError) {
+      if (error.code === 'EXPORT_DATA_CHANGED') {
+        message = this.messages.export.dataChanged;
+      } else if (error.code === 'CLIPBOARD_UNAVAILABLE' && error.cause === undefined) {
         // Without a cause, the page has no clipboard, and no browser's words
         // for it that the user could read.
-        const noClipboard =
-          error instanceof ExportError &&
-          error.code === 'CLIPBOARD_UNAVAILABLE' &&
-          error.cause === undefined;
-        this.showError(
-          error instanceof Error && !noClipboard
-            ? error.message
-            : this.messages.export.copyFailedFallback,
-        );
+        message = fallback;
       }
-    } finally {
-      this.abortController = null;
-      this.setExportingState(false);
     }
+    this.showError(message);
+    this.onError?.(
+      error instanceof DataTableError
+        ? error
+        : new ExportError(message, { code: 'EXPORT_FAILED', cause: error }),
+    );
+  }
+
+  /** Put the buttons back, unless the dialog was closed, and may run another export by now. */
+  private exportEnded(controller: AbortController): void {
+    if (this.abortController !== controller) return;
+    this.abortController = null;
+    this.setExportingState(false);
   }
 
   /** The text the Copy button puts on the clipboard, by the options chosen. */
@@ -825,19 +917,12 @@ export class ExportDialog {
 
   /**
    * Before an export or a copy of the filtered rows, bring what the filters
-   * read up to date (`beforeExport`). Cancelled meanwhile, it fails as a
-   * cancelled export does, which shows no error. The selected rows are
-   * read as the view shows them: they are positions in it, which bringing
-   * it up to date could give to other rows.
+   * read up to date (`beforeExport`). The selected rows are read as the view
+   * shows them: they are positions in it, which bringing it up to date could
+   * give to other rows.
    */
   private async prepareRows(scope: ExportScope, signal: AbortSignal): Promise<void> {
-    if (scope !== 'filtered' || !this.beforeExport) return;
-    try {
-      await this.beforeExport(signal);
-    } catch (error) {
-      if (signal.aborted) throw new DOMException('Export aborted', 'AbortError');
-      throw error;
-    }
+    if (scope === 'filtered') await this.beforeExport?.(signal);
   }
 
   private getExportFilename(ext: string): string {
@@ -877,6 +962,7 @@ export class ExportDialog {
 
   private resetExportState(): void {
     this.exporting = false;
+    this.lastClickAt = -Infinity;
     this.exportBtn.textContent = this.messages.export.downloadButton;
     this.exportBtn.classList.remove(`${this.prefix}-export-btn--loading`);
     this.copyBtn.disabled = false;

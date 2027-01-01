@@ -5,6 +5,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ExportDialog } from '@/export/ExportDialog';
 import { createTableState, initializeColumnsFromSchema } from '@/core/State';
 import { StateActions } from '@/core/Actions';
+import { DataTableError, ExportError, QueryError } from '@/core/errors';
+import { defaultStrings, mergeStrings } from '@/core/Strings';
 import type { TableState } from '@/core/State';
 import type { ColumnSchema } from '@/core/types';
 
@@ -38,6 +40,12 @@ const testSchema: ColumnSchema[] = [
   { name: 'name', type: 'string', nullable: true, originalType: 'VARCHAR' },
   { name: 'price', type: 'float', nullable: true, originalType: 'DOUBLE' },
 ];
+
+/** Move the clock the dialog tells a double click by on, until mocks are restored. */
+function secondsLater(seconds: number): void {
+  const now = performance.now() + seconds * 1000;
+  vi.spyOn(performance, 'now').mockReturnValue(now);
+}
 
 // Mock URL.createObjectURL / revokeObjectURL
 const mockCreateObjectURL = vi.fn().mockReturnValue('blob:mock-url');
@@ -75,6 +83,7 @@ describe('ExportDialog', () => {
   afterEach(() => {
     dialog.destroy();
     document.body.innerHTML = '';
+    vi.mocked(performance.now).mockRestore?.();
   });
 
   // =========================================
@@ -979,6 +988,267 @@ describe('ExportDialog', () => {
   });
 
   // =========================================
+  // Hidden columns: left out, unless their checkbox is ticked
+  // =========================================
+
+  describe('hidden columns', () => {
+    const ROWID: ColumnSchema = {
+      name: '__rowid__',
+      type: 'integer',
+      nullable: false,
+      originalType: 'BIGINT',
+      system: true,
+    };
+
+    /** The checkbox whose label holds `text`, or `null` while the dialog does not offer it. */
+    const offered = (text: string): HTMLInputElement | null => {
+      const field = Array.from(
+        dialog.getElement().querySelectorAll<HTMLElement>('.dt-export-field'),
+      ).find((element) => element.textContent?.includes(text));
+      if (!field) throw new Error(`no field "${text}"`);
+      return field.style.display === 'none' ? null : field.querySelector('input');
+    };
+    const hiddenBox = () => offered('Include hidden columns');
+    const systemBox = () => offered('Include system columns');
+
+    /** Press a button of the open dialog, and return the `columns` the exporter was given. */
+    const columnsOf = async (
+      button: '.dt-export-btn' | '.dt-export-copy-btn',
+      exporter: unknown = exportFromState,
+    ): Promise<'all' | string[]> => {
+      const mock = exporter as ReturnType<typeof vi.fn>;
+      mock.mockClear();
+      (dialog.getElement().querySelector(button) as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(mock).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() =>
+        expect(dialog.getElement().querySelector('.dt-export-btn')!.textContent).toBe('Download'),
+      );
+      return (mock.mock.calls[0]![2] as { columns: 'all' | string[] }).columns;
+    };
+
+    beforeEach(() => {
+      initializeColumnsFromSchema(state, [ROWID, ...testSchema]);
+    });
+
+    it('stay out of every format and out of a copy', async () => {
+      actions.hideColumn('name');
+      for (const [format, exporter] of [
+        ['csv', exportFromState],
+        ['json', exportJSONFromState],
+        ['parquet', exportParquetFromState],
+      ] as const) {
+        dialog.open();
+        const radio = dialog
+          .getElement()
+          .querySelector(`input[value="${format}"]`) as HTMLInputElement;
+        radio.checked = true;
+        expect(await columnsOf('.dt-export-btn', exporter), format).toEqual(['id', 'price']);
+      }
+      dialog.open();
+      const csv = dialog.getElement().querySelector('input[value="csv"]') as HTMLInputElement;
+      csv.checked = true;
+      expect(await columnsOf('.dt-export-copy-btn')).toEqual(['id', 'price']);
+    });
+
+    it('come back in their places with the checkbox ticked', async () => {
+      actions.hideColumn('name');
+      dialog.open();
+      hiddenBox()!.checked = true;
+      expect(await columnsOf('.dt-export-btn')).toBe('all');
+    });
+
+    it('have a checkbox only while there are any, unticked each time the dialog opens', () => {
+      // `__rowid__` is hidden from the start, and is no hidden column.
+      dialog.open();
+      expect(hiddenBox()).toBeNull();
+      dialog.close();
+
+      actions.hideColumn('name');
+      dialog.open();
+      expect(hiddenBox()!.checked).toBe(false);
+      hiddenBox()!.checked = true;
+      dialog.close();
+      dialog.open();
+      expect(hiddenBox()!.checked).toBe(false);
+      dialog.close();
+
+      actions.showColumn('name');
+      dialog.open();
+      expect(hiddenBox()).toBeNull();
+    });
+
+    it('do not include the system columns, which follow their own checkbox', async () => {
+      actions.hideColumn('name');
+      dialog.open();
+      systemBox()!.checked = true;
+      expect(await columnsOf('.dt-export-btn')).toEqual(['__rowid__', 'id', 'price']);
+
+      dialog.open();
+      systemBox()!.checked = true;
+      hiddenBox()!.checked = true;
+      expect(await columnsOf('.dt-export-btn')).toEqual(['__rowid__', 'id', 'name', 'price']);
+
+      // Shown in the grid, `__rowid__` still waits for its checkbox.
+      actions.showColumn('__rowid__');
+      dialog.open();
+      expect(await columnsOf('.dt-export-btn')).toEqual(['id', 'price']);
+    });
+
+    it('leave __rowid__ in the file when the grid shows nothing else', async () => {
+      actions.showColumn('__rowid__');
+      for (const { name } of testSchema) actions.hideColumn(name);
+      dialog.open();
+      expect(await columnsOf('.dt-export-btn')).toEqual(['__rowid__']);
+    });
+
+    it('follow the order of the grid, pinned columns first', async () => {
+      actions.toggleColumnPin('price');
+      actions.hideColumn('id');
+      dialog.open();
+      expect(await columnsOf('.dt-export-btn')).toEqual(['price', 'name']);
+    });
+  });
+
+  // =========================================
+  // Cancelled, failed and double-clicked exports
+  // =========================================
+
+  describe('an export that is cancelled, fails or is clicked twice', () => {
+    let failures: DataTableError[];
+    let reporting: ExportDialog;
+
+    const button = (selector: string) =>
+      reporting.getElement().querySelector<HTMLButtonElement>(selector)!;
+    const downloadButton = () => button('.dt-export-btn');
+    const copyButton = () => button('.dt-export-copy-btn');
+    const shownError = () => {
+      const errorEl = reporting.getElement().querySelector<HTMLElement>('.dt-export-error')!;
+      return errorEl.style.display === 'none' ? null : errorEl.textContent;
+    };
+    const signals = () =>
+      vi.mocked(exportFromState).mock.calls.map(([, , , signal]) => signal as AbortSignal);
+
+    beforeEach(() => {
+      failures = [];
+      reporting = new ExportDialog(state, mockBridge, { onError: (error) => failures.push(error) });
+      document.body.appendChild(reporting.getElement());
+      // As the bridge ends a query whose signal is aborted.
+      vi.mocked(exportFromState).mockImplementation(
+        (_state, _bridge, _options, signal) =>
+          new Promise((_, reject) => {
+            signal!.addEventListener('abort', () =>
+              reject(new QueryError('Operation aborted', { code: 'QUERY_ABORTED' })),
+            );
+          }),
+      );
+      reporting.open();
+    });
+
+    afterEach(() => {
+      reporting.destroy();
+      vi.mocked(exportFromState).mockReset().mockResolvedValue('col1,col2\na,b\n');
+    });
+
+    it.each([
+      ['a download', downloadButton],
+      ['a copy', copyButton],
+    ])('ends %s that is cancelled without a word', async (_, start) => {
+      start().click();
+      await vi.waitFor(() => expect(signals()).toHaveLength(1));
+      secondsLater(1);
+      downloadButton().click(); // Cancel
+      expect(signals()[0]!.aborted).toBe(true);
+      await vi.waitFor(() => expect(downloadButton().textContent).toBe('Download'));
+      expect(shownError()).toBeNull();
+      expect(failures).toEqual([]);
+      expect(reporting.getIsOpen()).toBe(true);
+      expect(mockCreateObjectURL).not.toHaveBeenCalled();
+    });
+
+    it('takes the second click of a double click for no click on Cancel', async () => {
+      downloadButton().click();
+      downloadButton().click();
+      await vi.waitFor(() => expect(signals()).toHaveLength(1));
+      expect(signals()[0]!.aborted).toBe(false);
+      expect(downloadButton().textContent).toBe('Cancel');
+
+      secondsLater(1);
+      downloadButton().click();
+      expect(signals()[0]!.aborted).toBe(true);
+    });
+
+    it('nor for one on Download, which Cancel has become again', async () => {
+      downloadButton().click();
+      await vi.waitFor(() => expect(signals()).toHaveLength(1));
+      secondsLater(1);
+      downloadButton().click(); // Cancel
+      await vi.waitFor(() => expect(downloadButton().textContent).toBe('Download'));
+      downloadButton().click();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(signals()).toHaveLength(1);
+
+      secondsLater(2);
+      downloadButton().click();
+      await vi.waitFor(() => expect(signals()).toHaveLength(2));
+    });
+
+    it('takes a click on Download at once in a dialog opened again', async () => {
+      downloadButton().click();
+      await vi.waitFor(() => expect(signals()).toHaveLength(1));
+      reporting.close();
+      reporting.open();
+      downloadButton().click();
+      await vi.waitFor(() => expect(signals()).toHaveLength(2));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(signals().map((signal) => signal.aborted)).toEqual([true, false]);
+      expect(downloadButton().textContent).toBe('Cancel');
+      expect(failures).toEqual([]);
+    });
+
+    it.each([
+      ['a download', downloadButton],
+      ['a copy', copyButton],
+    ])('shows and reports %s that failed', async (_, start) => {
+      const error = new QueryError('Conversion Error: no', { code: 'QUERY_RUNTIME' });
+      vi.mocked(exportFromState).mockRejectedValueOnce(error);
+      start().click();
+      await vi.waitFor(() => expect(shownError()).toBe('Conversion Error: no'));
+      expect(failures).toEqual([error]);
+    });
+
+    it('reports an error without a type as an ExportError around it', async () => {
+      const cause = new RangeError('Invalid string length');
+      vi.mocked(exportFromState).mockRejectedValueOnce(cause);
+      downloadButton().click();
+      await vi.waitFor(() => expect(shownError()).toBe('Invalid string length'));
+      expect(failures).toHaveLength(1);
+      expect(failures[0]).toBeInstanceOf(ExportError);
+      expect(failures[0]).toMatchObject({
+        code: 'EXPORT_FAILED',
+        message: 'Invalid string length',
+        cause,
+      });
+    });
+
+    it("says in the app's language that the data changed", async () => {
+      reporting.destroy();
+      reporting = new ExportDialog(state, mockBridge, {
+        messages: mergeStrings(defaultStrings, { export: { dataChanged: 'Données modifiées' } }),
+        onError: (error) => failures.push(error),
+      });
+      document.body.appendChild(reporting.getElement());
+      reporting.open();
+      const error = new ExportError('The data changed', { code: 'EXPORT_DATA_CHANGED' });
+      vi.mocked(exportFromState).mockRejectedValue(error);
+      downloadButton().click();
+      await vi.waitFor(() => expect(shownError()).toBe('Données modifiées'));
+      copyButton().click();
+      await vi.waitFor(() => expect(failures).toEqual([error, error]));
+      expect(shownError()).toBe('Données modifiées');
+    });
+  });
+
+  // =========================================
   // beforeExport: what the filters read, brought up to date first
   // =========================================
 
@@ -1067,6 +1337,7 @@ describe('ExportDialog', () => {
       const button = download();
       await vi.waitFor(() => expect(beforeExport).toHaveBeenCalled());
       const [signal] = beforeExport.mock.calls[0]! as [AbortSignal];
+      secondsLater(1);
       button.click(); // Cancel
       expect(signal.aborted).toBe(true);
       ready.reject(new Error('Operation aborted'));

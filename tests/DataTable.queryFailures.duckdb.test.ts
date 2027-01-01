@@ -265,3 +265,29 @@ describe('a worker that failed', () => {
     expect(errors).toEqual([]);
   });
 });
+
+describe('an export that fails in the dialog', () => {
+  it('is one `error` event with `source: "export"`, and one that is cancelled none', async () => {
+    const { table, errors } = await mount();
+    table.actions.addRawSQLFilter(CAST);
+    await aWhile();
+    errors.length = 0;
+
+    table.openExportDialog();
+    const dialog = document.querySelector<HTMLElement>('.dt-export-dialog')!;
+    const download = dialog.querySelector<HTMLButtonElement>('.dt-export-btn')!;
+    dialog.querySelector<HTMLInputElement>('input[value="filtered"]')!.checked = true;
+    download.click();
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+    expect(errors[0]!.source).toBe('export');
+    expect(errors[0]!.error.message).toMatch(/Conversion Error: Could not convert string/);
+    expect(dialog.querySelector('.dt-export-error')!.textContent).toBe(errors[0]!.error.message);
+
+    // Escape ends the next one, which nobody has to be told of.
+    await aWhile();
+    download.click();
+    download.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await aWhile();
+    expect(errors).toHaveLength(1);
+  });
+});

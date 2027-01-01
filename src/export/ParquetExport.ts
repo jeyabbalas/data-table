@@ -5,8 +5,10 @@
  * entirely within the Web Worker. Returns the binary file as a Uint8Array.
  */
 
+import { isTimeWithTimeZone, parseDuckDBType } from '../core/duckdbType';
 import { ExportError } from '../core/errors';
 import type { TableState } from '../core/State';
+import type { ColumnSchema } from '../core/types';
 import type { WorkerBridge } from '../data/WorkerBridge';
 import {
   resolveColumns,
@@ -14,6 +16,7 @@ import {
   buildBaseQuery,
   buildSelectQuery,
   buildSelectedRowsQuery,
+  exportContextOf,
   readsInStoredOrder,
 } from './ExportQuery';
 import type { ExportContext } from './ExportQuery';
@@ -24,7 +27,12 @@ export type { ExportContext } from './ExportQuery';
 export interface ParquetExportOptions {
   /** Which rows to export */
   scope: 'all' | 'filtered' | 'selected';
-  /** Which columns to include */
+  /**
+   * Which columns to include: a list of names, in that order, or `'all'`,
+   * every column but the system ones (`__rowid__`), those hidden in the grid
+   * too. `state.visibleColumns.get()` lists what the grid shows, which the
+   * export dialog writes.
+   */
   columns: 'all' | string[];
 }
 
@@ -34,15 +42,32 @@ const DEFAULT_PARQUET_OPTIONS: ParquetExportOptions = {
 };
 
 /**
+ * Whether a Parquet export writes `column` as DuckDB's text, for want of a
+ * Parquet type that holds its values (DuckDB 1.5.4): an INTERVAL, of which
+ * one negative part fails the whole export and microseconds are lost, and a
+ * TIME WITH TIME ZONE, whose offset is lost: `12:34:56+05:30` comes back as
+ * `12:34:56+00`.
+ */
+function writtenAsText(column: ColumnSchema): boolean {
+  const node = parseDuckDBType(column.originalType ?? '');
+  // A type the parser could not read follows the library's type for it.
+  if (node.kind === 'unknown') return column.type === 'interval';
+  return (
+    (node.kind === 'scalar' && node.name === 'INTERVAL') || isTimeWithTimeZone(column.originalType)
+  );
+}
+
+/**
  * Build the SELECT query for the Parquet COPY command.
  *
  * Exported for testability — returns the inner SQL that will be wrapped
  * in `COPY (...) TO` by the worker.
  *
- * Every column is selected as it is: Parquet holds lists, structs and maps
- * natively, so no schema is passed to the builders, which would read nested
- * columns as JSON text for CSV and JSON exports. The schema goes only to
- * the numbering of selected rows that are not one run, to sort by a
+ * A column is selected as it is, since Parquet holds dates, lists, structs
+ * and maps natively, unless it is {@link writtenAsText}. The builders read
+ * the columns of the schema they are given as CSV and JSON exports do, those
+ * columns as text, so they are given these alone. The whole schema goes only
+ * to the numbering of selected rows that are not one run, to sort by a
  * VARIANT's sort key there (see `buildSelectedRowsQuery`).
  */
 export function buildParquetQuery(
@@ -52,6 +77,7 @@ export function buildParquetQuery(
   context: ExportContext,
 ): string {
   const filters = opts.scope === 'filtered' ? context.filters : [];
+  const asText = context.schema.filter(writtenAsText);
 
   if (opts.scope === 'selected') {
     if (context.selectedRows.size === 0) {
@@ -62,7 +88,7 @@ export function buildParquetQuery(
       // and `WHERE` must precede `ORDER BY` in SQL syntax. Append
       // `LIMIT 0` instead — the projection still determines the
       // Parquet schema and DuckDB short-circuits the scan.
-      return buildSelectQuery(tableName, columns, [], []) + ' LIMIT 0';
+      return buildSelectQuery(tableName, columns, [], [], asText) + ' LIMIT 0';
     }
 
     const sortedIndices = Array.from(context.selectedRows).sort((a, b) => a - b);
@@ -71,7 +97,7 @@ export function buildParquetQuery(
     if (contiguous) {
       const { start, length } = contiguous;
       if (readsInStoredOrder(context, context.filters)) {
-        const rows = buildSelectQuery(tableName, columns, context.filters, null);
+        const rows = buildSelectQuery(tableName, columns, context.filters, null, asText);
         return `${rows} LIMIT ${length} OFFSET ${start}`;
       }
       // Picked by rowid first: `ORDER BY … LIMIT` over complete rows holds
@@ -83,6 +109,7 @@ export function buildParquetQuery(
         context.sortColumns,
         length,
         start,
+        asText,
       );
     }
 
@@ -93,7 +120,7 @@ export function buildParquetQuery(
       context.filters,
       context.sortColumns,
       sortedIndices,
-      undefined,
+      asText,
       context.schema,
     );
   }
@@ -102,7 +129,7 @@ export function buildParquetQuery(
   // order already are not sorted: with the sort, 5 million rows of 24 columns
   // ran out of memory.
   const sort = readsInStoredOrder(context, filters) ? null : context.sortColumns;
-  return buildSelectQuery(tableName, columns, filters, sort);
+  return buildSelectQuery(tableName, columns, filters, sort, asText);
 }
 
 /**
@@ -156,14 +183,5 @@ export async function exportParquetFromState(
     throw new ExportError('No table loaded', { code: 'NO_TABLE_LOADED' });
   }
 
-  const context: ExportContext = {
-    bridge,
-    filters: state.filters.get(),
-    sortColumns: state.sortColumns.get(),
-    selectedRows: state.selectedRows.get(),
-    columnOrder: state.columnOrder.get(),
-    schema: state.schema.get(),
-  };
-
-  return exportToParquet(tableName, options ?? {}, context, signal);
+  return exportToParquet(tableName, options ?? {}, exportContextOf(state, bridge), signal);
 }

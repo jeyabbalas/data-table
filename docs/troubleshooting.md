@@ -75,6 +75,7 @@ Source: `src/core/errors.ts` + error sites across `src/`.
 | `CANVAS_UNAVAILABLE`                                                                                      | `ExportError`           | `HTMLCanvasElement` unavailable (e.g., headless browser without canvas).                                                                                                                                                                                                                                                                                                                                                                    | Skip the export, or use a server-side renderer.                                                                                                                                                                  |
 | `CLIPBOARD_UNAVAILABLE`                                                                                   | `ExportError`           | A copy did not reach the clipboard. With an `err.cause`, the browser refused the write and gives its reason there: no permission, too long after the click or key press, too much text. Without one, the page has no clipboard: it is served over plain `http://` from a host other than localhost. The table shows or announces "Copy failed" there and works otherwise.                                                                   | Fall back to the Download button in the export dialog.                                                                                                                                                           |
 | `EXPORT_FAILED`                                                                                           | `ExportError`           | Generic export pipeline failure (default code).                                                                                                                                                                                                                                                                                                                                                                                             | Inspect `error.message` and `error.cause` for the underlying issue.                                                                                                                                              |
+| `EXPORT_DATA_CHANGED`                                                                                     | `ExportError`           | The data changed while a CSV or JSON export, or a copy, was reading it: new data was loaded, or a derived column was replaced, renamed or removed. No file is written, as it would mix old and new rows. Export again.                                                                                                                                                                                                                      |
 | `SAVE_FAILED`                                                                                             | `PersistenceError`      | IndexedDB write failed (default code). With `details.record: 'annotations'`, only the annotations record failed to land: the session was saved, naming the annotations that landed before. `The serialized keys and/or value are too large`: the session record passes what the browser stores in one value (133 MB in Chromium), mostly the values of vector columns; reported once.                                                       | Surface a non-blocking message; the facade keeps running. Two in a row on the annotations record stop their saves until `clearSession()` or a reload. Too large: remove vector columns, clear the undo history.  |
 | `PERSISTENCE_QUOTA_EXCEEDED`                                                                              | `PersistenceError`      | IndexedDB rejected the save with `QuotaExceededError`. With `details.record: 'annotations'`, only the annotations record did not fit: the session was saved, naming the annotations that landed before.                                                                                                                                                                                                                                     | Trigger `table.clearSession()` or downsize the dataset; further saves are skipped until the quota frees up. Over the annotations record alone, only the annotations stop saving; the last to land stay.          |
 | `DESTROYED`                                                                                               | `DestroyedError`        | Public method called after `destroy()`, or async action resolved after `destroy()` and dropped its state mutation.                                                                                                                                                                                                                                                                                                                          | Guard async callbacks with `isDestroyed()`.                                                                                                                                                                      |
@@ -346,11 +347,13 @@ Prefer a per-instance `VisualizationRegistry` over mutating `defaultVisualizatio
 
 ---
 
-### 10. Exported files hold the hidden columns
+### 10. A hidden column is missing from an exported file
 
-Cause: the export dialog writes every column, the hidden ones too, in all three formats and in its Copy button, and it shows no list of them. Hiding a column does not keep its data out of a file you send on. (`Ctrl`/`Cmd`+`C` in the grid does copy the visible columns only.)
+Cause: the export dialog writes the columns the grid shows, in all three formats and with its Copy button, as `Ctrl`/`Cmd`+`C` in the grid does. (Up to 0.11 it wrote the hidden columns too, so a file from one of those versions can hold them.)
 
-Fix: name the columns yourself, with the export helpers of `/advanced`:
+Fix: tick **Include hidden columns**. The dialog offers the checkbox only while a column is hidden, and it is not ticked when the dialog opens. `__rowid__` is not one of these columns: **Include system columns** adds it.
+
+The export helpers of `/advanced` write what you ask for. With `columns: 'all'`, the default, that includes the hidden columns. To leave them out, name the columns:
 
 ```ts
 import { exportFromState } from '@jeyabbalas/data-table/advanced';
@@ -361,7 +364,9 @@ const csv = await exportFromState(table.state, table.bridge, {
 });
 ```
 
-`exportJSONFromState` and `exportParquetFromState` take `columns` the same way. To keep the dialog, and its hidden columns, away from your users, pass `exportDialog: false`.
+`exportJSONFromState` and `exportParquetFromState` take `columns` the same way.
+
+Hiding a column does not keep it from your users, who can show it again or tick the box. Leave such a column out of the data you load.
 
 ---
 

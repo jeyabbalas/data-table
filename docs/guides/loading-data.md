@@ -766,6 +766,20 @@ a VARIANT: select a VARIANT as `CAST(c AS JSON)`, and a type holding one
 
 ### Exporting
 
+- **Which columns.** The export dialog writes the columns the grid shows, in
+  their order, for a download and a copy. "Include hidden columns", offered
+  while there are any, adds the others, and "Include system columns" adds
+  `__rowid__`. The export functions of `/advanced` write every column but
+  `__rowid__`, hidden or not, or those you name in `columns`.
+- **One state of the data.** A CSV or JSON export, and a copy, read 10,000
+  rows at a time. When new data is loaded in between, or a derived column is
+  replaced, renamed, removed or undone, the export stops with an `ExportError`
+  coded `EXPORT_DATA_CHANGED`, rather than write old and new rows to one file;
+  export again. Adding a derived column does not stop it, nor do filters, the
+  sort and the selection, which an export takes as they are when it starts. A
+  Parquet file comes from one read. `exportToCSV` and `exportToJSON`, which
+  take plain values in place of `table.state`, cannot tell that the data
+  changed.
 - **CSV and the clipboard** write a nested value as standard JSON:
   `[56,3,91]`, `{"x":1.25,"tier":"bronze"}`, a MAP as an object in key
   order, a UNION as `{"tag":value}`. Every digit is kept, and `NaN` and
@@ -783,6 +797,12 @@ a VARIANT: select a VARIANT as `CAST(c AS JSON)`, and a type holding one
   values as DuckDB's text, a `DECIMAL` as the double nearest its value
   (`0.35`, not `0.35000000000000003`), and a JSON column's value as its
   text.
+- **Numbers and formulas.** CSV and the clipboard write a number as it is,
+  `-16.5`. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage
+  return gets an apostrophe in front, `'=1+2`, so that no spreadsheet runs it
+  as a formula. That includes values written as text, such as the interval
+  `'-5 days`, a negative `BIGNUM`, and `'-Infinity`. The text you choose for
+  NULL is written as it is.
 - **Dates and times** are ISO 8601 text, every digit kept and trailing zeros
   dropped. JSON writes `"2024-01-02"`, `"03:04:05.5"` and
   `"2024-01-02T03:04:05.123456"`; CSV and the clipboard put a space between
@@ -806,12 +826,19 @@ a VARIANT: select a VARIANT as `CAST(c AS JSON)`, and a type holding one
   takes a `TIMESTAMP` column holding `infinity` for a
   `TIMESTAMP WITH TIME ZONE`, and its JSON reader can read `infinity` as
   `1900-01-01`.
-- **Parquet** writes every column natively. A few types come back in part:
-  an ARRAY loads back as a LIST, a `HUGEINT` or `UHUGEINT` as a `DOUBLE`, an
-  `INTERVAL` to the millisecond, and an `ENUM` inside a struct or a `BIT`
-  inside a list as `VARCHAR`; a UNION or unnamed STRUCT column exports but
-  its file does not load again, and a VARIANT inside a list or struct does
-  not export.
+- **Parquet** writes numbers, dates, times and nested values natively. An
+  `INTERVAL` and a `TIME WITH TIME ZONE` column are DuckDB's text, `-1 day` and
+  `12:34:56+05:30`, since Parquet has no negative interval, no microseconds in
+  one, and no offset for a time. `CAST(c AS INTERVAL)` and `CAST(c AS TIMETZ)`
+  give the values back. Inside a list, struct or map they are native, so a
+  negative `INTERVAL` there fails the export, and a `TIME WITH TIME ZONE` loses
+  its offset. An `infinity` in a `TIMESTAMP_S` or `TIMESTAMP_MS` column fails
+  the export too: export a derived column `CAST(c AS TIMESTAMP)` in its place,
+  which keeps it. A few other types come back in part: an ARRAY loads back as a
+  LIST, a `HUGEINT` or `UHUGEINT` as a `DOUBLE`, and an `ENUM`, `BIT`, `BIGNUM`
+  or `TIME_NS` as `VARCHAR`, with the same text; a UNION or unnamed STRUCT
+  column exports but its file does not load again, and a VARIANT inside a list
+  or struct does not export.
 - **A type that holds a VARIANT** (`VARIANT[]`, `STRUCT(v VARIANT)`) is read
   through VARIANT, in every export and value read: a UNION inside it loses
   its tag and is its member's value, read as its JSON holds it, and CSV and

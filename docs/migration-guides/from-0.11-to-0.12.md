@@ -5,12 +5,13 @@
 > an uneven CSV. And it tells the app and the user of what used to fail in
 > silence: queries, filters that no longer run, and a browser that keeps no
 > sessions. A saved session no longer puts vector columns and annotations on
-> rows they were not made for.
+> rows they were not made for, and exported files hold what the table shows.
 > The first three do not affect an app that loads only Parquet files, nor one
 > whose files are even, hold ISO dates, and have columns of one kind
 > throughout. The next three affect an app that shows or reports every `error`
-> or `warning` event, and the last one an app with vector columns or
-> annotations whose data changes between visits.
+> or `warning` event, the seventh an app with vector columns or annotations
+> whose data changes between visits, and the last one whoever reads the files
+> that your users export.
 
 **Released:** with `0.12.0` — see the [CHANGELOG](../../CHANGELOG.md) for the date.
 **Affected versions:** from `v0.11.*`
@@ -39,9 +40,14 @@ These changes can break an integration:
 7. Vector columns, and annotations of rows and cells, do not come back from a
    saved session when the data has changed. A `warning` says so, and they come
    back with the data they belong to.
+8. Negative numbers in a CSV, and in copied rows, have no apostrophe. The
+   export dialog leaves hidden columns out. `INTERVAL` and
+   `TIME WITH TIME ZONE` columns are text in a Parquet file. An export stops
+   when the data changes while it runs.
 
-In the first three cases and the last the table held wrong values or too few,
-without a sign; in the others it showed no rows, or saved nothing, without one.
+In the first three cases and the last two the table, or the file, held wrong
+values, too few or too many, without a sign; in the others the table showed no
+rows, or saved nothing, without one.
 What is stored has the same form as before, with two more fields, which older
 versions ignore.
 
@@ -330,6 +336,66 @@ See [When the data has changed](../guides/session-persistence.md#when-the-data-h
 
 **Automated migration.** N/A.
 
+### 8. Exported files hold what the table shows
+
+**What changed.**
+
+- **Numbers.** CSV files, and rows copied with `Ctrl`/`Cmd` + `C`, the dialog
+  or `copyRowsToClipboard`, held `'-16.5` for `-16.5`. The apostrophe keeps a
+  spreadsheet from running a cell as a formula, which a number is not. Numbers
+  have none now, nor has the `nullValue` you choose. Text that starts with `=`,
+  `+`, `-` or `@` keeps it, and so do values written as text: `'-5 days`,
+  `'-Infinity`.
+- **Hidden columns.** The export dialog wrote them to every file and copy. It
+  writes the columns the grid shows now. Users who want the others tick
+  **Include hidden columns**, which the dialog offers while there are any.
+- **Parquet.** An `INTERVAL` or `TIME WITH TIME ZONE` column is text in the
+  file. One negative interval made the whole export fail, and a time lost its
+  offset.
+- **Data that changes meanwhile.** A CSV or JSON export, or a copy, that new
+  data or a changed derived column overtakes rejects with an `ExportError`
+  coded `EXPORT_DATA_CHANGED`. It put old and new rows in one file.
+- **Failures.** A download or a copy of the dialog that fails is an `error`
+  event with `source: 'export'` too. Cancel is no failure: it showed
+  "Operation aborted".
+
+**Who is affected.** Whoever reads the files: a script that removes the
+apostrophe from numbers, as the notes of `0.3.0` advised, has none to remove; one
+that expects a hidden column in a file from the dialog needs the box ticked; and
+one that reads an interval from a Parquet file has to cast it. An app that
+writes files itself, with `exportFromState` and its siblings, gets the hidden
+columns as before (`columns: 'all'`).
+
+**Why.** Every reader took such numbers for text, this library's own loader
+included. A user who hides a column with personal data, and sends the file on,
+does not see that it is in there.
+
+**Before**
+
+```ts
+const csv = await exportFromState(table.state, table.bridge);
+const amount = Number(cell.replace(/^'/, '')); // "'-16.5"
+```
+
+**After**
+
+```ts
+try {
+  const csv = await exportFromState(table.state, table.bridge);
+} catch (error) {
+  // New data arrived while the rows were being read: export again.
+  if (!(error instanceof ExportError && error.code === 'EXPORT_DATA_CHANGED')) throw error;
+}
+const amount = Number(cell); // "-16.5"
+```
+
+In SQL, `CAST(duration AS INTERVAL)` and `CAST(opens_at AS TIMETZ)` read the two
+types back from a Parquet file.
+
+See [Exporting](../guides/loading-data.md#exporting).
+
+**Automated migration.** N/A.
+
 ## Non-breaking but recommended
 
 - **Name the types a guess gets wrong.** A column of `F` still loads as
@@ -353,8 +419,11 @@ See [When the data has changed](../guides/session-persistence.md#when-the-data-h
       session brought it back.
 - [ ] A session store of your own keeps a second session, whose `tableName`
       starts with `__dt_held_back_`, beside the table's.
-- [ ] `messages.errors.rowsFailed` and `retryRows` translated, if you pass
-      `messages`.
+- [ ] `messages.errors.rowsFailed` and `retryRows`, and
+      `messages.export.includeHiddenColumnsLabel` and `dataChanged`,
+      translated, if you pass `messages`.
+- [ ] Scripts that read exported files handle numbers without an apostrophe,
+      and intervals as text in Parquet.
 - [ ] `npm run build` passes.
 - [ ] Manual smoke test: load a file of each kind your users load, and compare
       the column types and the number of rows.

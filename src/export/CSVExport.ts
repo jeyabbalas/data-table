@@ -17,8 +17,11 @@
  * TIMESTAMP is written in the form spreadsheets read; a TIMESTAMP WITH
  * TIME ZONE is in UTC and keeps its `Z` (`2024-01-02 03:04:05.5Z`), which
  * some spreadsheets show as text. `infinity` and BC dates
- * (`0044-03-15 (BC)`) are as DuckDB writes them, and the formula guard
- * writes `-infinity` as `'-infinity` (see {@link neutralizeFormulaPrefix}).
+ * (`0044-03-15 (BC)`) are as DuckDB writes them.
+ *
+ * Text that a spreadsheet could take for a formula gets an apostrophe in
+ * front (see {@link neutralizeFormulaPrefix}): `'=1+2`, `'-5 days`,
+ * `'-infinity`. A number does not: `-16.5`.
  *
  * @example
  * import { exportFromState } from '@jeyabbalas/data-table/advanced';
@@ -42,7 +45,7 @@ import { ExportError } from '../core/errors';
 import { toStandardJson } from '../core/jsonTree';
 import type { TableState } from '../core/State';
 import type { WorkerBridge } from '../data/WorkerBridge';
-import { resolveColumns, fetchAllRows, exportJsonColumns } from './ExportQuery';
+import { resolveColumns, fetchAllRows, exportContextOf, exportJsonColumns } from './ExportQuery';
 import type { ExportContext } from './ExportQuery';
 
 // Re-export shared types so existing consumers are unaffected
@@ -53,13 +56,18 @@ export { resolveColumns, isContiguousRange } from './ExportQuery';
 export interface ExportOptions {
   /** Which rows to export */
   scope: 'all' | 'filtered' | 'selected';
-  /** Which columns to include */
+  /**
+   * Which columns to include: a list of names, in that order, or `'all'`,
+   * every column but the system ones (`__rowid__`), those hidden in the grid
+   * too. `state.visibleColumns.get()` lists what the grid shows, which the
+   * export dialog writes.
+   */
   columns: 'all' | string[];
   /** Whether to include a header row */
   includeHeaders: boolean;
   /** Field delimiter character */
   delimiter: string;
-  /** String to use for NULL values */
+  /** Text to write for NULL values, as it is: no apostrophe goes in front of a `-` */
   nullValue: string;
 }
 
@@ -79,7 +87,8 @@ const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
  * Cells whose first character is one of these execute as a formula when the
  * CSV is opened in Excel, LibreOffice Calc, or Google Sheets — the OWASP
  * "CSV injection" / "formula injection" vector. We neutralise by prepending
- * a single quote so the spreadsheet treats the cell as text.
+ * a single quote so the spreadsheet treats the cell as text. Numbers are
+ * written without it: see {@link cellCSVField}.
  *
  * `\t` and `\r` are listed because Excel's CSV importer can interpret a
  * leading tab/CR as a continuation of a previous formula cell.
@@ -194,6 +203,27 @@ export function formatCellValue(value: unknown, nullValue: string): string {
 }
 
 /**
+ * The CSV field for a cell. Formula neutralization (see
+ * {@link neutralizeFormulaPrefix}) is for text that comes from the data. Two
+ * kinds of cells go without it:
+ *
+ * - A finite number, `-16.5`. Alone in its cell it is no formula, and with
+ *   the apostrophe every reader takes the column for text, this library's
+ *   own loader included. `-Infinity`, which no spreadsheet reads as a
+ *   number, is guarded.
+ * - A NULL. `nullValue` is the app's or the user's own text: `-`, not `'-`.
+ */
+function cellCSVField(value: unknown, delimiter: string, nullValue: string): string {
+  const text = formatCellValue(value, nullValue);
+  const safe =
+    value === null ||
+    value === undefined ||
+    typeof value === 'bigint' ||
+    (typeof value === 'number' && Number.isFinite(value));
+  return safe ? quoteCSVField(text, delimiter) : escapeCSVField(text, delimiter);
+}
+
+/**
  * Convert a single result row to a CSV line.
  *
  * @param jsonColumns - Columns whose values are a nested value's JSON text
@@ -213,7 +243,7 @@ export function rowToCSVLine(
       if (typeof value === 'string' && jsonColumns?.has(col)) {
         return jsonCSVField(value, delimiter);
       }
-      return escapeCSVField(formatCellValue(value, nullValue), delimiter);
+      return cellCSVField(value, delimiter, nullValue);
     })
     .join(delimiter);
 }
@@ -282,6 +312,9 @@ export async function exportToCSV(
 /**
  * Convenience wrapper that reads Signals from a TableState and delegates
  * to `exportToCSV`.
+ *
+ * @throws ExportError - `NO_TABLE_LOADED`, or `EXPORT_DATA_CHANGED` when a
+ *   load or a change of a derived column came between two reads of the rows
  */
 export async function exportFromState(
   state: TableState,
@@ -294,14 +327,5 @@ export async function exportFromState(
     throw new ExportError('No table loaded', { code: 'NO_TABLE_LOADED' });
   }
 
-  const context: ExportContext = {
-    bridge,
-    filters: state.filters.get(),
-    sortColumns: state.sortColumns.get(),
-    selectedRows: state.selectedRows.get(),
-    columnOrder: state.columnOrder.get(),
-    schema: state.schema.get(),
-  };
-
-  return exportToCSV(tableName, options ?? {}, context, signal);
+  return exportToCSV(tableName, options ?? {}, exportContextOf(state, bridge), signal);
 }

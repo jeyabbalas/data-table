@@ -6,6 +6,7 @@
  */
 
 import type { DerivedColumnDef } from '../derived/types';
+import { noteDataChange } from './dataChanges';
 import { createSignal, computed, batch, type Signal, type Computed } from './Signal';
 import type { ColumnSchema, Filter, SortColumn, ColumnHeaderTooltipContent } from './types';
 
@@ -153,6 +154,7 @@ export function createTableState(): TableState {
  * ```
  */
 export function resetTableState(state: TableState): void {
+  noteDataChange(state);
   state.tableName.set(null);
   state.schema.set([]);
   state.totalRows.set(0);

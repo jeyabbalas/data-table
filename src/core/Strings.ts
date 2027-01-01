@@ -270,10 +270,14 @@ export interface Strings {
     cancelButton: string;
     copiedFeedback: string;
     exportFailedFallback: string;
+    /** Why a download or a copy stopped: new data, or a changed derived column. */
+    dataChanged: string;
     /** A copy failed: in the dialog when there is no better reason, and announced for `Ctrl/Cmd+C`. */
     copyFailedFallback: string;
     /** Label on the "include system columns (e.g. __rowid__)" checkbox. */
     includeSystemColumnsLabel: string;
+    /** Label on the checkbox that adds the columns hidden in the grid. */
+    includeHiddenColumnsLabel: string;
 
     csv: {
       delimiterLabel: string;
@@ -965,8 +969,10 @@ export const defaultStrings: Strings = {
     cancelButton: 'Cancel',
     copiedFeedback: 'Copied!',
     exportFailedFallback: 'Export failed',
+    dataChanged: 'The data changed while it was being exported. Export it again.',
     copyFailedFallback: 'Copy failed',
     includeSystemColumnsLabel: 'Include system columns (e.g. __rowid__)',
+    includeHiddenColumnsLabel: 'Include hidden columns',
 
     csv: {
       delimiterLabel: 'Delimiter',

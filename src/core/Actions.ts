@@ -52,6 +52,7 @@ import { deserializeFilter, type SessionStore } from '../persistence/SessionStor
 import type { SessionSnapshot } from '../persistence/types';
 import { normalizeColumnHeaderTooltip, tooltipContentEquals } from './columnHeaderTooltip';
 import { collidingColumnName, columnNameKey } from './columnNames';
+import { startDataChange } from './dataChanges';
 import { dataTypeOf, parseDuckDBType, type DuckDBTypeNode } from './duckdbType';
 import {
   ConfigurationError,
@@ -648,17 +649,26 @@ export class StateActions {
    * {@link isRelationChanging} and, unless the relation `state.tableName`
    * names stays readable throughout, for {@link isRelationReadable}. Called
    * only in a turn (see {@link inTurn}), so one runs at a time.
+   *
+   * An export under way stops, as its next rows may be other ones, unless
+   * the change `keepsValues`: every column there was reads as it did. An add
+   * does, and a change that only tests filters.
    */
   private async changeRelation<T>(
     change: () => Promise<T>,
-    { staysReadable = false }: { staysReadable?: boolean } = {},
+    {
+      staysReadable = false,
+      keepsValues = staysReadable,
+    }: { staysReadable?: boolean; keepsValues?: boolean } = {},
   ): Promise<T> {
     if (this.currentTurn) this.currentTurn.changedRelation = true;
     this.relationChanges++;
     if (!staysReadable) this.unreadableRelationChanges++;
+    const dataChangeEnded = keepsValues ? undefined : startDataChange(this.state);
     try {
       return await change();
     } finally {
+      dataChangeEnded?.();
       this.relationChanges--;
       if (!staysReadable) this.unreadableRelationChanges--;
       try {
@@ -1611,13 +1621,18 @@ export class StateActions {
           } else {
             // The reads the filters start wait until those that cannot run
             // are out.
-            await this.changeRelation(async () => {
-              if (!restoreState()) return;
-              noteMissing();
-              dropped.push(
-                ...this.dropBroken(await this.brokenFilters(epoch, () => this.state.filters.get())),
-              );
-            });
+            await this.changeRelation(
+              async () => {
+                if (!restoreState()) return;
+                noteMissing();
+                dropped.push(
+                  ...this.dropBroken(
+                    await this.brokenFilters(epoch, () => this.state.filters.get()),
+                  ),
+                );
+              },
+              { keepsValues: true },
+            );
             this.throwIfDestroyed('loadData');
           }
         } else {
@@ -1914,18 +1929,21 @@ export class StateActions {
     let dropped: DroppedFilter[] = [];
     try {
       await this.inTurn(() =>
-        this.changeRelation(async () => {
-          const broken = await this.brokenFilters(epoch, () => loaded);
-          if (broken.size === 0 || this.destroyed || epoch !== this.loadEpoch) return;
-          dropped = this.dropBroken(broken);
-          const { undoStack, redoStack } = this.undoManager?.getStacks() ?? {};
-          if (!undoStack || !redoStack) return;
-          const mend = (entry: StateSnapshot): StateSnapshot => {
-            if (entries.has(entry)) return entry;
-            return { ...entry, filters: [...withoutBroken(entry.filters, broken).kept] };
-          };
-          this.undoManager?.loadStacks(undoStack.map(mend), redoStack.map(mend));
-        }),
+        this.changeRelation(
+          async () => {
+            const broken = await this.brokenFilters(epoch, () => loaded);
+            if (broken.size === 0 || this.destroyed || epoch !== this.loadEpoch) return;
+            dropped = this.dropBroken(broken);
+            const { undoStack, redoStack } = this.undoManager?.getStacks() ?? {};
+            if (!undoStack || !redoStack) return;
+            const mend = (entry: StateSnapshot): StateSnapshot => {
+              if (entries.has(entry)) return entry;
+              return { ...entry, filters: [...withoutBroken(entry.filters, broken).kept] };
+            };
+            this.undoManager?.loadStacks(undoStack.map(mend), redoStack.map(mend));
+          },
+          { keepsValues: true },
+        ),
       );
     } finally {
       if (!this.destroyed) this.tellDroppedFilters([...missing, ...dropped]);

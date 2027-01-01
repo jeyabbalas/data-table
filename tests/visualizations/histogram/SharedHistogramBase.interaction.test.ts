@@ -540,15 +540,8 @@ describe('SharedHistogramBase — committed brush hit region', () => {
 
     release(outsideEdge);
 
-    // Exactly one emission for the whole gesture, and it is the same range —
-    // not a clear followed by a fresh one-bin brush.
-    expect(onFilterChange).toHaveBeenCalledTimes(1);
-    expect(onFilterChange).toHaveBeenCalledWith({
-      column: 'v',
-      type: 'range',
-      min: 20,
-      max: 30,
-    });
+    // The brush is over the bars it was over, so its filter is not sent again.
+    expect(onFilterChange).not.toHaveBeenCalled();
     expect(state.brushState.startBinIndex).toBe(2);
     expect(state.brushState.endBinIndex).toBe(2);
 

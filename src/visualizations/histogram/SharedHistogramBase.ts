@@ -104,6 +104,9 @@ const FEW_BINS_GAP_RATIO = 0.15; // 15% of bar width as gap
 const DOUBLE_CLICK_THRESHOLD = 300; // ms
 const DOUBLE_CLICK_DISTANCE = 20; // pixels
 
+/** How far a press moves before it is a drag and not a click of an unsteady hand, in pixels */
+const DRAG_DISTANCE = 3;
+
 // Re-export shared utilities for backward compatibility
 export { formatCount, formatPercent } from '../utils';
 
@@ -167,6 +170,8 @@ export abstract class SharedHistogramBase<
     active: false, // True while creating new brush (dragging)
     committed: false, // True after mouseup, brush stays visible
     sliding: false, // True while sliding existing brush
+    slideFromBinIndex: -1, // First bin of the brush as the slide started
+    slideMoved: false, // True once the slide's press has become a drag
     slideStartX: 0, // X position where slide started
     slideVisualOffset: 0, // Pixel offset for smooth visual during slide
     slideClickOffset: 0, // Offset from click position to brush left edge
@@ -925,13 +930,14 @@ export abstract class SharedHistogramBase<
 
     // If sliding a committed brush
     if (this.brushState.sliding) {
-      this.slideBrush(x);
+      this.brushState.slideMoved ||= this.isDrag(x, y);
+      if (this.brushState.slideMoved) this.slideBrush(x);
       return;
     }
 
     // If creating a new brush (not yet committed)
     if (this.brushState.startX !== 0 && !this.brushState.committed) {
-      this.updateBrush(x);
+      if (this.brushState.active || this.isDrag(x, y)) this.updateBrush(x);
       // Skip hover logic while actively brushing
       if (this.brushState.active) return;
     }
@@ -981,6 +987,12 @@ export abstract class SharedHistogramBase<
       // `emitRestingStats` branches on exactly `hasBrushOrSelection`.
       if (!this.emitHoverStats()) this.emitRestingStats();
     }
+  }
+
+  /** Whether the pointer, now at (x, y), is far enough from its press for a drag. */
+  private isDrag(x: number, y: number): boolean {
+    const { lastClickX, lastClickY } = this.brushState;
+    return Math.hypot(x - lastClickX, y - lastClickY) >= DRAG_DISTANCE;
   }
 
   /**
@@ -1178,6 +1190,8 @@ export abstract class SharedHistogramBase<
    * Handle mouse down - start potential brush selection or start sliding
    */
   protected handleMouseDown(x: number, y: number): void {
+    // A press let go outside the chart had no click to say so to.
+    this.clickConsumedByMouseDown = false;
     if (!this.data || this.data.bins.length === 0) return;
 
     const now = Date.now();
@@ -1228,6 +1242,8 @@ export abstract class SharedHistogramBase<
       if (startPos) {
         this.brushState.slideClickOffset = x - startPos.x;
       }
+      this.brushState.slideFromBinIndex = this.brushState.startBinIndex;
+      this.brushState.slideMoved = false;
 
       this.canvas.style.cursor = 'grabbing';
       return;
@@ -1253,9 +1269,11 @@ export abstract class SharedHistogramBase<
     // `startX` doubles as handleMouseUp's "a brush was started" sentinel, so it
     // must never be 0. A bar hit implies x >= chartArea.x (= PADDING.left).
     this.brushState = {
-      active: false, // Becomes true on first mouse move
+      active: false, // Becomes true once the press moves as far as a drag
       committed: false,
       sliding: false,
+      slideFromBinIndex: -1,
+      slideMoved: false,
       slideStartX: 0,
       slideVisualOffset: 0,
       slideClickOffset: 0,
@@ -1281,8 +1299,12 @@ export abstract class SharedHistogramBase<
       this.brushState.slideVisualOffset = 0; // Reset visual offset to snap to bin
       this.canvas.style.cursor = 'grab';
       this.render(); // Re-render to show snapped position
-      // Emit updated range filter after slide completes
-      this.emitBrushFilter();
+      // The filter changes only with the bars: a click, or a slide that came
+      // back, would otherwise write a range typed by hand, or a "not null",
+      // over with the bounds of the bars it lights.
+      if (this.brushState.startBinIndex !== this.brushState.slideFromBinIndex) {
+        this.emitBrushFilter();
+      }
       return;
     }
 
@@ -1337,7 +1359,7 @@ export abstract class SharedHistogramBase<
 
     if (!hasPotentialBrush && !this.brushState.active) return;
 
-    // Activate brush on first mouse move (any distance)
+    // Activate brush once the press has become a drag
     if (!this.brushState.active) {
       this.brushState.active = true;
       this.canvas.style.cursor = 'crosshair';
@@ -1386,6 +1408,8 @@ export abstract class SharedHistogramBase<
       active: false,
       committed: false,
       sliding: false,
+      slideFromBinIndex: -1,
+      slideMoved: false,
       slideStartX: 0,
       slideVisualOffset: 0,
       slideClickOffset: 0,
@@ -1419,6 +1443,8 @@ export abstract class SharedHistogramBase<
       active: false,
       committed: false,
       sliding: false,
+      slideFromBinIndex: -1,
+      slideMoved: false,
       slideStartX: 0,
       slideVisualOffset: 0,
       slideClickOffset: 0,

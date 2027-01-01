@@ -317,6 +317,8 @@ describe('time histogram — TIME WITH TIME ZONE, 24:00:00 and TIME_NS', () => {
       canvas.dispatchEvent(new MouseEvent('mousedown', { clientX: centre(from), clientY: Y }));
       canvas.dispatchEvent(new MouseEvent('mousemove', { clientX: centre(to), clientY: Y }));
       window.dispatchEvent(new MouseEvent('mouseup', { clientX: centre(to), clientY: Y }));
+      // As in a browser. On one bar the pointer does not move: that is a click.
+      canvas.dispatchEvent(new MouseEvent('click', { clientX: centre(to), clientY: Y }));
     }
 
     it('filters a TIME WITH TIME ZONE column to the rows its bars count, in every zone', async () => {

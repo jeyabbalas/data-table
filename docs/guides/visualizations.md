@@ -27,8 +27,8 @@ Six classes are registered by default:
 | Class                        | Applicable column types       | Description                                                  |
 | ---------------------------- | ----------------------------- | ------------------------------------------------------------ |
 | `Histogram`                  | `integer`, `float`, `decimal` | Bucketed bars with brushable range selection                 |
-| `DateHistogram`              | `date`, `timestamp`           | Adaptive bin widths (day/week/month/quarter/year)            |
-| `TimeHistogram`              | `time`                        | Hour/minute/second bins                                      |
+| `DateHistogram`              | `date`, `timestamp`           | Bars of a second up to a year, by the range of the column    |
+| `TimeHistogram`              | `time`                        | Bars of a second up to 12 hours                              |
 | `IntervalHistogram`          | `interval`                    | Bucketed by interval unit                                    |
 | `ValueCounts`                | `string`, `boolean`, `uuid`   | Top-N bars plus an "Other" bucket                            |
 | `NestedSummaryVisualization` | `nested`                      | Non-null / null share bar and the type outline; no filtering |
@@ -73,7 +73,11 @@ of a `BIGINT`, `HUGEINT` or long `DECIMAL` column. The filter panel has written
 such numbers as text since `0.11`.
 
 A bar of a date column covers a second, a minute, an hour, a day, a week, a
-month, a quarter or a year, with the start of the next bar left out. A period
+month, a quarter or a year, with the start of the next bar left out. Where that
+would leave fewer than five bars, it covers several seconds, minutes or hours,
+or two days: 20 minutes of log times are in bars of 2 minutes, and a day is in
+bars of 2 hours ("10am - 12pm"). Values that start and end on a whole unit, such
+as three dates or four readings on the hour, keep a bar for each. A period
 without rows is a bar of height 0, so a gap in the data shows. Over more than
 15 years the bars are of equal width instead, each starting at a whole day on a
 `DATE` column. The bounds are instants with their zone, whatever zone the
@@ -92,19 +96,20 @@ width, the cells and the range in the stats line stay in UTC.
 
 ### Time columns
 
-`TimeHistogram` places each value at its time of day, the seconds since
-midnight DuckDB's `EXTRACT(EPOCH FROM col)` gives, for its bars and for the
+`TimeHistogram` places each value at its time of day, for its bars and for the
 range in its stats line alike. A `TIME WITH TIME ZONE` value is placed at its
 time as written, its offset ignored: `01:30:00+05:30` is in the 1am bar, and
 a column of such values reads `01:30:00 – 24:00:00`. Its brush emits
 `valueType: 'time'`, which compares the time of day the same way (see
 [Filters → `range`](./filters.md#1-range--numeric-or-date-ranges)); a range
 filter on it without one compares instants, so the chart draws no brush for
-it. `24:00:00`, a valid `TIME`, is counted in the day's last bar. A brush over
-the last bar ends at a bound no value passes, taken in with `<=`:
-`'24:00:00'` at the end of the day, or the column's maximum rounded up to a
-whole second (`'20:00:01'` for `20:00:00.7`). A `TIME_NS` value is placed at
-its microsecond, as `EXTRACT` truncates it.
+it. Its bars are as long as those of a date column over the same range, so a
+whole day is in 12 bars of 2 hours, and hours without rows are bars of height 0.
+`24:00:00`, a valid `TIME`, is counted in the day's last bar, and a brush over
+that bar takes it in with `<=`. Only with a `maxBins` of 3 or less are the bars
+of a long range of equal width; the last one then ends at the column's maximum
+rounded up to a whole second (`'20:00:01'` for `20:00:00.7`), which its brush
+takes in.
 
 ### Nested columns
 

@@ -36,6 +36,9 @@ export interface DateFormatContext {
 // Constants
 // =========================================
 
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+
 /** Short month names */
 const MONTHS_SHORT = [
   'Jan',
@@ -208,8 +211,11 @@ export function formatDateLabel(
  * Produces a range string like:
  * - "10:30:45 - 10:30:46" (seconds)
  * - "10:30 - 10:31" (minutes)
- * - "Jan 2, 10am - 11am" (hours, same day)
+ * - "10am - 11am" (hours, same day)
+ * - "Jan 2, 10am" (hours, over several days - just show the bin label)
+ * - "Jan 2, 10am - 12pm" (several hours)
  * - "Jan 2" (day - just show the bin label)
+ * - "Jan 2 - Jan 3" (several days, the last one included)
  */
 export function formatDateRange(
   start: Date,
@@ -218,6 +224,7 @@ export function formatDateRange(
   context: DateFormatContext,
 ): string {
   const startStr = formatDateLabel(start, interval, context);
+  const length = end.getTime() - start.getTime();
 
   switch (interval) {
     case 'second': {
@@ -236,8 +243,8 @@ export function formatDateRange(
 
     case 'hour': {
       // Same day: "10am - 11am"
-      // Different days: just show start label
-      if (context.sameDay) {
+      // Different days: just show start label, unless it is several hours
+      if (context.sameDay || length > HOUR_MS) {
         // Use UTC methods to avoid timezone shifts
         return `${startStr} - ${formatHour(end.getUTCHours())}`;
       }
@@ -245,6 +252,12 @@ export function formatDateRange(
     }
 
     case 'day':
+      if (length > DAY_MS) {
+        const lastDay = new Date(end.getTime() - DAY_MS);
+        return `${startStr} - ${formatDateLabel(lastDay, interval, context)}`;
+      }
+      return startStr;
+
     case 'week':
     case 'month':
     case 'quarter':

@@ -22,6 +22,7 @@ import {
 import type { RangeFilter } from '../../filters/FilterTypes';
 import { chartQuery } from '../chartQuery';
 import { barIndexSQL } from './barSQL';
+import { FEW_BARS, shortestStep } from './barSteps';
 import type { TimeInterval } from './DateFormatters';
 
 // Re-export TimeInterval for convenience
@@ -73,6 +74,8 @@ export interface DateHistogramData {
   total: number;
   /** Detected/used interval for binning */
   interval: TimeInterval;
+  /** How many of `interval` each bar spans, when more than one: 2 hours */
+  step?: number | undefined;
   /** True when all the values the chart draws are identical (single timestamp) */
   isSingleValue: boolean;
   /** True when using numeric binning fallback (bins not aligned to calendar intervals) */
@@ -398,8 +401,10 @@ export async function fetchDateStats(
 }
 
 /**
- * The bars of `interval` from the one that holds `minMs` to the one that
- * holds `lastMs`, without a gap and without their counts.
+ * The bars of `step` times `interval` from the one that holds `minMs` to the
+ * one that holds `lastMs`, without a gap and without their counts. Bars of
+ * several hours are counted from the first midnight, those of several minutes
+ * or seconds from a full hour, and those of several days from the first day.
  *
  * DuckDB gives the bounds, as only it knows the session's time zone: where a
  * TIMESTAMP WITH TIME ZONE column's days start, and which of them has 23
@@ -410,7 +415,7 @@ export async function fetchDateStats(
  */
 async function fetchDateBars(
   bridge: WorkerBridge,
-  interval: TimeInterval,
+  { interval, step = 1 }: Pick<DateHistogramData, 'interval' | 'step'>,
   minMs: number,
   lastMs: number,
   zoned: boolean,
@@ -430,7 +435,11 @@ async function fetchDateBars(
   const start = onClock
     ? `CASE WHEN CAST(${hourBefore} AS TIMESTAMP) = bar THEN ${hourBefore} ELSE ${instant} END`
     : 'bar';
-  const length = `INTERVAL '${BAR_LENGTH[interval]}'`;
+  const length = `INTERVAL '${step === 1 ? BAR_LENGTH[interval] : `${step} ${interval}s`}'`;
+  const first =
+    step === 1 || !isClockUnit(interval)
+      ? `DATE_TRUNC('${interval}', ${at(minMs)})`
+      : `time_bucket(${length}, ${at(minMs)}, DATE_TRUNC('${interval === 'hour' ? 'day' : 'hour'}', ${at(minMs)}))`;
   const rows = await chartQuery<DateBarResult>(
     bridge,
     `
@@ -439,7 +448,7 @@ async function fetchDateBars(
       EXTRACT(EPOCH FROM ${zoned && !onClock ? 'CAST(bar AS TIMESTAMP)' : 'bar'}) * 1000 as clock_ms
     FROM (
       SELECT unnest(generate_series(
-        DATE_TRUNC('${interval}', ${at(minMs)}), ${at(lastMs)} + ${length}, ${length}
+        ${first}, ${at(lastMs)} + ${length}, ${length}
       )) as bar
     )
     ORDER BY 1
@@ -640,14 +649,37 @@ export async function fetchDateHistogramData(
 
     // Step 3: Lay out the bars, then count their rows. All the rows of a
     // single value are in its one bar: its day, or the second it falls in.
-    const isSingleValue = stats.min.getTime() === stats.max.getTime();
-    const bars = await fetchDateBars(
-      bridge,
-      interval,
-      stats.min.getTime(),
-      stats.lastMs ?? stats.max.getTime(),
-      isTimestampWithTimeZone(originalType),
-    );
+    const [minMs, maxMs] = [stats.min.getTime(), stats.max.getTime()];
+    const isSingleValue = minMs === maxMs;
+    const layOut = (unit: Pick<DateHistogramData, 'interval' | 'step'>) =>
+      fetchDateBars(
+        bridge,
+        unit,
+        minMs,
+        stats.lastMs ?? maxMs,
+        isTimestampWithTimeZone(originalType),
+      );
+    let unit: Pick<DateHistogramData, 'interval' | 'step'> = { interval };
+    let bars = await layOut(unit);
+
+    // A few bars only: shorter ones, unless the values start and end where
+    // the bars do, as dates at midnight or readings on the hour. Between
+    // those, shorter bars would be empty.
+    const [firstBar, lastBar] = [bars[0], bars[bars.length - 1]];
+    if (
+      !isSingleValue &&
+      firstBar &&
+      lastBar &&
+      bars.length < FEW_BARS &&
+      (firstBar.binStart.getTime() !== minMs || lastBar.binStart.getTime() !== maxMs)
+    ) {
+      const shorter = shortestStep((maxMs - minMs) / 1000, maxBins, wholeDays ? DAY_MS / 1000 : 0);
+      const length = (firstBar.binEnd.getTime() - firstBar.binStart.getTime()) / 1000;
+      if (shorter && shorter.seconds < length) {
+        unit = { interval: shorter.interval, step: shorter.step };
+        bars = await layOut(unit);
+      }
+    }
     const bins = isSingleValue
       ? bars.map((bar) => ({ ...bar, count: finiteCount }))
       : await fetchDateHistogramBins(tableName, column, bars, filters, bridge, chartable);
@@ -658,7 +690,7 @@ export async function fetchDateHistogramData(
       min: stats.min,
       max: stats.max,
       total: stats.count + stats.nullCount,
-      interval,
+      ...unit,
       isSingleValue,
       isNumericBinning: false,
       nonFiniteCount,

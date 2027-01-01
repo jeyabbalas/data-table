@@ -10,12 +10,14 @@
  */
 import { afterAll, beforeAll, vi } from 'vitest';
 
-import type { ColumnSchema, Filter } from '@/core/types';
+import type { ColumnSchema, DataType, Filter } from '@/core/types';
 import { mapDuckDBType } from '@/data/SchemaDetector';
 import { filterToSQL } from '@/filters/FilterSQL';
 import type { BaseVisualization } from '@/visualizations/BaseVisualization';
 import { DateHistogram } from '@/visualizations/histogram/DateHistogram';
 import { Histogram } from '@/visualizations/histogram/Histogram';
+import { IntervalHistogram } from '@/visualizations/histogram/IntervalHistogram';
+import { TimeHistogram } from '@/visualizations/histogram/TimeHistogram';
 
 import { createNodeDuckDB, type NodeDuckDBHarness } from './duckdbNode';
 import { makeNodeBridge } from './nodeBridge';
@@ -62,6 +64,18 @@ export interface Chart {
   errors: unknown[];
 }
 
+const CHARTS: Partial<
+  Record<
+    DataType,
+    typeof Histogram | typeof DateHistogram | typeof TimeHistogram | typeof IntervalHistogram
+  >
+> = {
+  date: DateHistogram,
+  timestamp: DateHistogram,
+  time: TimeHistogram,
+  interval: IntervalHistogram,
+};
+
 /** The chart of the column `v` of the table `t`. */
 export async function drawChart(maxBins?: number): Promise<Chart> {
   const [described] = await bridge.query<{ column_type: string }>('DESCRIBE t');
@@ -70,7 +84,7 @@ export async function drawChart(maxBins?: number): Promise<Chart> {
   const column: ColumnSchema = { name: 'v', type, nullable: true, originalType };
   const emitted: (Filter | null)[] = [];
   const errors: unknown[] = [];
-  const Chart = type === 'date' || type === 'timestamp' ? DateHistogram : Histogram;
+  const Chart = CHARTS[type] ?? Histogram;
   const chart = new Chart(document.createElement('div'), column, {
     tableName: 't',
     bridge,

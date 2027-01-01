@@ -85,12 +85,20 @@ function clockEnd(bin: DateHistogramBin): Date {
  * What the labels can leave out, such as the year: from the first and last
  * value, by the clock that the first and last bar are named by.
  */
-function formatContextOf({ min, max, bins }: DateHistogramData): DateFormatContext | null {
+function formatContextOf({
+  min,
+  max,
+  bins,
+  interval,
+}: DateHistogramData): DateFormatContext | null {
   const [first, last] = [bins[0], bins[bins.length - 1]];
   if (!min || !max || !first || !last) return null;
   const onClock = (date: Date, bin: DateHistogramBin): Date =>
     new Date(date.getTime() + clockStart(bin).getTime() - bin.binStart.getTime());
-  return analyzeDateContext(onClock(min, first), onClock(max, last));
+  const context = analyzeDateContext(onClock(min, first), onClock(max, last));
+  // Hours run over a few days at most, which are clear without their year,
+  // and with it a label has no hour: "Dec 31 '24" for every bar of a night.
+  return interval === 'hour' ? { ...context, sameYear: true } : context;
 }
 
 /** The smallest and largest date of some rows, or nulls when the chart can draw none. */
@@ -245,6 +253,7 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
           max: initial.max,
           total: fgStats.count + fgStats.nullCount,
           interval: initial.interval,
+          step: initial.step,
           isSingleValue: initial.isSingleValue,
           isNumericBinning: false,
           nonFiniteCount: fgStats.nonFiniteCount,
@@ -450,8 +459,14 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
     if (!startBin || !endBin) return '';
 
     if (startIdx === endIdx) return this.formatBinRange(startIdx);
-    return this.data.isNumericBinning
-      ? formatDateRangeForType(startBin.binStart, endBin.binEnd, this.column.type)
+    if (this.data.isNumericBinning) {
+      return formatDateRangeForType(startBin.binStart, endBin.binEnd, this.column.type);
+    }
+    // Bars of a unit are named by it, "Jan – Mar". Those of several are not,
+    // so the range ends where the last one does: "10am - 2pm".
+    const { interval, step = 1 } = this.data;
+    return step > 1 && this.formatContext
+      ? formatDateRange(clockStart(startBin), clockEnd(endBin), interval, this.formatContext)
       : `${this.formatBinLabel(startBin)} – ${this.formatBinLabel(endBin)}`;
   }
 

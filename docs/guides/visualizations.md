@@ -280,10 +280,12 @@ filter, or takes it off. It starts from the filter in force, however that
 was made, and leaves the values in it that have no segment of their own as
 they are. A pattern has no values to add to, so there it is a plain click.
 
-A continuous histogram can only draw bin-aligned brushes, so a range
-filter created through the panel or API snaps its drawn brush (and the
-selection label) to bin boundaries; line 1 always reflects the exact
-filter.
+A histogram can only draw bin-aligned brushes, so a range filter created
+through the panel or API snaps its drawn brush (and the selection label) to
+bin boundaries: to every bar that has values in common with the range. An
+end that the range takes in counts, so "between Jan 2 and Jan 4" on bars of
+one day is three bars, and "between 10 and 20" on prices includes the bar
+that starts at 20. Line 1 always reflects the exact filter.
 
 **Clicks and drags.** On a histogram, a click on a bar selects it, and a drag
 over bars selects them. With a selection there already, both replace it, in one

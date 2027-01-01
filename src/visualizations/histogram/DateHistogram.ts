@@ -22,6 +22,7 @@ import {
 } from './DateFormatters';
 import type { DateFormatContext } from './DateFormatters';
 import {
+  DAY_MS,
   dateBrushFilter,
   fetchDateHistogramData,
   fetchDateStats,
@@ -30,6 +31,7 @@ import {
   isDateType,
 } from './DateHistogramData';
 import type { DateHistogramBin, DateHistogramData } from './DateHistogramData';
+import { barsInRange } from './rangeBars';
 import { SharedHistogramBase, FONTS, PADDING, LAYOUT } from './SharedHistogramBase';
 
 /**
@@ -54,8 +56,9 @@ function isoYear(year: number): string {
  * DuckDB reads it (`12000-01-01T00:00:00.000Z`), takes the sign and six
  * digits `toISOString` writes (`+012000-…`). A date before year 1,
  * `0044-03-15 (BC) 10:00:00`, becomes `-000043-03-15T10:00:00Z`: year Y BC is
- * year 1 − Y, as ISO 8601 counts a year 0, and a time without an offset is
- * UTC, as the bars are.
+ * year 1 − Y, as ISO 8601 counts a year 0. A time without an offset, as the
+ * filter panel writes it for a TIMESTAMP column, is UTC, as the bars are.
+ * `new Date()` would read it in the browser's time zone.
  */
 function filterBoundMs(value: unknown): number {
   if (value instanceof Date) return value.getTime();
@@ -67,7 +70,9 @@ function filterBoundMs(value: unknown): number {
     return new Date(`${isoYear(1 - Number(year))}-${month}-${day}T${time}${offset}`).getTime();
   }
   return new Date(
-    text.replace(/^(\d{5,6})-/, (_, year: string) => `+${year.padStart(6, '0')}-`),
+    text
+      .replace(/^(\d{5,6})-/, (_, year: string) => `+${year.padStart(6, '0')}-`)
+      .replace(/[T ](\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?)$/, 'T$1Z'),
   ).getTime();
 }
 
@@ -506,20 +511,14 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
 
     switch (ownFilter.type) {
       case 'range':
-        this.syncBrushFromDateRangeFilter(ownFilter, data.bins);
+        this.drawBrushOver(this.barsOfRange(ownFilter, data));
         break;
       case 'point': {
-        const targetMs = filterBoundMs(ownFilter.value);
-        if (this.brushState.committed) this.clearBrushStateOnly();
-        this.selectedNull = false;
-        this.selectedBin = null;
-        for (let i = 0; i < data.bins.length; i++) {
-          const bin = data.bins[i]!;
-          if (targetMs >= bin.binStart.getTime() && targetMs < bin.binEnd.getTime()) {
-            this.selectedBin = i;
-            break;
-          }
-        }
+        const { value } = ownFilter;
+        const only = { min: value as string, max: value as string, maxInclusive: true };
+        const bars = this.barsOfRange(only, data);
+        this.drawBrushOver(null);
+        this.selectedBin = bars && bars[0];
         break;
       }
       case 'null':
@@ -542,43 +541,40 @@ export class DateHistogram extends SharedHistogramBase<DateHistogramData> {
     }
   }
 
-  private syncBrushFromDateRangeFilter(
-    filter: RangeFilter,
-    bins: { binStart: Date; binEnd: Date }[],
-  ): void {
-    // Parse filter bounds — can be Date, string, or number (Infinity for open-ended)
-    const minIsOpen = typeof filter.min === 'number' && !Number.isFinite(filter.min);
-    const maxIsOpen = typeof filter.max === 'number' && !Number.isFinite(filter.max);
+  /** The bars of the dates `range` keeps, or null for none. */
+  private barsOfRange(
+    range: Pick<RangeFilter, 'min' | 'max' | 'minExclusive' | 'maxInclusive'>,
+    { bins, isNumericBinning }: DateHistogramData,
+  ): [number, number] | null {
+    // Bounds can be a Date, text, or a number (Infinity for open-ended).
+    const minIsOpen = typeof range.min === 'number' && !Number.isFinite(range.min);
+    const maxIsOpen = typeof range.max === 'number' && !Number.isFinite(range.max);
 
-    const filterMinMs = minIsOpen ? -Infinity : filterBoundMs(filter.min);
-    const filterMaxMs = maxIsOpen ? Infinity : filterBoundMs(filter.max);
+    // A DATE column holds whole days: a bar ends with its last one, and
+    // DuckDB reads a bound beside it without its time of day.
+    const wholeDays = this.column.type === 'date';
+    const boundMs = (value: unknown): number => {
+      const ms = filterBoundMs(value);
+      return wholeDays ? Math.floor(ms / DAY_MS) * DAY_MS : ms;
+    };
 
-    let startIdx = -1;
-    let endIdx = -1;
-
-    for (let i = 0; i < bins.length; i++) {
-      const binStartMs = bins[i]!.binStart.getTime();
-      const binEndMs = bins[i]!.binEnd.getTime();
-
-      // Bin overlaps filter if: binEnd > filterMin AND binStart < filterMax
-      if (binEndMs > filterMinMs && binStartMs < filterMaxMs) {
-        if (startIdx === -1) startIdx = i;
-        endIdx = i;
-      }
-    }
-
-    if (startIdx >= 0 && endIdx >= 0) {
-      this.selectedBin = null;
-      this.selectedNull = false;
-      this.brushState.committed = true;
-      this.brushState.active = false;
-      this.brushState.sliding = false;
-      this.brushState.startBinIndex = startIdx;
-      this.brushState.endBinIndex = endIdx;
-    } else {
-      if (this.brushState.committed) this.clearBrushStateOnly();
-      this.selectedBin = null;
-      this.selectedNull = false;
-    }
+    return barsInRange(
+      bins.length,
+      (i) => {
+        const { binStart, binEnd } = bins[i]!;
+        const to = binEnd.getTime();
+        // Equal-width bars end at the column's maximum, which the last holds.
+        const closed = isNumericBinning && i === bins.length - 1;
+        return {
+          from: binStart.getTime(),
+          to: wholeDays && !closed ? to - DAY_MS : to,
+          closed: closed || wholeDays,
+        };
+      },
+      minIsOpen ? -Infinity : boundMs(range.min),
+      maxIsOpen ? Infinity : boundMs(range.max),
+      range,
+      (a, b) => a - b,
+    );
   }
 }

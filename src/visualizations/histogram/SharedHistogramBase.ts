@@ -1104,9 +1104,13 @@ export abstract class SharedHistogramBase<
         this.selectNull();
         return;
       }
-    } else if (hit && (bins[hit.binIndex]?.count ?? 0) > 0) {
-      this.selectBar(hit.binIndex);
-      return;
+    } else if (hit) {
+      // Selected already, by a filter on one of its values
+      if (hit.binIndex === this.selectedBin) return;
+      if ((bins[hit.binIndex]?.count ?? 0) > 0) {
+        this.selectBar(hit.binIndex);
+        return;
+      }
     }
 
     // Nothing to select there -> clear any selection
@@ -1880,6 +1884,20 @@ export abstract class SharedHistogramBase<
         this.selectedNull = false;
         break;
     }
+  }
+
+  /**
+   * Helper: draw the brush over `bars`, the first and the last, or no
+   * selection for null.
+   */
+  protected drawBrushOver(bars: readonly [first: number, last: number] | null): void {
+    if (bars) {
+      this.setBrushFromBinRange(bars[0], bars[1]);
+      return;
+    }
+    if (this.brushState.committed) this.clearBrushStateOnly();
+    this.selectedBin = null;
+    this.selectedNull = false;
   }
 
   /**

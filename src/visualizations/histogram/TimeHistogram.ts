@@ -20,6 +20,7 @@ import {
   formatTimeOnlyRange,
   formatTimeOnlyRangeNumeric,
 } from './DateFormatters';
+import { barsInRange } from './rangeBars';
 import { SharedHistogramBase, FONTS, PADDING, LAYOUT } from './SharedHistogramBase';
 import {
   fetchTimeHistogramData,
@@ -437,7 +438,7 @@ export class TimeHistogram extends SharedHistogramBase<TimeHistogramData> {
 
     switch (ownFilter.type) {
       case 'range':
-        this.syncBrushFromTimeRangeFilter(ownFilter, data.bins);
+        this.drawBrushOver(this.barsOfRange(ownFilter, data));
         break;
       case 'null':
         this.clearBrushStateOnly();
@@ -472,50 +473,32 @@ export class TimeHistogram extends SharedHistogramBase<TimeHistogramData> {
     return hours * 3600 + minutes * 60 + seconds;
   }
 
-  private syncBrushFromTimeRangeFilter(
+  /** The bars of the times `filter` keeps, or null for none. */
+  private barsOfRange(
     filter: RangeFilter,
-    bins: { binStartSeconds: number; binEndSeconds: number }[],
-  ): void {
+    { bins, isNumericBinning }: TimeHistogramData,
+  ): [number, number] | null {
     // A TIME WITH TIME ZONE range without `valueType: 'time'` (one added with
     // `addFilter`) compares instants, not the times of day the bars stand
     // for, so no run of bars is what it keeps: draw no brush. The bars'
     // filtered counts still show what it matched.
-    if (filter.valueType !== 'time' && isTimeWithTimeZone(this.column.originalType)) {
-      if (this.brushState.committed) this.clearBrushStateOnly();
-      this.selectedBin = null;
-      this.selectedNull = false;
-      return;
-    }
+    if (filter.valueType !== 'time' && isTimeWithTimeZone(this.column.originalType)) return null;
 
     const minIsOpen = typeof filter.min === 'number' && !Number.isFinite(filter.min);
     const maxIsOpen = typeof filter.max === 'number' && !Number.isFinite(filter.max);
 
-    const filterMinSec = minIsOpen ? -Infinity : this.parseTimeToSeconds(filter.min);
-    const filterMaxSec = maxIsOpen ? Infinity : this.parseTimeToSeconds(filter.max);
-
-    let startIdx = -1;
-    let endIdx = -1;
-
-    for (let i = 0; i < bins.length; i++) {
-      const bin = bins[i]!;
-      if (bin.binEndSeconds > filterMinSec && bin.binStartSeconds < filterMaxSec) {
-        if (startIdx === -1) startIdx = i;
-        endIdx = i;
-      }
-    }
-
-    if (startIdx >= 0 && endIdx >= 0) {
-      this.selectedBin = null;
-      this.selectedNull = false;
-      this.brushState.committed = true;
-      this.brushState.active = false;
-      this.brushState.sliding = false;
-      this.brushState.startBinIndex = startIdx;
-      this.brushState.endBinIndex = endIdx;
-    } else {
-      if (this.brushState.committed) this.clearBrushStateOnly();
-      this.selectedBin = null;
-      this.selectedNull = false;
-    }
+    return barsInRange(
+      bins.length,
+      (i) => {
+        const { binStartSeconds: from, binEndSeconds: to } = bins[i]!;
+        // As `emitBrushFilter` has it: the maximum, or 24:00:00.
+        const closed = isNumericBinning ? i === bins.length - 1 : to >= SECONDS_PER_DAY;
+        return { from, to, closed };
+      },
+      minIsOpen ? -Infinity : this.parseTimeToSeconds(filter.min),
+      maxIsOpen ? Infinity : this.parseTimeToSeconds(filter.max),
+      filter,
+      (a, b) => a - b,
+    );
   }
 }

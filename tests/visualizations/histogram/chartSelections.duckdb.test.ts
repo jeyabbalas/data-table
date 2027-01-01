@@ -5,9 +5,10 @@
  * on each of the four charts, and however long their queries take: the
  * filter changes only when the selection does, and then once.
  */
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import type { Filter } from '@/core/types';
+import { filterToSQL } from '@/filters/FilterSQL';
 
 import { ChartInTable, COLUMNS, ON_LABELS } from '../../helpers/chartInTable';
 import { harness } from '../../helpers/everyBar';
@@ -470,5 +471,101 @@ describe('a press whose release never came, as after a context menu', () => {
     table.release(table.x(4));
     expect(table.selected).toEqual([4, 4]);
     expect(table.changes).toHaveLength(2);
+  });
+});
+
+/** Columns with a row at every value that a bound below names. */
+const DENSE: Record<
+  string,
+  { value: string; mins: (number | string)[]; maxes: (number | string)[] }
+> = {
+  'whole numbers': { value: COLUMNS.number, mins: [17, 18, 20], maxes: [35, 36, 40, 99] },
+  'a bar for each number': { value: '(1 + i % 5)::INTEGER', mins: [1, 2], maxes: [3, 5] },
+  'numbers with a fraction': {
+    value: '((i % 601) / 4.0)::DOUBLE',
+    mins: [30, 32.5],
+    maxes: [70, 72.25, 150],
+  },
+  dates: { value: COLUMNS.date, mins: ['2024-01-02'], maxes: ['2024-01-04', '2024-01-10'] },
+  months: {
+    value: `DATE '2024-01-01' + (i % 360)::INTEGER`,
+    mins: ['2024-01-31', '2024-02-01', '2024-02-10'],
+    maxes: ['2024-05-01', '2024-05-10'],
+  },
+  timestamps: {
+    value: `TIMESTAMP '2024-01-01' + to_minutes(10 * i)`,
+    mins: ['2024-01-02T00:00', '2024-01-02T23:40'],
+    maxes: ['2024-01-04T00:00', '2024-01-04 01:00:00'],
+  },
+  times: {
+    value: COLUMNS.time,
+    mins: ['09:00', '09:30:00'],
+    maxes: ['12:00', '12:30', '17:30'],
+  },
+};
+
+describe('a range selects the bars with rows it keeps', () => {
+  // A time typed on a TIMESTAMP column has no zone: the browser's would be
+  // five hours off.
+  const zone = process.env.TZ;
+  beforeAll(() => {
+    process.env.TZ = 'America/New_York';
+  });
+  afterAll(() => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
+
+  it.each(Object.entries(DENSE))('%s', async (_, { value, mins, maxes }) => {
+    table = await ChartInTable.draw(value);
+    const wrong: string[] = [];
+    let empty = 0;
+    for (const min of [...mins, -Infinity, maxes.at(-1)!]) {
+      for (const max of [...maxes, Infinity]) {
+        for (const flags of [
+          {},
+          { maxInclusive: true },
+          { minExclusive: true },
+          { maxInclusive: true, minExclusive: true },
+        ]) {
+          table.setOwn(range(min, max, flags));
+          await table.settle();
+          const bars = table.counts.flatMap((count, i) => (count > 0 ? [i] : []));
+          if (bars.length === 0) empty++;
+          const kept = bars.length > 0 ? [bars[0], bars.at(-1)] : null;
+          if (String(table.selected) !== String(kept)) {
+            wrong.push(
+              `${filterToSQL(table.own!)}: ${String(table.selected)}, not ${String(kept)}`,
+            );
+          }
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect(empty).toBeGreaterThan(0);
+  });
+});
+
+describe('the bar of one date', () => {
+  const day: Filter = { type: 'point', column: 'v', value: '2024-02-10' };
+
+  it('keeps its filter under a click, and gives way to another bar and to none', async () => {
+    table = await ChartInTable.draw(`DATE '2024-01-01' + (i % 360)::INTEGER`);
+    table.setOwn(day);
+    await table.settle();
+    expect(table.selected).toEqual([1, 1]);
+    table.click(1);
+    expect(table.changes).toEqual([day]);
+
+    table.click(3);
+    expect(table.changes).toHaveLength(2);
+    expect(table.told).toEqual(['no selection', 'brush']);
+    expect(table.chart.selectedBin).toBeNull();
+
+    table.setOwn(day);
+    await table.settle();
+    table.press(1);
+    table.release(1);
+    expect(table.own).toBeNull();
   });
 });

@@ -43,6 +43,7 @@ import {
   fetchDiscreteBins,
 } from './HistogramData';
 import type { ColumnStats, HistogramBin, HistogramData } from './HistogramData';
+import { barsInRange } from './rangeBars';
 import { SharedHistogramBase, FONTS, PADDING, LAYOUT } from './SharedHistogramBase';
 
 // =========================================
@@ -106,6 +107,28 @@ function numberOnAxis(value: unknown): number | string {
 /** The least value of a bin and the greatest, each exactly. */
 function binBounds(bin: HistogramBin): [least: number | string, greatest: number | string] {
   return [bin.minValue ?? bin.x0, bin.maxValue ?? bin.x1];
+}
+
+/** The bars of the numbers `range` keeps, or null for none. */
+function barsOfRange(
+  range: Pick<RangeFilter, 'min' | 'max' | 'minExclusive' | 'maxInclusive'>,
+  { bins, isWholeNumbers }: HistogramData,
+): [number, number] | null {
+  const min = numberOnAxis(range.min);
+  const max = numberOnAxis(range.max);
+  return barsInRange(
+    bins.length,
+    (i) => {
+      const [from, to] = binBounds(bins[i]!);
+      // A discrete bin holds its one value, and one of whole numbers its
+      // last. A continuous one leaves its end out, except the last bin.
+      return { from, to, closed: from === to || !!isWholeNumbers || i === bins.length - 1 };
+    },
+    Number.isFinite(Number(min)) ? min : -Infinity,
+    Number.isFinite(Number(max)) ? max : Infinity,
+    range,
+    compareNumbers,
+  );
 }
 
 /** Whether the bins from `first` to `last` hold one value between them. */
@@ -540,29 +563,13 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
 
     switch (ownFilter.type) {
       case 'range':
-        this.syncBrushFromNumericRange(ownFilter, data);
+        this.drawBrushOver(barsOfRange(ownFilter, data));
         break;
       case 'point': {
-        // A value that is no number is on no bar, so none stays selected.
+        // A value that is no finite number is on no bar, so none stays selected.
         const value = numberOnAxis(ownFilter.value);
-        this.selectedNull = false;
-        let found = false;
-        for (let i = 0; i < data.bins.length; i++) {
-          const [least, greatest] = binBounds(data.bins[i]!);
-          // A discrete bin holds its one value, and one of whole numbers its
-          // last. A continuous one leaves its end out, except the last bin.
-          const closed = least === greatest || data.isWholeNumbers || i === data.bins.length - 1;
-          const end = compareNumbers(value, greatest);
-          if (compareNumbers(value, least) >= 0 && (closed ? end <= 0 : end < 0)) {
-            this.setBrushFromBinRange(i, i);
-            found = true;
-            break;
-          }
-        }
-        if (!found) {
-          if (this.brushState.committed) this.clearBrushStateOnly();
-          this.selectedBin = null;
-        }
+        const only = { min: value, max: value, maxInclusive: true };
+        this.drawBrushOver(Number.isFinite(Number(value)) ? barsOfRange(only, data) : null);
         break;
       }
       case 'set': {
@@ -607,42 +614,6 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
         this.selectedBin = null;
         this.selectedNull = false;
         break;
-    }
-  }
-
-  private syncBrushFromNumericRange(
-    filter: RangeFilter,
-    { bins, isWholeNumbers = false }: HistogramData,
-  ): void {
-    const min = numberOnAxis(filter.min);
-    const max = numberOnAxis(filter.max);
-    const filterMin = Number.isFinite(Number(min)) ? min : -Infinity;
-    const filterMax = Number.isFinite(Number(max)) ? max : Infinity;
-
-    let startIdx = -1;
-    let endIdx = -1;
-
-    for (let i = 0; i < bins.length; i++) {
-      const [least, greatest] = binBounds(bins[i]!);
-      const fromMin = compareNumbers(greatest, filterMin);
-      const toMax = compareNumbers(least, filterMax);
-      // A bar of whole numbers holds both its ends, so one that meets a bound
-      // the filter takes in has a number it keeps.
-      if (
-        (fromMin > 0 || (isWholeNumbers && fromMin === 0 && !filter.minExclusive)) &&
-        (toMax < 0 || (isWholeNumbers && toMax === 0 && filter.maxInclusive === true))
-      ) {
-        if (startIdx === -1) startIdx = i;
-        endIdx = i;
-      }
-    }
-
-    if (startIdx >= 0 && endIdx >= 0) {
-      this.setBrushFromBinRange(startIdx, endIdx);
-    } else {
-      if (this.brushState.committed) this.clearBrushStateOnly();
-      this.selectedBin = null;
-      this.selectedNull = false;
     }
   }
 }

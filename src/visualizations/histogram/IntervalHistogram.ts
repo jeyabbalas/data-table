@@ -349,19 +349,11 @@ export class IntervalHistogram extends SharedHistogramBase<IntervalHistogramData
     }
 
     switch (ownFilter.type) {
-      case 'range': {
+      case 'range':
         // The bars holding values the filter's range meets: a brush's own
         // filter restores exactly its bars.
-        const bars = intervalFilterBars(ownFilter, data.bins);
-        if (bars) {
-          this.setBrushFromBinRange(bars[0], bars[1]);
-        } else {
-          if (this.brushState.committed) this.clearBrushStateOnly();
-          this.selectedBin = null;
-          this.selectedNull = false;
-        }
+        this.drawBrushOver(intervalFilterBars(ownFilter, data.bins));
         break;
-      }
       case 'null':
         this.clearBrushStateOnly();
         this.selectedBin = null;

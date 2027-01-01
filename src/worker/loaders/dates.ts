@@ -1,6 +1,7 @@
 /**
  * Dates in text: which columns DuckDB reads in an order of day, month and year
- * that is certain, and which the formats an app gives fit.
+ * that is certain, which the formats an app gives fit, and how text becomes
+ * the type an app gives.
  */
 
 import type { AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
@@ -192,4 +193,57 @@ export async function checkDateFormats(
       );
     }
   }
+}
+
+/** A zone after a time of day: `Z`, `+05:30`, ` UTC`, ` America/New_York`. */
+const ZONE = '(\\s*(Z|[-+]\\d{2}(:?\\d{2}){0,2}|[A-Za-z][A-Za-z_/]+))?';
+const CLOCK = '\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d{1,6})?)?';
+const DAY = '\\d{4,}-\\d{1,2}-\\d{1,2}';
+
+/**
+ * The text that a cast reads as it stands, for the types whose cast takes
+ * more than that: it reads `2024-03-04 10:00` as a DATE without its time.
+ */
+const CASTABLE: Record<string, string> = {
+  DATE: `${DAY}|-?infinity`,
+  TIME: CLOCK,
+  TIMESTAMP: `${DAY}([T ]${CLOCK}${ZONE})?|-?infinity`,
+  TIMESTAMPTZ: `${DAY}([T ]${CLOCK}${ZONE})?|-?infinity`,
+};
+
+/** Whether text needs {@link readAs} to become this type unchanged. */
+export function isTemporalType(type: string): boolean {
+  return type in CASTABLE;
+}
+
+/**
+ * SQL that reads the text column `name` as the type the app gave it. Blank
+ * text is a missing value. Text that does not fit the type fails the load,
+ * with what to do in the error, rather than load as another date or as NULL.
+ *
+ * @param source - Whose options the message names.
+ */
+export function readAs(
+  name: string,
+  type: string,
+  formats: DateFormats,
+  source: 'csv' | 'json',
+): string {
+  const col = quoteIdentifier(name);
+  if (type === 'VARCHAR') return col;
+  const filled = `NULLIF(trim(${col}), '')`;
+  const castable = CASTABLE[type];
+  if (castable === undefined) return `CAST(${filled} AS ${type})`;
+
+  const option =
+    type === 'DATE' ? 'dateFormat' : type.startsWith('TIMESTAMP') ? 'timestampFormat' : null;
+  const format = option && formats[option];
+  const own =
+    option && format !== undefined && format !== null
+      ? `WHEN ${inFormat(name, option, format)} IS NOT NULL THEN CAST(${inFormat(name, option, format)} AS ${type})`
+      : '';
+  const advice = option ? `. Give the form of its values as sourceOptions.${source}.${option}` : '';
+  return `CASE WHEN ${filled} IS NULL THEN NULL ${own}
+    WHEN regexp_full_match(${filled}, '${castable}') THEN CAST(${filled} AS ${type})
+    ELSE error(${sqlString(`Column "${name}" holds "`)} || ${col} || ${sqlString(`", which does not read as ${type} unchanged${advice}`)}) END`;
 }

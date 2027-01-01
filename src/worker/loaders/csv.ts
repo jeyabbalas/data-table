@@ -8,8 +8,10 @@ import { ROWID_COLUMN, type ColumnSchema } from '../../core/types';
 import { mapDuckDBType } from '../../data/SchemaDetector';
 import { getDatabase, getConnection } from '../duckdb';
 import {
+  checkColumnsInFile,
   describeSource,
   enhanceSchemaTypes,
+  givenTypes,
   quoteIdentifier,
   wrapReservedColumnError,
   makeReservedColumnError,
@@ -31,15 +33,23 @@ import {
   unifyLineEnds,
   type CSVDialect,
 } from './csvDialect';
-import { checkDateFormats, columnsInFormats, uncertainDates, type DateFormats } from './dates';
+import {
+  checkDateFormats,
+  columnsInFormats,
+  isTemporalType,
+  readAs,
+  uncertainDates,
+  type DateFormats,
+} from './dates';
 import { textBytes } from './textSource';
 import type { LoadResult, CSVLoadOptions } from './types';
 
 /**
- * SQL that reads a file as `dialect` says, except for its dates: a column
- * that the app's formats fit is read in them, and one whose dates are not
- * certain stays text.
+ * SQL that reads a file as `dialect` says, with two exceptions. A column the
+ * app gave a type is read as that. And of the others, a column that the app's
+ * formats fit is read in them, and one whose dates are not certain stays text.
  *
+ * @param types - The app's types, by the names the table will have.
  * @param nullValues - The `nullstr` option, if the app gave one.
  * @param sampled - Whether `dialect` comes from some of the rows only.
  */
@@ -48,17 +58,37 @@ async function readTypedCSV(
   fileName: string,
   dialect: CSVDialect,
   nullValues: readonly string[],
+  types: ReadonlyMap<string, string>,
   formats: DateFormats,
   sampled: boolean,
 ): Promise<string> {
   const text = readCSVAsText(fileName, dialect, nullValues);
-  const names = dialect.columns.map((c) => c.name);
-  const converted = await columnsInFormats(conn, text, names, formats);
-  const dated = datedColumns(dialect).filter((c) => !converted.has(c.name));
-  const uncertain = await uncertainDates(conn, text, dated, sampled);
-  const columns = dialect.columns.map((c) =>
-    converted.has(c.name) || uncertain.has(c.name) ? { ...c, type: 'VARCHAR' } : c,
+  const given = new Map<string, string>();
+  if (types.size > 0) {
+    const { rows } = await describeSource(conn, text);
+    const names = rows.map((row) => String(row['column_name']));
+    checkColumnsInFile('csv.types', 'Columns of csv.types', names, [...types.keys()]);
+    dialect.columns.forEach((c, i) => {
+      const type = types.get(names[i]!);
+      if (type) given.set(c.name, type);
+    });
+  }
+
+  const free = dialect.columns.map((c) => c.name).filter((name) => !given.has(name));
+  const converted = await columnsInFormats(conn, text, free, formats);
+  // A column of dates whose order is certain needs no format with its type.
+  const dated = datedColumns(dialect).filter(
+    (c) => !converted.has(c.name) && (given.get(c.name) ?? c.type) === c.type,
   );
+  const uncertain = await uncertainDates(conn, text, dated, sampled);
+  const columns = dialect.columns.map((c) => {
+    const type = given.get(c.name);
+    if (type && !isTemporalType(type)) return { ...c, type };
+    if (type && (type !== c.type || uncertain.has(c.name))) {
+      converted.set(c.name, readAs(c.name, type, formats, 'csv'));
+    }
+    return converted.has(c.name) || uncertain.has(c.name) ? { ...c, type: 'VARCHAR' } : c;
+  });
   const source = readCSV(fileName, { ...dialect, columns }, nullValues);
   if (converted.size === 0) return source;
   const replaced = Array.from(converted, ([name, sql]) => `${sql} AS ${quoteIdentifier(name)}`);
@@ -150,6 +180,7 @@ export async function loadCSV(
     }
 
     await checkDateFormats(conn, 'csv', options);
+    const types = givenTypes('csv', options.types);
 
     const find = () =>
       findDialect(
@@ -161,7 +192,7 @@ export async function loadCSV(
       );
     const dialect = (await find()) ?? ((await unifyLineEnds(db, fileName)) ? await find() : null);
     const relation = dialect
-      ? await readTypedCSV(conn, fileName, dialect, nullValues, options, sample.length > 0)
+      ? await readTypedCSV(conn, fileName, dialect, nullValues, types, options, sample.length > 0)
       : await readCSVUnaided(conn, fileName, [
           ...csvOptions,
           ...(skip === undefined ? [] : [`skip = ${skip}`]),
@@ -208,7 +239,7 @@ export async function loadCSV(
 
     // Enhance schema by detecting and converting string columns to appropriate types
     // This detects ISO timestamps in VARCHAR columns and converts them to TIMESTAMP
-    describeRows = await enhanceSchemaTypes(conn, tableName, describeRows);
+    describeRows = await enhanceSchemaTypes(conn, tableName, describeRows, types);
 
     const columns = describeRows.map((row) => String(row.column_name));
     const schema = describeRows.map((row) => {

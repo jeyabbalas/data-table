@@ -7,6 +7,7 @@
 
 import type { AsyncDuckDB, AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 import { collidingColumnName } from '../../core/columnNames';
+import { columnType, columnTypeMessage } from '../../data/columnTypes';
 
 /**
  * Optional explicit DuckDB context for loader entry points (`loadCSV`,
@@ -77,6 +78,47 @@ export function invalidOptionError(option: string, message: string): Error {
 }
 
 /**
+ * Reject column names that the file lacks, with the file's own spelling where
+ * only the letter case differs: DuckDB would match a name whatever its case.
+ *
+ * @param option - The option that names them, such as `parquet.columns`.
+ * @param label - What the message calls them.
+ */
+export function checkColumnsInFile(
+  option: string,
+  label: string,
+  inFile: readonly string[],
+  names: readonly string[],
+): void {
+  const known = new Set(inFile);
+  const missing = names.filter((name) => !known.has(name));
+  if (missing.length === 0) return;
+  const byLowerCase = new Map(inFile.map((name) => [name.toLowerCase(), name]));
+  const listed = missing.map((name) => {
+    const near = byLowerCase.get(name.toLowerCase());
+    return near ? `"${name}" (the file has "${near}")` : `"${name}"`;
+  });
+  throw Object.assign(new Error(`${label} not in the file: ${listed.join(', ')}`), {
+    code: 'LOAD_INVALID_OPTIONS',
+    details: { option, missing },
+  });
+}
+
+/** The `types` an app gives, by column, in DuckDB's spelling. */
+export function givenTypes(
+  source: 'csv' | 'json',
+  types: Readonly<Record<string, string>> | undefined,
+): Map<string, string> {
+  return new Map(
+    Object.entries(types ?? {}).map(([name, value]) => {
+      const type = columnType(value);
+      if (!type) throw invalidOptionError(`${source}.types`, columnTypeMessage(name, value));
+      return [name, type];
+    }),
+  );
+}
+
+/**
  * Set DuckDB's session time zone for a load: `UTC` unless one is given. A
  * value that is not a name never reaches SQL, and a name DuckDB does not
  * know keeps the previous zone. Either rejects with `LOAD_INVALID_TIMEZONE`,
@@ -122,8 +164,9 @@ export async function setSessionTimeZone(
  * that comes twice.
  *
  * @param source - SQL for the source, such as `read_parquet('…')`.
- * @returns Its `DESCRIBE` rows, the relation, and `bare`, which gives another
- *   read of the same columns the same names.
+ * @returns Its `DESCRIBE` rows, the relation, `bare`, which gives another read
+ *   of the same columns the same names, and `inFile`, the columns' names as
+ *   the source has them.
  */
 export async function describeSource(
   conn: AsyncDuckDBConnection,
@@ -132,27 +175,29 @@ export async function describeSource(
   relation: string;
   rows: Record<string, unknown>[];
   bare: (source: string) => string;
+  inFile: string[];
 }> {
   const result = await conn.query(
     `SELECT *, starts_with(column_name, chr(65279)) AS marked FROM (DESCRIBE SELECT * FROM ${source})`,
   );
   const rows = result.toArray().map((row) => row.toJSON() as Record<string, unknown>);
   const names = rows.map((row) => String(row['column_name']));
+  const inFile = [...names];
   const renames: string[] = [];
   rows.forEach((row, i) => {
     if (!row['marked']) return;
-    const inFile = `\ufeff${names[i]!}`;
-    const bare = inFile.replace(/^\ufeff+/, '') || 'column';
+    inFile[i] = `\ufeff${names[i]!}`;
+    const bare = inFile[i]!.replace(/^\ufeff+/, '') || 'column';
     const others = names.filter((_, other) => other !== i);
     let name = bare;
     for (let n = 1; collidingColumnName(name, others) !== undefined; n++) name = `${bare}_${n}`;
     names[i] = name;
     row['column_name'] = name;
-    renames.push(`${quoteIdentifier(inFile)} AS ${quoteIdentifier(name)}`);
+    renames.push(`${quoteIdentifier(inFile[i]!)} AS ${quoteIdentifier(name)}`);
   });
   const bare = (read: string): string =>
     renames.length > 0 ? `(SELECT * RENAME (${renames.join(', ')}) FROM ${read})` : read;
-  return { relation: bare(source), rows, bare };
+  return { relation: bare(source), rows, bare, inFile };
 }
 
 /**
@@ -423,15 +468,21 @@ export function temporalCast(name: string, type: TemporalType): string {
  * @param conn - DuckDB connection
  * @param tableName - Name of the table to enhance
  * @param describeRows - Current schema from DESCRIBE query
+ * @param typed - Columns to leave alone: the app gave their types
  * @returns Updated describeRows after type conversion
  */
 export async function enhanceSchemaTypes(
   conn: AsyncDuckDBConnection,
   tableName: string,
   describeRows: Record<string, unknown>[],
+  typed?: ReadonlyMap<string, unknown>,
 ): Promise<Record<string, unknown>[]> {
   const table = quoteIdentifier(tableName);
-  const detected = await detectTemporalColumns(conn, table, describeRows);
+  const detected = await detectTemporalColumns(
+    conn,
+    table,
+    describeRows.filter((row) => !typed?.has(String(row['column_name']))),
+  );
   if (detected.size === 0) return describeRows;
 
   for (const [name, type] of detected) {

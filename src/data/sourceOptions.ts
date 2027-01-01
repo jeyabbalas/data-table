@@ -5,6 +5,7 @@
 
 import { LoadError } from '../core/errors';
 import { ROWID_COLUMN } from '../core/types';
+import { columnType, columnTypeMessage } from './columnTypes';
 
 /** How a CSV source is read. DuckDB detects whatever is left out. */
 export interface CSVSourceOptions {
@@ -34,6 +35,19 @@ export interface CSVSourceOptions {
    * NUL character.
    */
   nullValues?: readonly string[] | undefined;
+  /**
+   * DuckDB types of columns, by the names they have in the table, for those
+   * that a guess reads wrongly: `{ sex: 'VARCHAR', iccid: 'VARCHAR' }` for a
+   * column of `F`, which loads as false, and ids of 20 digits, which load as
+   * DOUBLE. One of VARCHAR, BOOLEAN, TINYINT, SMALLINT, INTEGER, BIGINT,
+   * HUGEINT, their unsigned forms (UTINYINT, …), FLOAT, DOUBLE, DECIMAL(p, s),
+   * DATE, TIME, TIMESTAMP and TIMESTAMPTZ. The other columns are typed as
+   * without it. Dates and timestamps are read in ISO form, or in `dateFormat`
+   * and `timestampFormat`. A value that does not convert fails the load. A
+   * name the file lacks rejects it with `LOAD_INVALID_OPTIONS`, listing the
+   * names in `details.missing`, and the table keeps the data it had.
+   */
+  types?: Readonly<Record<string, string>> | undefined;
   /**
    * The form of the dates in the file, such as `'%m/%d/%Y'`, in the format
    * specifiers of DuckDB's `strptime`. Every column whose values all fit it
@@ -76,6 +90,18 @@ export interface JSONSourceOptions {
    * deeper load as JSON text. Default: no limit.
    */
   maxDepth?: number | undefined;
+  /**
+   * DuckDB types of columns, by the names they have in the table, for those
+   * that a guess reads wrongly: `{ iccid: 'VARCHAR' }` for ids of 20 digits
+   * and more, which load as DOUBLE. One of VARCHAR, BOOLEAN, TINYINT, SMALLINT, INTEGER, BIGINT,
+   * HUGEINT, their unsigned forms (UTINYINT, …), FLOAT, DOUBLE, DECIMAL(p, s),
+   * DATE, TIME, TIMESTAMP and TIMESTAMPTZ. The other columns are typed as
+   * without it, and a list or an object read as VARCHAR is its JSON. Dates and timestamps are read in ISO form, or in `dateFormat`
+   * and `timestampFormat`. A value that does not convert fails the load. A
+   * name the file lacks rejects it with `LOAD_INVALID_OPTIONS`, listing the
+   * names in `details.missing`, and the table keeps the data it had.
+   */
+  types?: Readonly<Record<string, string>> | undefined;
   /**
    * The form of the dates in the file, such as `'%m/%d/%Y'`, in the format
    * specifiers of DuckDB's `strptime`. Every column of strings that all fit
@@ -121,8 +147,8 @@ export interface ParquetSourceOptions {
  * the wrong type or out of range, or an unknown key, rejects the load with a
  * `LoadError` whose code is `LOAD_INVALID_OPTIONS` (or
  * `LOAD_INVALID_TIMEZONE`), and `details.option` names it. The table keeps
- * the data it had, as it does when DuckDB does not know the time zone or
- * the Parquet file lacks one of the `columns`.
+ * the data it had, as it does when DuckDB does not know the time zone or a
+ * date format, or the file lacks one of the `types` or `columns`.
  */
 export interface SourceOptions {
   /**
@@ -176,11 +202,12 @@ const KEYS = {
     'sampleSize',
     'skip',
     'nullValues',
+    'types',
     'dateFormat',
     'timestampFormat',
     'encoding',
   ],
-  json: ['format', 'sampleSize', 'maxDepth', 'dateFormat', 'timestampFormat', 'encoding'],
+  json: ['format', 'sampleSize', 'maxDepth', 'types', 'dateFormat', 'timestampFormat', 'encoding'],
   parquet: ['columns'],
 } as const;
 
@@ -242,6 +269,20 @@ function checkEncoding(value: unknown, option: string): void {
     // No such encoding.
   }
   throw invalid(option, "expected an encoding TextDecoder knows, such as 'windows-1252'", value);
+}
+
+function checkTypes(value: unknown, option: string): void {
+  if (value === undefined) return;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw invalid(
+      option,
+      "expected an object of types by column, such as { id: 'VARCHAR' }",
+      value,
+    );
+  }
+  for (const [name, type] of Object.entries(value)) {
+    if (!columnType(type)) throw invalid(option, columnTypeMessage(name, type), value);
+  }
 }
 
 /** Whether DuckDB can read the format is left to the worker. */
@@ -322,6 +363,7 @@ export function validateSourceOptions(options: unknown): void {
     checkCount(csv['skip'], 'csv.skip', { min: 0 });
     checkEncoding(csv['encoding'], 'csv.encoding');
     checkDateFormats(csv, 'csv');
+    checkTypes(csv['types'], 'csv.types');
     checkStrings(csv['nullValues'], 'csv.nullValues', { unique: false });
     if ((csv['nullValues'] as string[] | undefined)?.some((v) => v.includes('\0'))) {
       throw invalid('csv.nullValues', 'a value holds a NUL character', csv['nullValues']);
@@ -338,6 +380,7 @@ export function validateSourceOptions(options: unknown): void {
     checkCount(json['maxDepth'], 'json.maxDepth', { min: 1 });
     checkEncoding(json['encoding'], 'json.encoding');
     checkDateFormats(json, 'json');
+    checkTypes(json['types'], 'json.types');
   }
 
   const parquet = checkObject(top['parquet'], 'parquet', KEYS.parquet);
@@ -355,8 +398,8 @@ export function validateSourceOptions(options: unknown): void {
 
 /**
  * Whether a load failed for its source options: a value
- * {@link validateSourceOptions} turns away, a time zone DuckDB does not
- * know, or Parquet `columns` the file lacks. The worker rejects these before
+ * {@link validateSourceOptions} turns away, a time zone or date format DuckDB
+ * does not know, or `types` or Parquet `columns` the file lacks. The worker rejects these before
  * it creates or replaces a table, so the table keeps the data it had.
  */
 export function rejectsSourceOptions(err: unknown): boolean {

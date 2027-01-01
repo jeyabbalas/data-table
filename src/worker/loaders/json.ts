@@ -8,8 +8,10 @@ import { ROWID_COLUMN, type ColumnSchema } from '../../core/types';
 import { mapDuckDBType } from '../../data/SchemaDetector';
 import { getDatabase, getConnection } from '../duckdb';
 import {
+  checkColumnsInFile,
   describeSource,
   enhanceSchemaTypes,
+  givenTypes,
   quoteIdentifier,
   wrapReservedColumnError,
   makeReservedColumnError,
@@ -20,7 +22,7 @@ import {
   sqlString,
   type LoaderContext,
 } from './common';
-import { checkDateFormats, columnsInFormats } from './dates';
+import { checkDateFormats, columnsInFormats, readAs } from './dates';
 import { textBytes } from './textSource';
 import type { LoadResult, JSONLoadOptions } from './types';
 
@@ -127,6 +129,54 @@ function withColumnsOf(
 }
 
 /**
+ * SQL that reads some keys of a file's objects as the text the file has, each
+ * under the name of its column.
+ *
+ * @param keys - The keys, by these names.
+ */
+function keysAsText(fileName: string, layout: string, keys: ReadonlyMap<string, string>): string {
+  const columns = Array.from(keys.values(), (key) => `${sqlString(key)}: 'VARCHAR'`);
+  const named = Array.from(
+    keys,
+    ([name, key]) => `${quoteIdentifier(key)} AS ${quoteIdentifier(name)}`,
+  );
+  return `(SELECT ${named.join(', ')}
+    FROM read_json(${sqlString(fileName)}, ${layout}, columns = {${columns.join(', ')}}))`;
+}
+
+/**
+ * Reject a type for a column that DuckDB has renamed: a key that differs from
+ * another one in letter case only, as `ID` beside `id`, is its column `ID_1`.
+ * By that name, {@link keysAsText} finds no key and reads NULLs.
+ *
+ * @param names - The columns the app gave types, out of `all`.
+ */
+async function rejectRenamedKeys(
+  conn: AsyncDuckDBConnection,
+  text: string,
+  asWritten: string,
+  names: readonly string[],
+  all: readonly string[],
+): Promise<void> {
+  const known = new Set(all.map((name) => name.toLowerCase()));
+  for (const name of names) {
+    const base = /^(.+)_\d+$/s.exec(name)?.[1];
+    if (base === undefined || !known.has(base.toLowerCase())) continue;
+    const col = quoteIdentifier(name);
+    const result = await conn.query(
+      `SELECT count(a.${col}) > 0 AND count(b.${col}) = 0 AS renamed
+       FROM ${text} a POSITIONAL JOIN ${asWritten} b`,
+    );
+    if (result.toArray()[0]?.toJSON()['renamed'] === true) {
+      throw invalidOptionError(
+        'json.types',
+        `"${name}" is a key of the file that differs from "${base}" in letter case only, and was renamed: its type cannot be set`,
+      );
+    }
+  }
+}
+
+/**
  * Load JSON data into a DuckDB table
  *
  * Supports:
@@ -164,18 +214,8 @@ export async function loadJSON(
   await db.registerFileBuffer(fileName, bytes);
 
   try {
-    // Build read_json options
-    const jsonOptions: string[] = [];
-
-    // Set format based on detection or user specification
-    if (format === 'ndjson') {
-      jsonOptions.push("format = 'newline_delimited'");
-    } else {
-      jsonOptions.push("format = 'array'");
-    }
-
-    // Enable auto-detection of types
-    jsonOptions.push('auto_detect = true');
+    const layout = format === 'ndjson' ? "format = 'newline_delimited'" : "format = 'array'";
+    const jsonOptions: string[] = [layout, 'auto_detect = true'];
 
     const sample: string[] = [];
     if (options.sampleSize !== undefined) {
@@ -198,6 +238,7 @@ export async function loadJSON(
     }
 
     await checkDateFormats(conn, 'json', options);
+    const types = givenTypes('json', options.types);
 
     // DuckDB types a column by the first 20,480 objects by itself, casts what
     // comes later to that type, and drops a key it has not seen. So look at
@@ -228,11 +269,17 @@ export async function loadJSON(
     // Always cast __rowid__ to BIGINT — see the matching note in csv.ts for
     // the rationale (single typed-array shape on read, symmetry across
     // loaders), and for a source's "__RowID__".
-    // Read again as text: the columns that hold a date whose order is not
-    // certain, and those that a format of the app's fits.
-    const isDated = (row: Record<string, unknown>): boolean =>
-      /\b(DATE|TIME)/.test(String(row['column_type']));
-    const dated = source.rows.filter(isDated).map((row) => String(row['column_name']));
+    const names = source.rows.map((row) => String(row['column_name']));
+    checkColumnsInFile('json.types', 'Columns of json.types', names, [...types.keys()]);
+
+    // Read again with the dates as text: the columns that hold one whose order
+    // is not certain, and those that a format of the app's fits.
+    const free = source.rows.filter((row) => !types.has(String(row['column_name'])));
+    const ofType = (pattern: RegExp): string[] =>
+      free
+        .filter((row) => pattern.test(String(row['column_type'])))
+        .map((row) => String(row['column_name']));
+    const dated = ofType(/\b(DATE|TIME)/);
     const text = source.bare(read([...sample, ...DATES_AS_TEXT]));
     const replaced = new Map<string, string>();
     if (mayGuess && dated.length > 0) {
@@ -240,25 +287,36 @@ export async function loadJSON(
         replaced.set(name, quoteIdentifier(name));
       }
     }
-    const strings = source.rows
-      .filter((row) => /^(VARCHAR|DATE|TIMESTAMP.*)$/.test(String(row['column_type'])))
-      .map((row) => String(row['column_name']));
+    const strings = ofType(/^(VARCHAR|DATE|TIMESTAMP.*)$/);
     for (const [name, sql] of await columnsInFormats(conn, text, strings, options)) {
       replaced.set(name, sql);
     }
+
+    // And once more as the file has them, the columns the app gave a type: a
+    // cast comes too late for an id that is a DOUBLE by then.
+    const keys = new Map(
+      Array.from(types.keys(), (name) => [name, source.inFile[names.indexOf(name)]!]),
+    );
+    const asWritten = keysAsText(fileName, layout, keys);
+    await rejectRenamedKeys(conn, text, asWritten, [...types.keys()], names);
+    const typed = new Map(
+      Array.from(types, ([name, type]) => [name, readAs(name, type, options, 'json')]),
+    );
+    const settled = (relation: string): string =>
+      withColumnsOf(withColumnsOf(relation, text, replaced), asWritten, typed);
 
     const create = (relation: string) =>
       conn.query(
         `CREATE OR REPLACE TABLE ${tbl} AS SELECT CAST(row_number() OVER () - 1 AS BIGINT) AS ${quoteIdentifier(ROWID_COLUMN)}, * FROM ${relation}`,
       );
     try {
-      await create(withColumnsOf(source.relation, text, replaced));
+      await create(settled(source.relation));
     } catch (err) {
       // DuckDB can guess a type for a column of dates that it then cannot
       // read, as for a date followed by a timestamp. Read them as text.
       if (dated.length === 0) throw wrapReservedColumnError(err);
       try {
-        await create(withColumnsOf(text, text, replaced));
+        await create(settled(text));
       } catch {
         throw wrapReservedColumnError(err);
       }
@@ -274,7 +332,7 @@ export async function loadJSON(
 
     // Enhance schema by detecting and converting string columns to appropriate types
     // This detects ISO timestamps in VARCHAR columns and converts them to TIMESTAMP
-    describeRows = await enhanceSchemaTypes(conn, tableName, describeRows);
+    describeRows = await enhanceSchemaTypes(conn, tableName, describeRows, types);
 
     const columns = describeRows.map((row) => String(row.column_name));
     const schema = describeRows.map((row) => {

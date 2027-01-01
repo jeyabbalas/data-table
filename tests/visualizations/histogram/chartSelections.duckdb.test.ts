@@ -134,3 +134,73 @@ describe('a press that changes no selection leaves the filter as it is', () => {
     expect(table.selected).toEqual([3, 3]);
   });
 });
+
+describe('a result that lands during a slide', () => {
+  it.each(Object.keys(COLUMNS) as (keyof typeof COLUMNS)[])(
+    'leaves the brush under the pointer: %s',
+    async (kind) => {
+      table = await ChartInTable.draw(COLUMNS[kind]);
+      table.click(0);
+      await table.settle();
+      table.drag(0, 2, { release: false });
+      table.setOther(5);
+      await table.settle();
+      expect(table.selected).toEqual([2, 2]);
+      expect(table.chart.brushState.sliding).toBe(true);
+      expect(table.changes).toHaveLength(1);
+
+      table.move(table.x(1));
+      table.release(table.x(1));
+      expect(table.selected).toEqual([1, 1]);
+      expect(table.changes).toHaveLength(2);
+      await table.settle();
+      expect(table.selected).toEqual([1, 1]);
+    },
+  );
+
+  it('keeps the text on the bars under the brush', async () => {
+    table = await ChartInTable.draw(COLUMNS.number);
+    table.click(0);
+    await table.settle();
+    table.drag(0, 2, { release: false });
+    const detail = table.detail;
+    table.setOther(5);
+    await table.settle();
+    expect(table.detail).toBe(detail);
+    table.release(table.x(2));
+    expect(table.detail).toBe(detail);
+  });
+
+  it('is drawn once the slide ends, when that changes nothing', async () => {
+    table = await ChartInTable.draw(COLUMNS.number);
+    table.click(2);
+    await table.settle();
+    table.press(table.x(2));
+    table.move(table.x(4));
+    // Undone, or changed in the filter panel of another window, meanwhile.
+    table.setOwn({ type: 'range', column: 'v', min: 50, max: 90 });
+    await table.settle();
+    table.move(table.x(2));
+    table.release(table.x(2));
+    expect(table.changes).toHaveLength(2);
+    expect(table.selected).toEqual([5, 9]);
+  });
+});
+
+it.each(Object.keys(COLUMNS) as (keyof typeof COLUMNS)[])(
+  'a result for the filter before the last does not bring its bars back: %s',
+  async (kind) => {
+    table = await ChartInTable.draw(COLUMNS[kind]);
+    table.click(0);
+    await table.settle();
+    const landed = table.hold();
+    table.setOther(5);
+    const delivered = table.holdFilters();
+    table.drag(0, 2);
+    expect(table.selected).toEqual([2, 2]);
+    await landed();
+    expect(table.selected).toEqual([2, 2]);
+    await delivered();
+    expect(table.selected).toEqual([2, 2]);
+  },
+);

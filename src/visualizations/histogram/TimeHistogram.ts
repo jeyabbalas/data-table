@@ -226,14 +226,8 @@ export class TimeHistogram extends SharedHistogramBase<TimeHistogramData> {
       // Emit column stats for default stats display
       this.emitDefaultStats(rows);
 
-      // Sync visual state from filter (e.g., panel-created range → brush overlay)
-      if (this.isFilterUpdate || hasAnyFilter) {
-        this.syncVisualStateFromFilter();
-      }
-
-      // Keep the committed-selection stats text in step with the synced
-      // visual state (also clears it when this column's filter was removed).
-      this.emitCommittedStats();
+      // Draw this column's filter, however it was made, and its text
+      this.settleSelection();
 
       this.render();
     } catch (error) {
@@ -396,7 +390,7 @@ export class TimeHistogram extends SharedHistogramBase<TimeHistogramData> {
       const maxSeconds = isLastBin
         ? Math.min(Math.ceil(endBin.binEndSeconds), SECONDS_PER_DAY)
         : endBin.binEndSeconds;
-      this.options.onFilterChange?.({
+      this.emitFilter({
         column: this.column.name,
         type: 'range',
         min: secondsToTimeString(startBin.binStartSeconds),
@@ -429,8 +423,7 @@ export class TimeHistogram extends SharedHistogramBase<TimeHistogramData> {
   // =========================================
 
   protected override syncVisualStateFromFilter(): void {
-    const filters = this.options.filters;
-    const ownFilter = filters.find((f) => f.column === this.column.name);
+    const ownFilter = this.ownFilter();
     const data = this.backgroundData ?? this.data;
 
     if (!ownFilter || !data || data.bins.length === 0) {

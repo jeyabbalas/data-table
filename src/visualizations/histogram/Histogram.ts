@@ -346,14 +346,8 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
       // Emit column stats for default stats display
       this.emitDefaultStats(rows);
 
-      // Sync visual state from filter (e.g., panel-created range → brush overlay)
-      if (this.isFilterUpdate || hasAnyFilter) {
-        this.syncVisualStateFromFilter();
-      }
-
-      // Keep the committed-selection stats text in step with the synced
-      // visual state (also clears it when this column's filter was removed).
-      this.emitCommittedStats();
+      // Draw this column's filter, however it was made, and its text
+      this.settleSelection();
 
       this.render();
     } catch (error) {
@@ -493,13 +487,13 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
       if (this.data.isDiscrete) {
         // Discrete: use point/set filters for exact value matching
         if (startIdx === endIdx) {
-          this.options.onFilterChange?.({
+          this.emitFilter({
             column: this.column.name,
             type: 'point',
             value: binBounds(startBin)[0],
           });
         } else {
-          this.options.onFilterChange?.({
+          this.emitFilter({
             column: this.column.name,
             type: 'set',
             values: this.data.bins.slice(startIdx, endIdx + 1).map((bin) => binBounds(bin)[0]),
@@ -512,7 +506,7 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
         const [min] = binBounds(startBin);
         const [, max] = binBounds(endBin);
         const { name: column } = this.column;
-        this.options.onFilterChange?.(
+        this.emitFilter(
           this.data.isWholeNumbers && min === max
             ? { column, type: 'point', value: min }
             : {
@@ -532,8 +526,7 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
   // =========================================
 
   protected override syncVisualStateFromFilter(): void {
-    const filters = this.options.filters;
-    const ownFilter = filters.find((f) => f.column === this.column.name);
+    const ownFilter = this.ownFilter();
     const data = this.backgroundData ?? this.data;
 
     if (!ownFilter || !data || data.bins.length === 0) {

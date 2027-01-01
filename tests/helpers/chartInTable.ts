@@ -76,6 +76,7 @@ export class ChartInTable {
   detail: string | null = null;
   chart!: BaseVisualization & Inside;
   private held: Promise<void> | null = null;
+  private filtersHeld = false;
   private readonly updates: Promise<void>[] = [];
   private canvas!: HTMLCanvasElement;
   private now = 1_700_000_000_000;
@@ -136,7 +137,7 @@ export class ChartInTable {
     else if (at === -1) this.filters = [...this.filters, filter];
     else this.filters = this.filters.map((f, i) => (i === at ? filter : f));
     this.changes.push(filter);
-    this.updates.push(this.chart.updateFilters(this.filters));
+    this.deliver();
   }
 
   /** Filter the other column to `i % 7 < below`, or not at all. */
@@ -145,7 +146,12 @@ export class ChartInTable {
     if (below !== null) {
       this.filters = [...this.filters, { type: 'range', column: 'other', min: 0, max: below }];
     }
-    this.updates.push(this.chart.updateFilters(this.filters));
+    this.deliver();
+  }
+
+  /** Give the chart the filters in force: now, or once `holdFilters` lets go. */
+  private deliver(): void {
+    if (!this.filtersHeld) this.updates.push(this.chart.updateFilters(this.filters));
   }
 
   /** Until the chart has drawn the filters in force. */
@@ -161,6 +167,19 @@ export class ChartInTable {
     });
     return async () => {
       release();
+      await this.settle();
+    };
+  }
+
+  /**
+   * Keep the filters from the chart until the function returned is called, as
+   * the table does while charts ahead of it read their bars.
+   */
+  holdFilters(): () => Promise<void> {
+    this.filtersHeld = true;
+    return async () => {
+      this.filtersHeld = false;
+      this.deliver();
       await this.settle();
     };
   }

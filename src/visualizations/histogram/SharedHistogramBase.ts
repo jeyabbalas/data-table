@@ -10,7 +10,7 @@
  * - formatBrushRange(startIdx, endIdx) — type-specific brush range string
  */
 
-import type { ColumnSchema } from '../../core/types';
+import type { ColumnSchema, Filter } from '../../core/types';
 import { BaseVisualization } from '../BaseVisualization';
 import type { VisualizationOptions } from '../BaseVisualization';
 import { resolveColor, resolveScope } from '../palette';
@@ -162,6 +162,14 @@ export abstract class SharedHistogramBase<
   protected isAllNullState = false;
   protected allNullHovered = false;
 
+  // The filter this chart emitted last (null: it took its filter off), until
+  // the table's filters, which hold it, reach the chart. That can take as
+  // long as the queries ahead of it, and a result may land first.
+  private emittedFilter: Filter | null | undefined;
+
+  // A result landed during a slide, and the filter may ask for other bars
+  private syncDue = false;
+
   // Flag to prevent handleClick from acting after handleMouseDown cleared something
   protected clickConsumedByMouseDown = false;
 
@@ -198,6 +206,24 @@ export abstract class SharedHistogramBase<
 
     // Fetch data immediately and store the promise
     this.dataPromise = this.fetchData();
+  }
+
+  /** Take the table's filters, which hold what this chart emitted. */
+  public override async updateFilters(filters: Filter[]): Promise<void> {
+    this.emittedFilter = undefined;
+    await super.updateFilters(filters);
+  }
+
+  /** Make `filter` this column's filter, or take the column's filter off. */
+  protected emitFilter(filter: Filter | null): void {
+    this.emittedFilter = filter;
+    this.options.onFilterChange?.(filter);
+  }
+
+  /** This column's active filter, if any: what this chart emitted last, until it comes back. */
+  protected ownFilter(): Filter | undefined {
+    if (this.emittedFilter !== undefined) return this.emittedFilter ?? undefined;
+    return this.options.filters.find((f) => f.column === this.column.name);
   }
 
   // =========================================
@@ -930,7 +956,12 @@ export abstract class SharedHistogramBase<
 
     // If sliding a committed brush
     if (this.brushState.sliding) {
-      this.brushState.slideMoved ||= this.isDrag(x, y);
+      if (!this.brushState.slideMoved && this.isDrag(x, y)) {
+        this.brushState.slideMoved = true;
+        // The bar that was under the pointer: the text is the brush's now.
+        this.hoveredBin = null;
+        this.updateBrushStats();
+      }
       if (this.brushState.slideMoved) this.slideBrush(x);
       return;
     }
@@ -1039,7 +1070,7 @@ export abstract class SharedHistogramBase<
         y >= PADDING.top && y <= this.height - PADDING.bottom && x >= barX && x <= barX + barWidth;
 
       if (inBar) {
-        this.options.onFilterChange?.({
+        this.emitFilter({
           column: this.column.name,
           type: 'null',
         });
@@ -1075,7 +1106,7 @@ export abstract class SharedHistogramBase<
           this.render();
           this.updateSelectedStats();
           this.options.onSelectionChange?.(this.column.name, true);
-          this.options.onFilterChange?.({
+          this.emitFilter({
             column: this.column.name,
             type: 'null',
           });
@@ -1149,7 +1180,7 @@ export abstract class SharedHistogramBase<
     if (hadSelection) {
       this.options.onSelectionChange?.(this.column.name, false);
       // Signal filter removal
-      this.options.onFilterChange?.(null);
+      this.emitFilter(null);
     }
   }
 
@@ -1298,13 +1329,17 @@ export abstract class SharedHistogramBase<
       this.brushState.sliding = false;
       this.brushState.slideVisualOffset = 0; // Reset visual offset to snap to bin
       this.canvas.style.cursor = 'grab';
-      this.render(); // Re-render to show snapped position
       // The filter changes only with the bars: a click, or a slide that came
       // back, would otherwise write a range typed by hand, or a "not null",
       // over with the bounds of the bars it lights.
-      if (this.brushState.startBinIndex !== this.brushState.slideFromBinIndex) {
-        this.emitBrushFilter();
+      const moved = this.brushState.startBinIndex !== this.brushState.slideFromBinIndex;
+      if (!moved && this.syncDue) {
+        this.syncVisualStateFromFilter();
+        this.emitCommittedStats();
       }
+      this.syncDue = false;
+      this.render(); // Re-render to show snapped position
+      if (moved) this.emitBrushFilter();
       return;
     }
 
@@ -1428,7 +1463,7 @@ export abstract class SharedHistogramBase<
     if (wasCommitted && !this.destroyed) {
       this.options.onBrushClear?.(this.column.name);
       // Signal filter removal
-      this.options.onFilterChange?.(null);
+      this.emitFilter(null);
     }
   }
 
@@ -1597,11 +1632,28 @@ export abstract class SharedHistogramBase<
   }
 
   /**
+   * Show this column's filter on the bars that just arrived: as the brush or
+   * the selected bar, and as the detail text. Subclasses call this from
+   * `fetchData`.
+   *
+   * A slide goes on where the pointer has it. The result can be of any
+   * column's filter, and drawing this column's own would put the brush back
+   * to where the slide started; it is drawn once the slide ends, unless that
+   * changes it.
+   */
+  protected settleSelection(): void {
+    this.syncDue = this.brushState.sliding;
+    if (!this.syncDue && (this.isFilterUpdate || this.options.filters.length > 0)) {
+      this.syncVisualStateFromFilter();
+    }
+    this.emitCommittedStats();
+  }
+
+  /**
    * Emit the committed-selection detail text — or clear it — so the stats
    * slot always reflects this column's own filter, regardless of how the
    * filter was created (brush, panel, API, preset, session restore, undo)
-   * or which other column's filter just changed. Subclasses call this from
-   * `fetchData` after `syncVisualStateFromFilter` has run.
+   * or which other column's filter just changed.
    *
    * A refetch can land while the pointer is resting on a bar — any other
    * column's filter change fans out to every registered viz — so a live
@@ -1787,8 +1839,7 @@ export abstract class SharedHistogramBase<
    * Subclasses override for range/point with type-specific bin boundaries.
    */
   protected syncVisualStateFromFilter(): void {
-    const filters = this.options.filters;
-    const ownFilter = filters.find((f) => f.column === this.column.name);
+    const ownFilter = this.ownFilter();
     const data = this.backgroundData ?? this.data;
 
     if (!ownFilter || !data || data.bins.length === 0) {

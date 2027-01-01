@@ -290,7 +290,8 @@ over bars selects them. A drag that starts inside the selection slides it, and
 a double click inside it clears it. A press is a drag once the pointer has
 moved 3 pixels. The filter changes only when the selected bars do: a click
 inside the selection, or a slide that comes back to where it started, leaves a
-range typed in the filter panel as it was typed.
+range typed in the filter panel as it was typed. Results that arrive during a slide, as
+after a filter on another column, leave the brush under the pointer.
 
 **Values a chart leaves out.** A chart draws the values that have a place
 on its axis. A numeric column's `NaN`, `Infinity` and `-Infinity` have

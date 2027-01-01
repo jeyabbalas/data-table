@@ -569,3 +569,67 @@ describe('the bar of one date', () => {
     expect(table.own).toBeNull();
   });
 });
+
+describe('a set of numbers with a bar each', () => {
+  const set = (...values: unknown[]): Filter => ({ type: 'set', column: 'v', values });
+  const draw = async (filter: Filter): Promise<void> => {
+    table = await ChartInTable.draw('(1 + i % 5)::INTEGER', { nulls: true });
+    table.setOwn(filter);
+    await table.settle();
+  };
+
+  it.each([
+    [set(2, 3, 4), [1, 3]],
+    [set(4, 2, 3, 3), [1, 3]],
+    [set('5'), [4, 4]],
+    // No row has a 9.
+    [set(4, 5, 9), [3, 4]],
+  ])('selects the run of bars it names: %j', async (filter, bars) => {
+    await draw(filter);
+    expect(table.selected).toEqual(bars);
+    // The text counts the bars selected, which are the rows kept.
+    const rows = await table.rowsOf(filter);
+    expect(table.detail).toContain(`${rows} rows`);
+  });
+
+  it.each([set(1, 5), set(1, 2, 4), set(9), set(), { ...set(1, 2), includeNull: true } as Filter])(
+    'selects none and counts none when they are no run of bars: %j',
+    async (filter) => {
+      await draw(filter);
+      expect(table.selected).toBeNull();
+      expect(table.detail).toBeNull();
+      // The bars still show what it keeps.
+      const kept = table.counts.reduce((sum, count) => sum + count, 0);
+      expect(kept + table.chart.data!.nullCount).toBe(await table.rowsOf(filter));
+    },
+  );
+
+  it('gives way to the bar clicked, one of its own too', async () => {
+    await draw(set(1, 5));
+    table.click(0);
+    expect(table.own).toEqual({ type: 'point', column: 'v', value: 1 });
+    table.setOwn(set(1, 5));
+    await table.settle();
+    table.click(2);
+    expect(table.own).toEqual({ type: 'point', column: 'v', value: 3 });
+    expect(table.changes).toHaveLength(4);
+  });
+
+  it('selects past a number that no row has', async () => {
+    table = await ChartInTable.draw('(1 + i % 5)::INTEGER', { where: 'i % 5 <> 2' });
+    table.setOwn(set(2, 4));
+    await table.settle();
+    const [first, last] = table.selected as [number, number];
+    expect(table.counts.slice(first, last + 1).filter((count) => count > 0)).toHaveLength(2);
+    expect(table.detail).toContain('600 rows');
+  });
+
+  it('selects none on bars of several numbers each', async () => {
+    table = await ChartInTable.draw(COLUMNS.number);
+    table.setOwn(set(18, 27));
+    await table.settle();
+    expect(table.counts.filter((count) => count > 0)).toEqual([15, 15]);
+    expect(table.selected).toBeNull();
+    expect(table.detail).toBeNull();
+  });
+});

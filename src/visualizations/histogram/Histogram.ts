@@ -32,7 +32,7 @@
 import { parseDuckDBType } from '../../core/duckdbType';
 import { DataTableError, QueryError } from '../../core/errors';
 import type { ColumnSchema, Filter } from '../../core/types';
-import type { RangeFilter } from '../../filters/FilterTypes';
+import type { RangeFilter, SetFilter } from '../../filters/FilterTypes';
 import { compareNumbers } from '../../filters/typedNumbers';
 import type { NumericColumnStats } from '../../statistics/ColumnStatsTypes';
 import type { VisualizationOptions } from '../BaseVisualization';
@@ -129,6 +129,29 @@ function barsOfRange(
     range,
     compareNumbers,
   );
+}
+
+/**
+ * The run of bars whose rows a set of numbers keeps, or null when they are no
+ * run of bars: a brush from the first to the last of 1 and 5 would be over 2
+ * to 4 too, and count their rows. So would one over a bar that holds more
+ * numbers than the one named, and nulls are in no bar of the axis.
+ */
+function barsOfSet(filter: SetFilter, data: HistogramData): [number, number] | null {
+  if (filter.includeNull) return null;
+  const named = new Set<number>();
+  for (const given of filter.values) {
+    const value = numberOnAxis(given);
+    if (!Number.isFinite(Number(value))) continue;
+    const bar = barsOfRange({ min: value, max: value, maxInclusive: true }, data)?.[0];
+    if (bar === undefined) continue; // No row has it
+    if (!holdsOneValue(data.bins[bar]!, data.bins[bar]!)) return null;
+    named.add(bar);
+  }
+  if (named.size === 0) return null;
+  const [first, last] = [Math.min(...named), Math.max(...named)];
+  const gap = data.bins.some((bin, i) => i > first && i < last && !named.has(i) && bin.count > 0);
+  return gap ? null : [first, last];
 }
 
 /** Whether the bins from `first` to `last` hold one value between them. */
@@ -572,31 +595,10 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
         this.drawBrushOver(Number.isFinite(Number(value)) ? barsOfRange(only, data) : null);
         break;
       }
-      case 'set': {
+      case 'set':
         // Discrete histograms emit set filters for multi-bin brush selections
-        const values = ownFilter.values.map(numberOnAxis);
-        if (values.length > 0) {
-          let minIdx = Infinity;
-          let maxIdx = -Infinity;
-          for (const val of values) {
-            for (let i = 0; i < data.bins.length; i++) {
-              if (compareNumbers(val, binBounds(data.bins[i]!)[0]) === 0) {
-                minIdx = Math.min(minIdx, i);
-                maxIdx = Math.max(maxIdx, i);
-                break;
-              }
-            }
-          }
-          if (minIdx <= maxIdx && minIdx !== Infinity) {
-            this.setBrushFromBinRange(minIdx, maxIdx);
-          } else {
-            if (this.brushState.committed) this.clearBrushStateOnly();
-            this.selectedBin = null;
-            this.selectedNull = false;
-          }
-        }
+        this.drawBrushOver(barsOfSet(ownFilter, data));
         break;
-      }
       case 'null':
         this.clearBrushStateOnly();
         this.selectedBin = null;

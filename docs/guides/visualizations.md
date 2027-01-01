@@ -266,6 +266,10 @@ and the funnel indicator still reflect them:
   does underline the segments a contains, starts-with or ends-with filter
   keeps, ignoring case as the filter does, and none for a regex, which only
   DuckDB runs;
+- on a numeric column with a bar for each number, a set that is no run of
+  neighbouring bars, such as 1 and 5 with a bar for 2 between them, or that
+  takes in the nulls. A brush from 1 to 5 would count the rows of 2 too. The
+  bars it keeps still stand out from the faded ones;
 - on a categorical column, any filter naming a value that has been folded
   into the **Other** segment. A stacked bar keeps only the top categories
   as their own segment and rolls the rest into Other, whose total it knows

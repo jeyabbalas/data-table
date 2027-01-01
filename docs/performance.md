@@ -763,6 +763,19 @@ memory before any data of note: ten small tables take about 1.4 GB. Share one
 One table with derived columns, or lazy-mounting tables via
 `IntersectionObserver`, helps too.
 
+### Hiding many columns in a loop
+
+```ts
+// Bad — draws the header and the row of hidden columns for each name
+for (const name of rest) table.actions.hideColumn(name);
+
+// Good — draws once, and one undo brings them all back
+table.actions.hideColumns(rest);
+```
+
+Hiding 980 of 1,000 columns took 7.0 s in a loop, and takes 0.03 s in one
+call (Chromium, Apple M5 Pro). `showColumns` is the same for showing them.
+
 ### Rebuilding the table on every prop change
 
 ```tsx

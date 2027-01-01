@@ -709,11 +709,13 @@ table.actions.addFilter({ type: 'pattern', column: 'name', pattern: 'smith', mod
 
 ### Column visibility
 
-| Method           | Signature                  | Notes                                                                                                                     |
-| ---------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `hideColumn`     | `(column: string) => void` | Records neighbors for intelligent restore.                                                                                |
-| `showColumn`     | `(column: string) => void` | Re-inserts next to original neighbor if possible, never among pinned columns unless pinned itself; `columnOrder` follows. |
-| `showAllColumns` | `() => void`               |                                                                                                                           |
+| Method           | Signature                              | Notes                                                                                                                                                |
+| ---------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hideColumn`     | `(column: string) => void`             | Records neighbors for intelligent restore.                                                                                                           |
+| `hideColumns`    | `(columns: readonly string[]) => void` | Hides several in one update and one undo entry, in the order given. One column stays visible: when all are named, the last. Other names are skipped. |
+| `showColumn`     | `(column: string) => void`             | Re-inserts next to original neighbor if possible, never among pinned columns unless pinned itself; `columnOrder` follows.                            |
+| `showColumns`    | `(columns: readonly string[]) => void` | Shows several in one update and one undo entry, each where `showColumn` would put it, whatever their order. Other names are skipped.                 |
+| `showAllColumns` | `() => void`                           |                                                                                                                                                      |
 
 ### Column order / pin / width
 

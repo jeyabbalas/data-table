@@ -50,6 +50,7 @@ interface Inside {
   selectedNull: boolean;
   clearBrush(): void;
   clearSelection(): void;
+  clearSelection(): void;
 }
 
 /** One column for each kind of chart: 1,500 rows, and as many nulls as `nulls` says. */

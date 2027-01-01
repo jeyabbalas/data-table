@@ -185,6 +185,11 @@ describe('a result that lands during a slide', () => {
     table.release(table.x(2));
     expect(table.changes).toHaveLength(2);
     expect(table.selected).toEqual([5, 9]);
+    const { detail } = table;
+    table.setOther(null);
+    await table.settle();
+    expect(detail).toMatch(/^Bin: /);
+    expect(detail).toBe(table.detail);
   });
 });
 
@@ -293,6 +298,20 @@ describe('a selection is moved in one change', () => {
     expect(table.own).toBeNull();
     table.release(table.x(6));
     await table.settle();
+    expect(table.selected).toBeNull();
+  });
+
+  it('to nothing by Escape on a drag over new bars, with the null bar selected', async () => {
+    table = await ChartInTable.draw(COLUMNS.number, { nulls: true });
+    table.click('nulls');
+    await table.settle();
+    table.drag(3, 6, { release: false });
+    table.chart.clearSelection();
+    expect(table.own).toBeNull();
+    expect(table.changes).toHaveLength(2);
+    expect(table.told).toEqual(['selection', 'no selection']);
+    table.release(table.x(6));
+    expect(table.own).toBeNull();
     expect(table.selected).toBeNull();
   });
 

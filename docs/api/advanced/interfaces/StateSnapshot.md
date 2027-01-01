@@ -6,7 +6,7 @@
 
 # Interface: StateSnapshot
 
-Defined in: [core/UndoManager.ts:33](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L33)
+Defined in: [core/UndoManager.ts:34](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/UndoManager.ts#L34)
 
 A lightweight snapshot of user-manipulable table view state.
 
@@ -22,7 +22,7 @@ signal values.
 
 > **columnOrder**: `string`[]
 
-Defined in: [core/UndoManager.ts:37](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L37)
+Defined in: [core/UndoManager.ts:38](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/UndoManager.ts#L38)
 
 ***
 
@@ -30,7 +30,7 @@ Defined in: [core/UndoManager.ts:37](https://github.com/jeyabbalas/data-table/bl
 
 > **columnWidths**: `Map`\<`string`, `number`\>
 
-Defined in: [core/UndoManager.ts:38](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L38)
+Defined in: [core/UndoManager.ts:39](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/UndoManager.ts#L39)
 
 ***
 
@@ -38,7 +38,7 @@ Defined in: [core/UndoManager.ts:38](https://github.com/jeyabbalas/data-table/bl
 
 > **derivedColumns**: [`DerivedColumnDef`](../../index/type-aliases/DerivedColumnDef.md)[]
 
-Defined in: [core/UndoManager.ts:41](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L41)
+Defined in: [core/UndoManager.ts:42](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/UndoManager.ts#L42)
 
 ***
 
@@ -46,7 +46,7 @@ Defined in: [core/UndoManager.ts:41](https://github.com/jeyabbalas/data-table/bl
 
 > **filters**: [`Filter`](../../index/type-aliases/Filter.md)[]
 
-Defined in: [core/UndoManager.ts:34](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L34)
+Defined in: [core/UndoManager.ts:35](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/UndoManager.ts#L35)
 
 ***
 
@@ -54,7 +54,7 @@ Defined in: [core/UndoManager.ts:34](https://github.com/jeyabbalas/data-table/bl
 
 > **hiddenColumnInfo**: `Map`\<`string`, [`HiddenColumnInfo`](HiddenColumnInfo.md)\>
 
-Defined in: [core/UndoManager.ts:40](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L40)
+Defined in: [core/UndoManager.ts:41](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/UndoManager.ts#L41)
 
 ***
 
@@ -62,7 +62,7 @@ Defined in: [core/UndoManager.ts:40](https://github.com/jeyabbalas/data-table/bl
 
 > **pinnedColumns**: `string`[]
 
-Defined in: [core/UndoManager.ts:39](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L39)
+Defined in: [core/UndoManager.ts:40](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/UndoManager.ts#L40)
 
 ***
 
@@ -70,7 +70,7 @@ Defined in: [core/UndoManager.ts:39](https://github.com/jeyabbalas/data-table/bl
 
 > **sortColumns**: [`SortColumn`](../../index/interfaces/SortColumn.md)[]
 
-Defined in: [core/UndoManager.ts:35](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L35)
+Defined in: [core/UndoManager.ts:36](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/UndoManager.ts#L36)
 
 ***
 
@@ -78,4 +78,4 @@ Defined in: [core/UndoManager.ts:35](https://github.com/jeyabbalas/data-table/bl
 
 > **visibleColumns**: `string`[]
 
-Defined in: [core/UndoManager.ts:36](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/UndoManager.ts#L36)
+Defined in: [core/UndoManager.ts:37](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/UndoManager.ts#L37)

@@ -6,7 +6,7 @@
 
 # Interface: NestedFieldColumnOptions
 
-Defined in: [core/Actions.ts:182](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/Actions.ts#L182)
+Defined in: [core/Actions.ts:250](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/Actions.ts#L250)
 
 Options for [StateActions.addNestedFieldColumn](../../advanced/classes/StateActions.md#addnestedfieldcolumn).
 
@@ -23,7 +23,7 @@ await table.actions.addNestedFieldColumn('tags', [], { extract: 'length', name: 
 
 > `optional` **extract?**: `"value"` \| `"length"` \| `"tag"`
 
-Defined in: [core/Actions.ts:209](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/Actions.ts#L209)
+Defined in: [core/Actions.ts:277](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/Actions.ts#L277)
 
 What the column reads at the end of the path:
 
@@ -46,7 +46,7 @@ await table.actions.addNestedFieldColumn('attrs', [], { extract: 'length' }); //
 
 > `optional` **jsonLeaf?**: `"string"` \| `"number"` \| `"boolean"` \| `"json"`
 
-Defined in: [core/Actions.ts:228](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/Actions.ts#L228)
+Defined in: [core/Actions.ts:296](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/Actions.ts#L296)
 
 How the column reads a value inside a JSON or VARIANT value, whose type
 differs from row to row. Ignored on a path that does not reach one.
@@ -74,7 +74,7 @@ await table.actions.addNestedFieldColumn('doc', ['score'], { jsonLeaf: 'number' 
 
 > `optional` **name?**: `string`
 
-Defined in: [core/Actions.ts:195](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/Actions.ts#L195)
+Defined in: [core/Actions.ts:263](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/Actions.ts#L263)
 
 The new column's name. Left out, one made of the column's name and the
 path's steps, which needs no quoting in SQL: `point_x`,

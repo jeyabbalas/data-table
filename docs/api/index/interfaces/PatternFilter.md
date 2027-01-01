@@ -6,7 +6,7 @@
 
 # Interface: PatternFilter
 
-Defined in: [filters/FilterTypes.ts:175](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterTypes.ts#L175)
+Defined in: [filters/FilterTypes.ts:175](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterTypes.ts#L175)
 
 String-pattern filter on a categorical column. The [mode](#mode) value picks
 the comparison: `contains` / `starts` / `ends` use case-insensitive
@@ -22,7 +22,7 @@ it; one added in code that DuckDB cannot read fails the table's queries.
 
 > **column**: `string`
 
-Defined in: [filters/FilterTypes.ts:177](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterTypes.ts#L177)
+Defined in: [filters/FilterTypes.ts:177](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterTypes.ts#L177)
 
 ***
 
@@ -30,7 +30,7 @@ Defined in: [filters/FilterTypes.ts:177](https://github.com/jeyabbalas/data-tabl
 
 > **mode**: `"contains"` \| `"regex"` \| `"starts"` \| `"ends"`
 
-Defined in: [filters/FilterTypes.ts:179](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterTypes.ts#L179)
+Defined in: [filters/FilterTypes.ts:179](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterTypes.ts#L179)
 
 ***
 
@@ -38,7 +38,7 @@ Defined in: [filters/FilterTypes.ts:179](https://github.com/jeyabbalas/data-tabl
 
 > **pattern**: `string`
 
-Defined in: [filters/FilterTypes.ts:178](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterTypes.ts#L178)
+Defined in: [filters/FilterTypes.ts:178](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterTypes.ts#L178)
 
 ***
 
@@ -46,4 +46,4 @@ Defined in: [filters/FilterTypes.ts:178](https://github.com/jeyabbalas/data-tabl
 
 > **type**: `"pattern"`
 
-Defined in: [filters/FilterTypes.ts:176](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterTypes.ts#L176)
+Defined in: [filters/FilterTypes.ts:176](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterTypes.ts#L176)

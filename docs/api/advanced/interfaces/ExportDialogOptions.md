@@ -6,7 +6,7 @@
 
 # Interface: ExportDialogOptions
 
-Defined in: [export/ExportDialog.ts:69](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/export/ExportDialog.ts#L69)
+Defined in: [export/ExportDialog.ts:77](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/export/ExportDialog.ts#L77)
 
 Construction options for [ExportDialog](../classes/ExportDialog.md).
 
@@ -16,7 +16,7 @@ Construction options for [ExportDialog](../classes/ExportDialog.md).
 
 > `optional` **classPrefix?**: `string`
 
-Defined in: [export/ExportDialog.ts:71](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/export/ExportDialog.ts#L71)
+Defined in: [export/ExportDialog.ts:79](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/export/ExportDialog.ts#L79)
 
 CSS class prefix (default: 'dt')
 
@@ -26,7 +26,7 @@ CSS class prefix (default: 'dt')
 
 > `optional` **colorSchemeSource?**: `HTMLElement`
 
-Defined in: [export/ExportDialog.ts:85](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/export/ExportDialog.ts#L85)
+Defined in: [export/ExportDialog.ts:93](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/export/ExportDialog.ts#L93)
 
 Element to mirror `data-dt-color-scheme` from. The dialog backdrop
 portals to `<body>` so it doesn't inherit from `.dt-root` via the DOM —
@@ -38,7 +38,7 @@ pass the `.dt-root` element here to keep it theme-synced.
 
 > `optional` **instanceId?**: `string`
 
-Defined in: [export/ExportDialog.ts:79](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/export/ExportDialog.ts#L79)
+Defined in: [export/ExportDialog.ts:87](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/export/ExportDialog.ts#L87)
 
 Unique per-instance identifier mixed into element IDs and radio group
 names, so two tables on the same page don't collide on
@@ -52,6 +52,6 @@ own.
 
 > `optional` **messages?**: [`Strings`](../../index/interfaces/Strings.md)
 
-Defined in: [export/ExportDialog.ts:87](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/export/ExportDialog.ts#L87)
+Defined in: [export/ExportDialog.ts:95](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/export/ExportDialog.ts#L95)
 
 Resolved i18n strings. Defaults to English.

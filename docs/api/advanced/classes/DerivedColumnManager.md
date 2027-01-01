@@ -6,7 +6,7 @@
 
 # Class: DerivedColumnManager
 
-Defined in: [derived/DerivedColumnManager.ts:195](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/derived/DerivedColumnManager.ts#L195)
+Defined in: [derived/DerivedColumnManager.ts:209](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/derived/DerivedColumnManager.ts#L209)
 
 Owns derived-column lifecycle: validates SQL expressions through DuckDB
 (binding, without reading a row, the column each would be in the VIEW),
@@ -22,7 +22,7 @@ facade; reachable on `/advanced` for power users.
 
 > **new DerivedColumnManager**(`bridge`, `baseTableName`, `getTotalRows?`): `DerivedColumnManager`
 
-Defined in: [derived/DerivedColumnManager.ts:215](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/derived/DerivedColumnManager.ts#L215)
+Defined in: [derived/DerivedColumnManager.ts:254](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/derived/DerivedColumnManager.ts#L254)
 
 #### Parameters
 
@@ -48,7 +48,7 @@ Defined in: [derived/DerivedColumnManager.ts:215](https://github.com/jeyabbalas/
 
 > `readonly` **viewName**: `string`
 
-Defined in: [derived/DerivedColumnManager.ts:197](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/derived/DerivedColumnManager.ts#L197)
+Defined in: [derived/DerivedColumnManager.ts:211](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/derived/DerivedColumnManager.ts#L211)
 
 VIEW name: __dt_view_<baseTableName>__
 
@@ -58,7 +58,7 @@ VIEW name: __dt_view_<baseTableName>__
 
 > **addColumn**(`def`): `Promise`\<[`DerivedColumnInfo`](../interfaces/DerivedColumnInfo.md)\>
 
-Defined in: [derived/DerivedColumnManager.ts:243](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/derived/DerivedColumnManager.ts#L243)
+Defined in: [derived/DerivedColumnManager.ts:294](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/derived/DerivedColumnManager.ts#L294)
 
 Add a derived column. Validates expression (or creates helper table for vectors),
 detects type via DuckDB, recreates VIEW, returns its info. All or nothing: when
@@ -80,7 +80,7 @@ any step fails, the derived columns and the VIEW are as they were.
 
 > **destroy**(): `Promise`\<`void`\>
 
-Defined in: [derived/DerivedColumnManager.ts:589](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/derived/DerivedColumnManager.ts#L589)
+Defined in: [derived/DerivedColumnManager.ts:682](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/derived/DerivedColumnManager.ts#L682)
 
 Clean up: drop VIEW, drop all helper tables
 
@@ -94,7 +94,7 @@ Clean up: drop VIEW, drop all helper tables
 
 > **getColumns**(): [`DerivedColumnInfo`](../interfaces/DerivedColumnInfo.md)[]
 
-Defined in: [derived/DerivedColumnManager.ts:234](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/derived/DerivedColumnManager.ts#L234)
+Defined in: [derived/DerivedColumnManager.ts:285](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/derived/DerivedColumnManager.ts#L285)
 
 Returns current derived column info list (copy)
 
@@ -108,7 +108,7 @@ Returns current derived column info list (copy)
 
 > **getCompletionContext**(`baseSchema`): [`CompletionContext`](../../index/interfaces/CompletionContext.md)
 
-Defined in: [derived/DerivedColumnManager.ts:506](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/derived/DerivedColumnManager.ts#L506)
+Defined in: [derived/DerivedColumnManager.ts:571](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/derived/DerivedColumnManager.ts#L571)
 
 Build completion context for editor autocompletion.
 Lists all base + derived column names with types.
@@ -129,7 +129,7 @@ Lists all base + derived column names with types.
 
 > **getDependents**(`columnName`): `string`[]
 
-Defined in: [derived/DerivedColumnManager.ts:694](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/derived/DerivedColumnManager.ts#L694)
+Defined in: [derived/DerivedColumnManager.ts:790](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/derived/DerivedColumnManager.ts#L790)
 
 Return names of expression columns that directly reference the given column.
 Used for deletion protection and rename blocking.
@@ -150,7 +150,7 @@ Used for deletion protection and rename blocking.
 
 > **getEffectiveTableName**(): `string`
 
-Defined in: [derived/DerivedColumnManager.ts:229](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/derived/DerivedColumnManager.ts#L229)
+Defined in: [derived/DerivedColumnManager.ts:269](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/derived/DerivedColumnManager.ts#L269)
 
 Returns VIEW name if derived columns exist, base table name otherwise
 
@@ -160,11 +160,61 @@ Returns VIEW name if derived columns exist, base table name otherwise
 
 ***
 
+### getRowRangeTableName()
+
+> **getRowRangeTableName**(): `string`
+
+Defined in: [derived/DerivedColumnManager.ts:280](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/derived/DerivedColumnManager.ts#L280)
+
+The relation to read a range of `__rowid__` from: the same columns as
+[getEffectiveTableName](#geteffectivetablename), but joined on `__rowid__`. DuckDB skips to
+such a range through a `LEFT JOIN`, and reads every row up to the last
+through a join by position: 1 ms against 90 ms for 128 rows of 12 columns
+at 5 million. Any other read is faster through the join by position.
+
+#### Returns
+
+`string`
+
+***
+
+### rebuildColumns()
+
+> **rebuildColumns**(`defs`, `columnNames?`, `onSkipped?`): `Promise`\<[`ColumnSchema`](../../index/interfaces/ColumnSchema.md)[]\>
+
+Defined in: [derived/DerivedColumnManager.ts:602](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/derived/DerivedColumnManager.ts#L602)
+
+Make `defs` the derived columns, in place of those there are, for an undo
+or a redo: [restoreColumns](#restorecolumns), but that the stored values of a vector
+column of this manager serve the one of `defs` that has the same, under
+whatever name. Storing them takes a statement for each thousand, and the
+VIEW, which is built anew, next to nothing.
+
+#### Parameters
+
+##### defs
+
+[`DerivedColumnDef`](../../index/type-aliases/DerivedColumnDef.md)[]
+
+##### columnNames?
+
+readonly `string`[]
+
+##### onSkipped?
+
+(`def`, `error`) => `void`
+
+#### Returns
+
+`Promise`\<[`ColumnSchema`](../../index/interfaces/ColumnSchema.md)[]\>
+
+***
+
 ### removeColumn()
 
 > **removeColumn**(`name`): `Promise`\<`void`\>
 
-Defined in: [derived/DerivedColumnManager.ts:449](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/derived/DerivedColumnManager.ts#L449)
+Defined in: [derived/DerivedColumnManager.ts:514](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/derived/DerivedColumnManager.ts#L514)
 
 Remove a derived column. Drops helper table if vector.
 Recreates VIEW without column, or drops VIEW entirely if last derived column.
@@ -187,7 +237,7 @@ with its helper table.
 
 > **replaceColumn**(`name`, `newDef`): `Promise`\<[`DerivedColumnInfo`](../interfaces/DerivedColumnInfo.md)\>
 
-Defined in: [derived/DerivedColumnManager.ts:356](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/derived/DerivedColumnManager.ts#L356)
+Defined in: [derived/DerivedColumnManager.ts:420](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/derived/DerivedColumnManager.ts#L420)
 
 Replace a derived column at the same name with a new definition.
 
@@ -218,10 +268,10 @@ whose `details.dependentsAffected` lists the dependent names and
 
 > **restoreColumns**(`defs`, `columnNames?`, `onSkipped?`): `Promise`\<[`ColumnSchema`](../../index/interfaces/ColumnSchema.md)[]\>
 
-Defined in: [derived/DerivedColumnManager.ts:549](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/derived/DerivedColumnManager.ts#L549)
+Defined in: [derived/DerivedColumnManager.ts:642](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/derived/DerivedColumnManager.ts#L642)
 
-Recreate all derived columns from saved definitions (for session restore / undo).
-Creates helper tables for vectors, then creates VIEW.
+Recreate all derived columns from saved definitions, for a session
+restore. Creates helper tables for vectors, then creates VIEW.
 
 Each column is added once the ones its expression reads are there, since
 an edit can make a column read one after it in the list. The columns
@@ -263,7 +313,7 @@ Told of each column skipped, with why. An error of
 
 > **updateColumn**(`oldName`, `def`): `Promise`\<[`DerivedColumnInfo`](../interfaces/DerivedColumnInfo.md)\>
 
-Defined in: [derived/DerivedColumnManager.ts:286](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/derived/DerivedColumnManager.ts#L286)
+Defined in: [derived/DerivedColumnManager.ts:347](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/derived/DerivedColumnManager.ts#L347)
 
 Update a derived column's expression/name/values.
 Validates, recreates VIEW (and helper table if vector). Returns updated info.
@@ -291,7 +341,7 @@ the types it gave the columns that read this one.
 
 > **validateExpression**(`expression`, `alias?`): `Promise`\<\{ `error?`: `string`; `originalType?`: `string`; `type?`: [`DataType`](../../index/type-aliases/DataType.md); `valid`: `boolean`; \}\>
 
-Defined in: [derived/DerivedColumnManager.ts:477](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/derived/DerivedColumnManager.ts#L477)
+Defined in: [derived/DerivedColumnManager.ts:542](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/derived/DerivedColumnManager.ts#L542)
 
 Validate an expression without adding it. For UI preview/validation button.
 

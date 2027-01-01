@@ -6,7 +6,7 @@
 
 # Interface: CreateDataTableOptions
 
-Defined in: [DataTable.ts:140](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L140)
+Defined in: [DataTable.ts:144](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L144)
 
 Options accepted by [createDataTable](../functions/createDataTable.md). All feature toggles default
 to `true`; pass `false` (or a configuration object) to customize.
@@ -17,7 +17,7 @@ to `true`; pass `false` (or a configuration object) to customize.
 
 > `optional` **annotationNavigation?**: `boolean`
 
-Defined in: [DataTable.ts:291](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L291)
+Defined in: [DataTable.ts:302](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L302)
 
 `F8` / `Shift+F8` and `Alt+↓` / `Alt+↑` move the cursor to the next and
 previous annotation (of the severities the severity filter shows), and
@@ -31,7 +31,7 @@ leave those keys to the page; `actions.nextAnnotation`,
 
 > `optional` **bridge?**: [`WorkerBridge`](../classes/WorkerBridge.md)
 
-Defined in: [DataTable.ts:302](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L302)
+Defined in: [DataTable.ts:313](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L313)
 
 Share a WorkerBridge across tables. If omitted, one is created and owned by this table.
 
@@ -41,7 +41,7 @@ Share a WorkerBridge across tables. If omitted, one is created and owned by this
 
 > `optional` **bridgeOptions?**: [`WorkerBridgeOptions`](WorkerBridgeOptions.md)
 
-Defined in: [DataTable.ts:304](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L304)
+Defined in: [DataTable.ts:315](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L315)
 
 Options for the owned WorkerBridge (ignored if `bridge` is supplied).
 
@@ -51,7 +51,7 @@ Options for the owned WorkerBridge (ignored if `bridge` is supplied).
 
 > `optional` **classPrefix?**: `string`
 
-Defined in: [DataTable.ts:309](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L309)
+Defined in: [DataTable.ts:320](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L320)
 
 CSS class prefix. Default: `'dt'`.
 
@@ -61,7 +61,7 @@ CSS class prefix. Default: `'dt'`.
 
 > `optional` **colorScheme?**: [`ColorScheme`](../type-aliases/ColorScheme.md)
 
-Defined in: [DataTable.ts:383](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L383)
+Defined in: [DataTable.ts:394](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L394)
 
 Initial light/dark theme selector. Defaults to `'auto'` (follows
 `prefers-color-scheme`). Pass `'light'` or `'dark'` to force a theme per
@@ -74,7 +74,7 @@ runtime.
 
 > **container**: `HTMLElement`
 
-Defined in: [DataTable.ts:161](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L161)
+Defined in: [DataTable.ts:165](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L165)
 
 Element that will host the table. The library takes full ownership of its
 contents.
@@ -102,7 +102,7 @@ rows and logs a console warning. See "Sizing the container" in the README.
 
 > `optional` **derivedColumns?**: `boolean`
 
-Defined in: [DataTable.ts:247](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L247)
+Defined in: [DataTable.ts:258](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L258)
 
 Show the derived-column UI: the "+" button at the table's right edge,
 the f(x) edit icon on every derived-column header, and "extract field →
@@ -125,7 +125,7 @@ Default: `true`.
 
 > `optional` **editorFactory?**: [`ExpressionEditorFactory`](../type-aliases/ExpressionEditorFactory.md)
 
-Defined in: [DataTable.ts:324](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L324)
+Defined in: [DataTable.ts:335](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L335)
 
 Custom expression editor factory (replaces the CodeMirror-based default).
 
@@ -135,7 +135,7 @@ Custom expression editor factory (replaces the CodeMirror-based default).
 
 > `optional` **exportDialog?**: `boolean`
 
-Defined in: [DataTable.ts:282](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L282)
+Defined in: [DataTable.ts:293](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L293)
 
 Enable the built-in export dialog (CSV/JSON/Parquet). Default: `true`.
 
@@ -145,7 +145,7 @@ Enable the built-in export dialog (CSV/JSON/Parquet). Default: `true`.
 
 > `optional` **expressionFilter?**: `boolean`
 
-Defined in: [DataTable.ts:229](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L229)
+Defined in: [DataTable.ts:240](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L240)
 
 Enable the "Expression" (raw SQL) filter button in the filter bar.
 Default: `true`.
@@ -160,7 +160,7 @@ before; `presets: { allowRawSQL }` says whether one may be imported.
 
 > `optional` **fetchBlockSize?**: `number`
 
-Defined in: [DataTable.ts:354](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L354)
+Defined in: [DataTable.ts:365](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L365)
 
 Rows fetched per scroll block. Default: 128. Clamped to [16, 1024].
 
@@ -179,7 +179,7 @@ smaller transfers.
 
 > `optional` **headerHeight?**: `number`
 
-Defined in: [DataTable.ts:341](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L341)
+Defined in: [DataTable.ts:352](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L352)
 
 Header height in pixels. Default: 120. Applied as the header row's
 `min-height` and published as the `--dt-header-height` custom property.
@@ -192,7 +192,7 @@ plots have nowhere to draw.
 
 > `optional` **instanceId?**: `string`
 
-Defined in: [DataTable.ts:322](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L322)
+Defined in: [DataTable.ts:333](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L333)
 
 Identifier mixed into element IDs so multiple tables on the same page
 don't collide on `aria-labelledby` / `aria-activedescendant` targets.
@@ -211,7 +211,7 @@ to predict element IDs.
 
 > `optional` **messages?**: `object`
 
-Defined in: [DataTable.ts:393](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L393)
+Defined in: [DataTable.ts:404](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L404)
 
 Override user-facing strings (button labels, placeholders, aria-live
 announcements, stats templates). Every key is optional; missing leaves
@@ -1349,6 +1349,30 @@ Modal: "New Derived Column".
 
 > `optional` **errors?**: `object`
 
+##### errors.retryRows?
+
+> `optional` **retryRows?**: `string`
+
+Button beside `rowsFailed` that asks for the rows again.
+
+##### errors.rowsFailed?
+
+> `optional` **rowsFailed?**: (`reason`) => `string`
+
+Shown over the grid, and announced, when the query for its rows or for
+their count failed. `reason` is DuckDB's, in English: "Could not load
+the rows: Conversion Error: Could not convert string 'NY' to INT64".
+
+###### Parameters
+
+###### reason
+
+`string`
+
+###### Returns
+
+`string`
+
 ##### errors.stylesheetMissing?
 
 > `optional` **stylesheetMissing?**: `string`
@@ -1419,6 +1443,12 @@ A copy failed: in the dialog when there is no better reason, and announced for `
 
 > `optional` **nullValuePlaceholder?**: `string`
 
+##### export.dataChanged?
+
+> `optional` **dataChanged?**: `string`
+
+Why a download or a copy stopped: new data, or a changed derived column.
+
 ##### export.downloadButton?
 
 > `optional` **downloadButton?**: `string`
@@ -1446,6 +1476,12 @@ A copy failed: in the dialog when there is no better reason, and announced for `
 ##### export.formats.parquet?
 
 > `optional` **parquet?**: `string`
+
+##### export.includeHiddenColumnsLabel?
+
+> `optional` **includeHiddenColumnsLabel?**: `string`
+
+Label on the checkbox that adds the columns hidden in the grid.
 
 ##### export.includeSystemColumnsLabel?
 
@@ -3284,7 +3320,7 @@ Spoken name of the VARIANT type.
 
 > `optional` **persistence?**: `boolean` \| \{ `sessionStore?`: [`SessionStore`](../classes/SessionStore.md); \}
 
-Defined in: [DataTable.ts:199](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L199)
+Defined in: [DataTable.ts:210](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L210)
 
 Persist UI state (filters, sort, columns, derived columns) to IndexedDB
 and auto-restore on next mount. Needs a `tableName`, the key the session
@@ -3298,7 +3334,7 @@ is saved under: that of a table loaded without one is not saved. Pass
 
 > `optional` **portalTarget?**: `HTMLElement`
 
-Defined in: [DataTable.ts:300](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L300)
+Defined in: [DataTable.ts:311](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L311)
 
 Where fixed-position modals and popovers mount. Default: the page's modal
 `<dialog>` around the table, one opened with `showModal()`, if there is
@@ -3310,7 +3346,7 @@ one when they open; `document.body` otherwise.
 
 > `optional` **prefetch?**: `boolean`
 
-Defined in: [DataTable.ts:375](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L375)
+Defined in: [DataTable.ts:386](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L386)
 
 Speculatively fetch one block beyond the viewport in the current
 scroll direction while the fetch pipeline is idle. Default: `true`.
@@ -3326,7 +3362,7 @@ shares its DuckDB worker with heavier analytical queries).
 
 > `optional` **presets?**: `boolean` \| \{ `allowRawSQL?`: `boolean`; `manager?`: [`FilterPresetManager`](../classes/FilterPresetManager.md); \}
 
-Defined in: [DataTable.ts:216](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L216)
+Defined in: [DataTable.ts:227](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L227)
 
 Enable the "Presets" button for saving/loading named filter sets.
 Pass `{ manager }` to reuse an existing preset manager. Default: `true`.
@@ -3348,7 +3384,7 @@ own code.
 
 > `optional` **rowCacheRows?**: `number`
 
-Defined in: [DataTable.ts:365](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L365)
+Defined in: [DataTable.ts:376](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L376)
 
 Maximum rows held in the in-memory row cache. Default: 2048 (rounded
 up to whole blocks, floor 4 blocks).
@@ -3365,7 +3401,7 @@ how often previously seen blocks are re-fetched.
 
 > `optional` **rowHeight?**: `number`
 
-Defined in: [DataTable.ts:334](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L334)
+Defined in: [DataTable.ts:345](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L345)
 
 Row height in pixels. Default: 32.
 
@@ -3377,11 +3413,24 @@ CSS-only change would move the rows and not the scroller.
 
 ***
 
+### signal?
+
+> `optional` **signal?**: `AbortSignal`
+
+Defined in: [DataTable.ts:191](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L191)
+
+Aborts the load of `source`, as when the page it is for goes away while
+it downloads: `createDataTable()` then rejects with a `LoadError` whose
+code is `LOAD_ABORTED`, and leaves `container` as it was. Applies to
+`source` only; pass `signal` to `table.loadData()` for a later load.
+
+***
+
 ### source?
 
 > `optional` **source?**: `string` \| `File` \| `Blob` \| `ArrayBuffer`
 
-Defined in: [DataTable.ts:167](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L167)
+Defined in: [DataTable.ts:171](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L171)
 
 Optional initial data source. If omitted, call
 `table.loadData(source, { tableName, sourceFormat, sourceOptions })` later.
@@ -3392,7 +3441,7 @@ Optional initial data source. If omitted, call
 
 > `optional` **sourceFormat?**: [`DataFormat`](../type-aliases/DataFormat.md)
 
-Defined in: [DataTable.ts:173](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L173)
+Defined in: [DataTable.ts:177](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L177)
 
 Override the format detected from `source` (e.g., if its URL has no
 extension). Applies to `source` only; pass `sourceFormat` to
@@ -3404,7 +3453,7 @@ extension). Applies to `source` only; pass `sourceFormat` to
 
 > `optional` **sourceOptions?**: [`SourceOptions`](SourceOptions.md)
 
-Defined in: [DataTable.ts:180](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L180)
+Defined in: [DataTable.ts:184](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L184)
 
 How `source` is read, per format: a CSV delimiter, header or null
 strings, the rows sampled to detect types, the Parquet columns to load,
@@ -3417,7 +3466,7 @@ only; pass `sourceOptions` to `table.loadData()` for a later load.
 
 > `optional` **statsPanelRegistry?**: [`StatsPanelRegistry`](../classes/StatsPanelRegistry.md)
 
-Defined in: [DataTable.ts:279](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L279)
+Defined in: [DataTable.ts:290](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L290)
 
 Per-instance stats panel registry. Register a [BaseStatsPanel](../../advanced/classes/BaseStatsPanel.md)
 subclass to replace the library's built-in two-line stats display in
@@ -3436,7 +3485,7 @@ for tables that don't opt in.
 
 > `optional` **strictBrowserCheck?**: `boolean`
 
-Defined in: [DataTable.ts:403](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L403)
+Defined in: [DataTable.ts:414](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L414)
 
 When `true`, probe for required browser APIs before attempting worker
 init. Rejects with [WorkerInitError](../classes/WorkerInitError.md) (`code: 'WORKER_UNSUPPORTED'`,
@@ -3451,7 +3500,7 @@ dedicated "unsupported browser" screen instead of a half-mounted table.
 
 > `optional` **tableName?**: `string`
 
-Defined in: [DataTable.ts:188](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L188)
+Defined in: [DataTable.ts:199](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L199)
 
 Table name used inside DuckDB for `source`, which is also the key its
 saved session is stored under. Auto-generated if omitted, and no session
@@ -3465,7 +3514,7 @@ is restored or saved.
 
 > `optional` **undoRedo?**: `boolean`
 
-Defined in: [DataTable.ts:219](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L219)
+Defined in: [DataTable.ts:230](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L230)
 
 Enable undo/redo (Cmd/Ctrl+Z; Cmd/Ctrl+Shift+Z or Ctrl+Y to redo). Default: `true`.
 
@@ -3475,7 +3524,7 @@ Enable undo/redo (Cmd/Ctrl+Z; Cmd/Ctrl+Shift+Z or Ctrl+Y to redo). Default: `tru
 
 > `optional` **visualizationRegistry?**: [`VisualizationRegistry`](../classes/VisualizationRegistry.md)
 
-Defined in: [DataTable.ts:265](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L265)
+Defined in: [DataTable.ts:276](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L276)
 
 Per-instance visualization registry. Use this to register custom
 visualizations (or override built-ins) without affecting other tables
@@ -3488,7 +3537,7 @@ is used.
 
 > `optional` **visualizations?**: `boolean`
 
-Defined in: [DataTable.ts:257](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/DataTable.ts#L257)
+Defined in: [DataTable.ts:268](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/DataTable.ts#L268)
 
 Enable auto-attached column header visualizations (histograms, value counts). Default: `true`.
 

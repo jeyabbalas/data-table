@@ -6,7 +6,7 @@
 
 # Class: FilterPresetManager
 
-Defined in: [filters/FilterPresets.ts:127](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresets.ts#L127)
+Defined in: [filters/FilterPresets.ts:127](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPresets.ts#L127)
 
 In-memory store for named filter presets with JSON import / export. Pass
 one to [createDataTable](../functions/createDataTable.md) via `presets: { manager }` to share preset
@@ -18,7 +18,7 @@ state across multiple tables on a page.
 
 > **new FilterPresetManager**(): `FilterPresetManager`
 
-Defined in: [filters/FilterPresets.ts:130](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresets.ts#L130)
+Defined in: [filters/FilterPresets.ts:130](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPresets.ts#L130)
 
 #### Returns
 
@@ -30,7 +30,7 @@ Defined in: [filters/FilterPresets.ts:130](https://github.com/jeyabbalas/data-ta
 
 > `readonly` **presets**: `Signal`\<[`FilterPreset`](../interfaces/FilterPreset.md)[]\>
 
-Defined in: [filters/FilterPresets.ts:128](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresets.ts#L128)
+Defined in: [filters/FilterPresets.ts:128](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPresets.ts#L128)
 
 ## Methods
 
@@ -38,7 +38,7 @@ Defined in: [filters/FilterPresets.ts:128](https://github.com/jeyabbalas/data-ta
 
 > **delete**(`id`): `void`
 
-Defined in: [filters/FilterPresets.ts:192](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresets.ts#L192)
+Defined in: [filters/FilterPresets.ts:192](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPresets.ts#L192)
 
 Delete a preset by id.
 
@@ -58,7 +58,7 @@ Delete a preset by id.
 
 > **exportToJSON**(): `string`
 
-Defined in: [filters/FilterPresets.ts:243](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresets.ts#L243)
+Defined in: [filters/FilterPresets.ts:243](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPresets.ts#L243)
 
 Export all presets as a JSON string. A `bigint` in a filter is written as
 its digits, as text, which DuckDB reads as the column's own type.
@@ -73,7 +73,7 @@ its digits, as text, which DuckDB reads as the column's own type.
 
 > **getPresets**(): [`FilterPreset`](../interfaces/FilterPreset.md)[]
 
-Defined in: [filters/FilterPresets.ts:459](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresets.ts#L459)
+Defined in: [filters/FilterPresets.ts:459](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPresets.ts#L459)
 
 Get all presets (convenience for non-reactive access).
 
@@ -87,7 +87,7 @@ Get all presets (convenience for non-reactive access).
 
 > **importFromJSON**(`json`, `options?`): `object`
 
-Defined in: [filters/FilterPresets.ts:275](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresets.ts#L275)
+Defined in: [filters/FilterPresets.ts:275](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPresets.ts#L275)
 
 Import presets from a JSON string. Assigns new IDs to avoid collisions.
 Returns the count of successfully imported presets and any validation errors.
@@ -145,7 +145,7 @@ if (rawSQLRefused > 0) console.warn('Holds SQL, not imported:', errors);
 
 > **load**(`id`, `actions`): `void`
 
-Defined in: [filters/FilterPresets.ts:181](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresets.ts#L181)
+Defined in: [filters/FilterPresets.ts:181](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPresets.ts#L181)
 
 Load a preset by id: clears existing filters and applies the preset's
 filters (and optionally sort state) in a single undo step.
@@ -170,7 +170,7 @@ filters (and optionally sort state) in a single undo step.
 
 > **loadPresets**(`presets`): `void`
 
-Defined in: [filters/FilterPresets.ts:452](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresets.ts#L452)
+Defined in: [filters/FilterPresets.ts:452](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPresets.ts#L452)
 
 Replace all presets (used for session restore).
 
@@ -194,7 +194,7 @@ app or server wrote. Everything else goes through
 
 > **rename**(`id`, `newName`): `void`
 
-Defined in: [filters/FilterPresets.ts:206](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresets.ts#L206)
+Defined in: [filters/FilterPresets.ts:206](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPresets.ts#L206)
 
 Rename a preset.
 
@@ -223,7 +223,7 @@ no-op.
 
 > **save**(`name`, `filters`, `sortColumns?`, `description?`): [`FilterPreset`](../interfaces/FilterPreset.md)
 
-Defined in: [filters/FilterPresets.ts:142](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresets.ts#L142)
+Defined in: [filters/FilterPresets.ts:142](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPresets.ts#L142)
 
 Save current filters as a named preset.
 
@@ -260,7 +260,7 @@ different name.
 
 > **update**(`id`, `filters`): `void`
 
-Defined in: [filters/FilterPresets.ts:229](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPresets.ts#L229)
+Defined in: [filters/FilterPresets.ts:229](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPresets.ts#L229)
 
 Update a preset's filters with the current set.
 

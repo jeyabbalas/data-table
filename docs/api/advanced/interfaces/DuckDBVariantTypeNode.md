@@ -6,7 +6,7 @@
 
 # Interface: DuckDBVariantTypeNode
 
-Defined in: [core/duckdbType.ts:74](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/duckdbType.ts#L74)
+Defined in: [core/duckdbType.ts:74](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/duckdbType.ts#L74)
 
 DuckDB's `VARIANT` type, whose every value carries a type of its own.
 
@@ -24,7 +24,7 @@ parseDuckDBType('VARIANT').kind; // 'variant'
 
 > `readonly` **kind**: `"variant"`
 
-Defined in: [core/duckdbType.ts:75](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/duckdbType.ts#L75)
+Defined in: [core/duckdbType.ts:75](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/duckdbType.ts#L75)
 
 ***
 
@@ -32,4 +32,4 @@ Defined in: [core/duckdbType.ts:75](https://github.com/jeyabbalas/data-table/blo
 
 > `readonly` **sqlType**: `string`
 
-Defined in: [core/duckdbType.ts:76](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/duckdbType.ts#L76)
+Defined in: [core/duckdbType.ts:76](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/duckdbType.ts#L76)

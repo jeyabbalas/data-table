@@ -8,7 +8,7 @@
 
 > **copyRowsToClipboard**(`rows`, `state`, `bridge`): `Promise`\<`void`\>
 
-Defined in: [export/Clipboard.ts:149](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/export/Clipboard.ts#L149)
+Defined in: [export/Clipboard.ts:150](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/export/Clipboard.ts#L150)
 
 Copy specific rows from the table to the clipboard as TSV.
 
@@ -58,5 +58,6 @@ WorkerBridge for querying DuckDB
 
 ## Throws
 
-ExportError - `NO_TABLE_LOADED`, or `CLIPBOARD_UNAVAILABLE` as
-  [copyToClipboard](copyToClipboard.md) throws it
+ExportError - `NO_TABLE_LOADED`, `EXPORT_DATA_CHANGED` when the
+  data changed while the rows were being read, or `CLIPBOARD_UNAVAILABLE`
+  as [copyToClipboard](copyToClipboard.md) throws it

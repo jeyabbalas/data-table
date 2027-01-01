@@ -6,7 +6,7 @@
 
 # Class: WorkerBridge
 
-Defined in: [data/WorkerBridge.ts:242](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/WorkerBridge.ts#L242)
+Defined in: [data/WorkerBridge.ts:280](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/WorkerBridge.ts#L280)
 
 Promise-based RPC layer between the main thread and the DuckDB Web Worker.
 
@@ -44,7 +44,7 @@ bridge.terminate();
 
 > **new WorkerBridge**(`options?`): `WorkerBridge`
 
-Defined in: [data/WorkerBridge.ts:261](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/WorkerBridge.ts#L261)
+Defined in: [data/WorkerBridge.ts:302](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/WorkerBridge.ts#L302)
 
 #### Parameters
 
@@ -62,15 +62,17 @@ Defined in: [data/WorkerBridge.ts:261](https://github.com/jeyabbalas/data-table/
 
 > **clearQueryCache**(): `void`
 
-Defined in: [data/WorkerBridge.ts:686](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/WorkerBridge.ts#L686)
+Defined in: [data/WorkerBridge.ts:779](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/WorkerBridge.ts#L779)
 
 Clear all cached query results. A query still in flight then returns
 its result to its caller without storing it, since it may have read
 the data from before whatever change the clear is for.
 
-Call it after changing a table that is on screen with SQL of your own.
-Its header charts, which draw the unfiltered data they hold when the
-last filter is taken off, then read the table again.
+A statement through [query](#query) that is not a query empties the cache
+by itself. Call this after a change the bridge cannot see: one to
+what your own queries read outside DuckDB, such as a file at a URL. The
+header charts of a table on screen, which draw the unfiltered data they
+hold when the last filter is taken off, then read the table again too.
 
 #### Returns
 
@@ -82,7 +84,7 @@ last filter is taken off, then read the table again.
 
 > **dropTable**(`tableName`): `Promise`\<`void`\>
 
-Defined in: [data/WorkerBridge.ts:729](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/WorkerBridge.ts#L729)
+Defined in: [data/WorkerBridge.ts:823](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/WorkerBridge.ts#L823)
 
 Drop a table from DuckDB if it exists. The identifier is double-quoted
 (matching the worker-side loaders), so any tableName the bridge issued
@@ -110,7 +112,7 @@ without re-implementing identifier quoting.
 
 > **exportToBuffer**(`sql`, `format`, `signal?`): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
-Defined in: [data/WorkerBridge.ts:639](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/WorkerBridge.ts#L639)
+Defined in: [data/WorkerBridge.ts:730](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/WorkerBridge.ts#L730)
 
 Export data to a binary file format via DuckDB COPY TO.
 
@@ -141,7 +143,7 @@ Returns the file contents as a Uint8Array.
 
 > **initialize**(): `Promise`\<`void`\>
 
-Defined in: [data/WorkerBridge.ts:355](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/WorkerBridge.ts#L355)
+Defined in: [data/WorkerBridge.ts:396](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/WorkerBridge.ts#L396)
 
 Create the worker and wait for it to be ready.
 
@@ -175,7 +177,7 @@ called again: it starts a new worker, with an empty database.
 
 > **isInitialized**(): `boolean`
 
-Defined in: [data/WorkerBridge.ts:738](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/WorkerBridge.ts#L738)
+Defined in: [data/WorkerBridge.ts:834](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/WorkerBridge.ts#L834)
 
 Check if the bridge is initialized
 
@@ -189,7 +191,7 @@ Check if the bridge is initialized
 
 > **loadData**(`source`, `options`, `onProgress?`, `signal?`): `Promise`\<[`LoadDataResult`](../interfaces/LoadDataResult.md)\>
 
-Defined in: [data/WorkerBridge.ts:605](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/WorkerBridge.ts#L605)
+Defined in: [data/WorkerBridge.ts:696](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/WorkerBridge.ts#L696)
 
 Load data into DuckDB
 
@@ -206,6 +208,8 @@ before anything is sent: a bad value rejects with a `LoadError` whose
 code is `LOAD_INVALID_OPTIONS` or `LOAD_INVALID_TIMEZONE`. Each format's
 options go in its own entry, `{ format: 'csv', csv: { delimiter: ';' } }`:
 any other key here, such as a `delimiter` next to `format`, is ignored.
+
+Empties the query cache, as the load may replace a table of that name.
 
 #### Parameters
 
@@ -235,15 +239,19 @@ any other key here, such as a `delimiter` next to `format`, is ignored.
 
 > **query**\<`T`\>(`sql`, `signal?`, `options?`): `Promise`\<`T`[]\>
 
-Defined in: [data/WorkerBridge.ts:550](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/WorkerBridge.ts#L550)
+Defined in: [data/WorkerBridge.ts:596](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/WorkerBridge.ts#L596)
 
 Execute a SQL query.
 
 SELECT results are served from and stored into the bridge's LRU+TTL
-cache unless `options.cache === false`. `options.priority: 'high'`
-makes the worker run this query ahead of queued normal-priority work
-(viewport row fetches use this so they are not stuck behind
-stats/histogram fan-outs).
+cache unless `options.cache === false`. The array is yours to sort or to
+cut, but the row objects in it are shared with everyone who gets the
+same result from the cache: copy a row before changing it. A statement
+that is not a query, or several in one text, empties the cache, as it may
+have changed what the cached results were read from, also when it fails.
+`options.priority: 'high'` makes the worker run this query ahead of
+queued normal-priority work (viewport row fetches use this so they are
+not stuck behind stats/histogram fan-outs).
 
 Each row is a plain object whose own properties are its columns,
 `__proto__` included. Integers arrive as numbers, the nearest one past
@@ -319,7 +327,8 @@ SQL text to execute.
 `AbortSignal`
 
 Optional abort signal; aborting rejects with
-  `QUERY_ABORTED` and posts a targeted cancel to the worker.
+  `QUERY_ABORTED` and posts a targeted cancel to the worker. With one
+  aborted already, nothing is sent, and nothing comes from the cache.
 
 ##### options?
 
@@ -347,7 +356,7 @@ const rows = await bridge.query(sql, controller.signal, {
 
 > **terminate**(): `void`
 
-Defined in: [data/WorkerBridge.ts:650](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/WorkerBridge.ts#L650)
+Defined in: [data/WorkerBridge.ts:741](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/WorkerBridge.ts#L741)
 
 Terminate the worker
 

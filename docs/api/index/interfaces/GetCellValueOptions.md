@@ -6,7 +6,7 @@
 
 # Interface: GetCellValueOptions
 
-Defined in: [core/Actions.ts:167](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/Actions.ts#L167)
+Defined in: [core/Actions.ts:235](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/Actions.ts#L235)
 
 Options for [StateActions.getCellValue](../../advanced/classes/StateActions.md#getcellvalue).
 
@@ -23,7 +23,7 @@ const value = await table.actions.getCellValue(0, 'tags', { signal: controller.s
 
 > `optional` **signal?**: `AbortSignal`
 
-Defined in: [core/Actions.ts:172](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/Actions.ts#L172)
+Defined in: [core/Actions.ts:240](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/Actions.ts#L240)
 
 Aborts the read: the query is cancelled in the DuckDB worker, and the
 promise rejects with a `QueryError` coded `QUERY_ABORTED`.

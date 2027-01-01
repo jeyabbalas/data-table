@@ -6,7 +6,7 @@
 
 # Interface: LoadOptions
 
-Defined in: [data/WorkerBridge.ts:34](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/WorkerBridge.ts#L34)
+Defined in: [data/WorkerBridge.ts:34](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/WorkerBridge.ts#L34)
 
 Low-level options accepted by [WorkerBridge.loadData](../classes/WorkerBridge.md#loaddata): the format,
 the table name, and how the source is read, per format (the fields of
@@ -20,11 +20,22 @@ the table name, and how the source is read, per format (the fields of
 
 ## Properties
 
+### charset?
+
+> `optional` **charset?**: `string`
+
+Defined in: [data/WorkerBridge.ts:41](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/WorkerBridge.ts#L41)
+
+The `charset` in the `Content-Type` a CSV or JSON source was served with,
+to read it as when it is not UTF-8.
+
+***
+
 ### csv?
 
 > `optional` **csv?**: [`CSVSourceOptions`](CSVSourceOptions.md)
 
-Defined in: [data/sourceOptions.ts:95](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/sourceOptions.ts#L95)
+Defined in: [data/sourceOptions.ts:173](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/sourceOptions.ts#L173)
 
 Read by a CSV load.
 
@@ -38,7 +49,7 @@ Read by a CSV load.
 
 > **format**: `"csv"` \| `"json"` \| `"parquet"`
 
-Defined in: [data/WorkerBridge.ts:35](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/WorkerBridge.ts#L35)
+Defined in: [data/WorkerBridge.ts:35](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/WorkerBridge.ts#L35)
 
 ***
 
@@ -46,7 +57,7 @@ Defined in: [data/WorkerBridge.ts:35](https://github.com/jeyabbalas/data-table/b
 
 > `optional` **json?**: [`JSONSourceOptions`](JSONSourceOptions.md)
 
-Defined in: [data/sourceOptions.ts:97](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/sourceOptions.ts#L97)
+Defined in: [data/sourceOptions.ts:175](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/sourceOptions.ts#L175)
 
 Read by a JSON load.
 
@@ -60,7 +71,7 @@ Read by a JSON load.
 
 > `optional` **parquet?**: [`ParquetSourceOptions`](ParquetSourceOptions.md)
 
-Defined in: [data/sourceOptions.ts:99](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/sourceOptions.ts#L99)
+Defined in: [data/sourceOptions.ts:177](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/sourceOptions.ts#L177)
 
 Read by a Parquet load.
 
@@ -74,7 +85,7 @@ Read by a Parquet load.
 
 > `optional` **tableName?**: `string`
 
-Defined in: [data/WorkerBridge.ts:36](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/WorkerBridge.ts#L36)
+Defined in: [data/WorkerBridge.ts:36](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/WorkerBridge.ts#L36)
 
 ***
 
@@ -82,7 +93,7 @@ Defined in: [data/WorkerBridge.ts:36](https://github.com/jeyabbalas/data-table/b
 
 > `optional` **timezone?**: `string`
 
-Defined in: [data/sourceOptions.ts:93](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/data/sourceOptions.ts#L93)
+Defined in: [data/sourceOptions.ts:171](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/data/sourceOptions.ts#L171)
 
 The time zone DuckDB works in, as an IANA name such as
 `'America/New_York'`. SQL on TIMESTAMPTZ values uses it: date parts,

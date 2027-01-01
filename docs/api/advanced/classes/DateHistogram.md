@@ -6,7 +6,7 @@
 
 # Class: DateHistogram
 
-Defined in: [visualizations/histogram/DateHistogram.ts:86](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/DateHistogram.ts#L86)
+Defined in: [visualizations/histogram/DateHistogram.ts:122](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/DateHistogram.ts#L122)
 
 Calendar-aware histogram for `date` and `timestamp` columns. Picks an
 appropriate bin granularity (year / month / day / hour / minute) from the
@@ -23,7 +23,7 @@ crossfilter contract as [Histogram](Histogram.md).
 
 > **new DateHistogram**(`container`, `column`, `options`): `DateHistogram`
 
-Defined in: [visualizations/histogram/DateHistogram.ts:97](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/DateHistogram.ts#L97)
+Defined in: [visualizations/histogram/DateHistogram.ts:133](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/DateHistogram.ts#L133)
 
 #### Parameters
 
@@ -53,7 +53,7 @@ Defined in: [visualizations/histogram/DateHistogram.ts:97](https://github.com/je
 
 > `protected` **allNullHovered**: `boolean` = `false`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:160](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L160)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:163](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L163)
 
 #### Inherited from
 
@@ -65,7 +65,7 @@ Defined in: [visualizations/histogram/SharedHistogramBase.ts:160](https://github
 
 > `protected` **backgroundData**: [`DateHistogramData`](../interfaces/DateHistogramData.md) \| `null` = `null`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:136](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L136)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:139](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L139)
 
 #### Inherited from
 
@@ -77,7 +77,7 @@ Defined in: [visualizations/histogram/SharedHistogramBase.ts:136](https://github
 
 > `protected` **barPositions**: `object`[] = `[]`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:189](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L189)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:207](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L207)
 
 #### binIndex
 
@@ -101,7 +101,7 @@ Defined in: [visualizations/histogram/SharedHistogramBase.ts:189](https://github
 
 > `protected` **brushState**: `object`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:166](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L166)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:181](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L181)
 
 #### active
 
@@ -131,9 +131,21 @@ Defined in: [visualizations/histogram/SharedHistogramBase.ts:166](https://github
 
 > **lastClickY**: `number` = `0`
 
+#### replaces
+
+> **replaces**: `"brush"` \| `"selection"` \| `null`
+
 #### slideClickOffset
 
 > **slideClickOffset**: `number` = `0`
+
+#### slideFromBinIndex
+
+> **slideFromBinIndex**: `number` = `-1`
+
+#### slideMoved
+
+> **slideMoved**: `boolean` = `false`
 
 #### slideStartX
 
@@ -165,7 +177,7 @@ Defined in: [visualizations/histogram/SharedHistogramBase.ts:166](https://github
 
 > `protected` **canvas**: `HTMLCanvasElement`
 
-Defined in: [visualizations/BaseVisualization.ts:176](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/BaseVisualization.ts#L176)
+Defined in: [visualizations/BaseVisualization.ts:179](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/BaseVisualization.ts#L179)
 
 #### Inherited from
 
@@ -177,7 +189,7 @@ Defined in: [visualizations/BaseVisualization.ts:176](https://github.com/jeyabba
 
 > `protected` **chartArea**: `object`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:187](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L187)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:205](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L205)
 
 #### height
 
@@ -205,7 +217,7 @@ Defined in: [visualizations/histogram/SharedHistogramBase.ts:187](https://github
 
 > `protected` **clickConsumedByMouseDown**: `boolean` = `false`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:163](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L163)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:178](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L178)
 
 #### Inherited from
 
@@ -217,7 +229,7 @@ Defined in: [visualizations/histogram/SharedHistogramBase.ts:163](https://github
 
 > `protected` **colors**: `HistogramColors`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:184](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L184)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:202](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L202)
 
 #### Inherited from
 
@@ -229,7 +241,7 @@ Defined in: [visualizations/histogram/SharedHistogramBase.ts:184](https://github
 
 > `protected` **column**: [`ColumnSchema`](../../index/interfaces/ColumnSchema.md)
 
-Defined in: [visualizations/BaseVisualization.ts:230](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/BaseVisualization.ts#L230)
+Defined in: [visualizations/BaseVisualization.ts:233](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/BaseVisualization.ts#L233)
 
 #### Inherited from
 
@@ -241,7 +253,7 @@ Defined in: [visualizations/BaseVisualization.ts:230](https://github.com/jeyabba
 
 > `protected` **container**: `HTMLElement`
 
-Defined in: [visualizations/BaseVisualization.ts:229](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/BaseVisualization.ts#L229)
+Defined in: [visualizations/BaseVisualization.ts:232](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/BaseVisualization.ts#L232)
 
 #### Inherited from
 
@@ -253,7 +265,7 @@ Defined in: [visualizations/BaseVisualization.ts:229](https://github.com/jeyabba
 
 > `protected` **ctx**: `CanvasRenderingContext2D`
 
-Defined in: [visualizations/BaseVisualization.ts:177](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/BaseVisualization.ts#L177)
+Defined in: [visualizations/BaseVisualization.ts:180](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/BaseVisualization.ts#L180)
 
 #### Inherited from
 
@@ -265,7 +277,7 @@ Defined in: [visualizations/BaseVisualization.ts:177](https://github.com/jeyabba
 
 > `protected` **data**: [`DateHistogramData`](../interfaces/DateHistogramData.md) \| `null` = `null`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:135](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L135)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:138](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L138)
 
 #### Inherited from
 
@@ -277,7 +289,7 @@ Defined in: [visualizations/histogram/SharedHistogramBase.ts:135](https://github
 
 > `protected` **dataPromise**: `Promise`\<`void`\>
 
-Defined in: [visualizations/BaseVisualization.ts:213](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/BaseVisualization.ts#L213)
+Defined in: [visualizations/BaseVisualization.ts:216](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/BaseVisualization.ts#L216)
 
 #### Inherited from
 
@@ -289,7 +301,7 @@ Defined in: [visualizations/BaseVisualization.ts:213](https://github.com/jeyabba
 
 > `protected` **destroyed**: `boolean` = `false`
 
-Defined in: [visualizations/BaseVisualization.ts:181](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/BaseVisualization.ts#L181)
+Defined in: [visualizations/BaseVisualization.ts:184](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/BaseVisualization.ts#L184)
 
 #### Inherited from
 
@@ -301,7 +313,7 @@ Defined in: [visualizations/BaseVisualization.ts:181](https://github.com/jeyabba
 
 > `protected` **dpr**: `number`
 
-Defined in: [visualizations/BaseVisualization.ts:180](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/BaseVisualization.ts#L180)
+Defined in: [visualizations/BaseVisualization.ts:183](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/BaseVisualization.ts#L183)
 
 #### Inherited from
 
@@ -313,7 +325,7 @@ Defined in: [visualizations/BaseVisualization.ts:180](https://github.com/jeyabba
 
 > `protected` **fetchFailed**: `boolean` = `false`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:142](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L142)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:145](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L145)
 
 Whether the latest fetch to settle failed. Read only while there is no
 data, which a fetch that settles leaves only by failing.
@@ -328,7 +340,7 @@ data, which a fetch that settles leaves only by failing.
 
 > `protected` **fetchSequence**: `number` = `0`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:148](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L148)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:151](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L151)
 
 #### Inherited from
 
@@ -340,7 +352,7 @@ Defined in: [visualizations/histogram/SharedHistogramBase.ts:148](https://github
 
 > `protected` **height**: `number` = `0`
 
-Defined in: [visualizations/BaseVisualization.ts:179](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/BaseVisualization.ts#L179)
+Defined in: [visualizations/BaseVisualization.ts:182](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/BaseVisualization.ts#L182)
 
 #### Inherited from
 
@@ -352,7 +364,7 @@ Defined in: [visualizations/BaseVisualization.ts:179](https://github.com/jeyabba
 
 > `protected` **hoveredBin**: `number` \| `null` = `null`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:151](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L151)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:154](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L154)
 
 #### Inherited from
 
@@ -364,7 +376,7 @@ Defined in: [visualizations/histogram/SharedHistogramBase.ts:151](https://github
 
 > `protected` **hoveredNull**: `boolean` = `false`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:152](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L152)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:155](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L155)
 
 #### Inherited from
 
@@ -376,7 +388,7 @@ Defined in: [visualizations/histogram/SharedHistogramBase.ts:152](https://github
 
 > `protected` **isAllNullState**: `boolean` = `false`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:159](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L159)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:162](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L162)
 
 #### Inherited from
 
@@ -388,7 +400,7 @@ Defined in: [visualizations/histogram/SharedHistogramBase.ts:159](https://github
 
 > `protected` **isFilterUpdate**: `boolean` = `false`
 
-Defined in: [visualizations/BaseVisualization.ts:182](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/BaseVisualization.ts#L182)
+Defined in: [visualizations/BaseVisualization.ts:185](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/BaseVisualization.ts#L185)
 
 #### Inherited from
 
@@ -400,7 +412,7 @@ Defined in: [visualizations/BaseVisualization.ts:182](https://github.com/jeyabba
 
 > `protected` **nullBarArea**: `object`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:188](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L188)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:206](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L206)
 
 #### height
 
@@ -428,7 +440,7 @@ Defined in: [visualizations/histogram/SharedHistogramBase.ts:188](https://github
 
 > `protected` **options**: [`VisualizationOptions`](../interfaces/VisualizationOptions.md)
 
-Defined in: [visualizations/BaseVisualization.ts:231](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/BaseVisualization.ts#L231)
+Defined in: [visualizations/BaseVisualization.ts:234](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/BaseVisualization.ts#L234)
 
 #### Inherited from
 
@@ -440,7 +452,7 @@ Defined in: [visualizations/BaseVisualization.ts:231](https://github.com/jeyabba
 
 > `readonly` **reportsDefaultStats**: `boolean` = `true`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:145](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L145)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:148](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L148)
 
 A histogram reports its stats each time a fetch lands.
 
@@ -454,7 +466,7 @@ A histogram reports its stats each time a fetch lands.
 
 > `protected` **selectedBin**: `number` \| `null` = `null`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:155](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L155)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:158](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L158)
 
 #### Inherited from
 
@@ -466,7 +478,7 @@ Defined in: [visualizations/histogram/SharedHistogramBase.ts:155](https://github
 
 > `protected` **selectedNull**: `boolean` = `false`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:156](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L156)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:159](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L159)
 
 #### Inherited from
 
@@ -478,7 +490,7 @@ Defined in: [visualizations/histogram/SharedHistogramBase.ts:156](https://github
 
 > `protected` **width**: `number` = `0`
 
-Defined in: [visualizations/BaseVisualization.ts:178](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/BaseVisualization.ts#L178)
+Defined in: [visualizations/BaseVisualization.ts:181](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/BaseVisualization.ts#L181)
 
 #### Inherited from
 
@@ -492,7 +504,7 @@ Defined in: [visualizations/BaseVisualization.ts:178](https://github.com/jeyabba
 
 > **get** `protected` **statsMessages**(): `object`
 
-Defined in: [visualizations/BaseVisualization.ts:216](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/BaseVisualization.ts#L216)
+Defined in: [visualizations/BaseVisualization.ts:219](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/BaseVisualization.ts#L219)
 
 Resolved i18n statistics strings; English defaults when no `messages` supplied.
 
@@ -838,7 +850,7 @@ Truncation suffix for a long multi-select value list (total = selected values).
 
 > `protected` **clear**(): `void`
 
-Defined in: [visualizations/BaseVisualization.ts:472](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/BaseVisualization.ts#L472)
+Defined in: [visualizations/BaseVisualization.ts:475](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/BaseVisualization.ts#L475)
 
 Clear the entire canvas
 
@@ -856,7 +868,7 @@ Clear the entire canvas
 
 > **clearBrush**(): `void`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:1819](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L1819)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:1919](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L1919)
 
 Clear the brush (public method for external LIFO handling)
 
@@ -874,7 +886,7 @@ Clear the brush (public method for external LIFO handling)
 
 > `protected` **clearBrushStateOnly**(): `void`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:1417](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L1417)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:1463](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L1463)
 
 Clear brush visual state without triggering filter removal.
 Used by syncVisualStateFromFilter() when transitioning from a brush
@@ -895,7 +907,7 @@ Unlike resetBrush(), this does NOT call onFilterChange(null) or onBrushClear.
 
 > **clearSelection**(): `void`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:1131](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L1131)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:1193](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L1193)
 
 Clear single bar selection (public for LIFO handling)
 
@@ -913,7 +925,7 @@ Clear single bar selection (public for LIFO handling)
 
 > **destroy**(): `void`
 
-Defined in: [visualizations/BaseVisualization.ts:571](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/BaseVisualization.ts#L571)
+Defined in: [visualizations/BaseVisualization.ts:574](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/BaseVisualization.ts#L574)
 
 Destroy the visualization and clean up all resources.
 Must be called when the visualization is no longer needed.
@@ -932,7 +944,7 @@ Must be called when the visualization is no longer needed.
 
 > **dispatchWindowKeyDown**(`e`): `void`
 
-Defined in: [visualizations/BaseVisualization.ts:460](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/BaseVisualization.ts#L460)
+Defined in: [visualizations/BaseVisualization.ts:463](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/BaseVisualization.ts#L463)
 
 Called by WindowListenerManager to dispatch window keydown events.
 
@@ -956,7 +968,7 @@ Called by WindowListenerManager to dispatch window keydown events.
 
 > **dispatchWindowMouseUp**(`e`): `void`
 
-Defined in: [visualizations/BaseVisualization.ts:449](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/BaseVisualization.ts#L449)
+Defined in: [visualizations/BaseVisualization.ts:452](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/BaseVisualization.ts#L452)
 
 Called by WindowListenerManager to dispatch window mouseup events.
 Translates coordinates relative to this instance's canvas.
@@ -981,7 +993,7 @@ Translates coordinates relative to this instance's canvas.
 
 > `protected` **drawAxisLabels**(): `void`
 
-Defined in: [visualizations/histogram/DateHistogram.ts:349](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/DateHistogram.ts#L349)
+Defined in: [visualizations/histogram/DateHistogram.ts:384](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/DateHistogram.ts#L384)
 
 Draw axis labels with human-readable date format
 
@@ -995,11 +1007,36 @@ Draw axis labels with human-readable date format
 
 ***
 
+### drawBrushOver()
+
+> `protected` **drawBrushOver**(`bars`): `void`
+
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:1893](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L1893)
+
+Helper: draw the brush over `bars`, the first and the last, or no
+selection for null.
+
+#### Parameters
+
+##### bars
+
+readonly \[`number`, `number`\] \| `null`
+
+#### Returns
+
+`void`
+
+#### Inherited from
+
+`SharedHistogramBase.drawBrushOver`
+
+***
+
 ### drawMinMaxLabels()
 
 > `protected` **drawMinMaxLabels**(`minLabel`, `maxLabel`, `maxX`): `void`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:699](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L699)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:735](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L735)
 
 Draw min/max axis labels with overlap detection and truncation.
 If both labels fit, renders as-is; otherwise adaptively allocates
@@ -1033,7 +1070,7 @@ space and truncates the longer label with ellipsis.
 
 > `protected` **drawNullSymbol**(): `void`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:680](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L680)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:716](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L716)
 
 Draw the empty set symbol (∅) below the null bar
 
@@ -1051,7 +1088,7 @@ Draw the empty set symbol (∅) below the null bar
 
 > `protected` **drawRoundedBar**(`ctx`, `x`, `y`, `width`, `height`, `radius`, `color`): `void`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:528](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L528)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:564](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L564)
 
 Draw a single bar with rounded top corners
 
@@ -1099,7 +1136,7 @@ Draw a single bar with rounded top corners
 
 > `protected` **emitBrushFilter**(): `void`
 
-Defined in: [visualizations/histogram/DateHistogram.ts:438](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/DateHistogram.ts#L438)
+Defined in: [visualizations/histogram/DateHistogram.ts:480](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/DateHistogram.ts#L480)
 
 Emit a range filter based on current brush bin indices: bounds that
 DuckDB reads and the column's type holds (see `dateBrushFilter`).
@@ -1118,13 +1155,12 @@ DuckDB reads and the column's type holds (see `dateBrushFilter`).
 
 > `protected` **emitCommittedStats**(): `void`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:1588](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L1588)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:1675](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L1675)
 
 Emit the committed-selection detail text — or clear it — so the stats
 slot always reflects this column's own filter, regardless of how the
 filter was created (brush, panel, API, preset, session restore, undo)
-or which other column's filter just changed. Subclasses call this from
-`fetchData` after `syncVisualStateFromFilter` has run.
+or which other column's filter just changed.
 
 A refetch can land while the pointer is resting on a bar — any other
 column's filter change fans out to every registered viz — so a live
@@ -1144,11 +1180,35 @@ arrived, which the previous behaviour did not do.
 
 ***
 
+### emitFilter()
+
+> `protected` **emitFilter**(`filter`): `void`
+
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:223](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L223)
+
+Make `filter` this column's filter, or take the column's filter off.
+
+#### Parameters
+
+##### filter
+
+[`Filter`](../../index/type-aliases/Filter.md) \| `null`
+
+#### Returns
+
+`void`
+
+#### Inherited from
+
+`SharedHistogramBase.emitFilter`
+
+***
+
 ### fetchData()
 
 > **fetchData**(): `Promise`\<`void`\>
 
-Defined in: [visualizations/histogram/DateHistogram.ts:235](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/DateHistogram.ts#L235)
+Defined in: [visualizations/histogram/DateHistogram.ts:278](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/DateHistogram.ts#L278)
 
 Fetch date histogram data from DuckDB.
 
@@ -1170,7 +1230,7 @@ B) Any filter active: ghost = initialData, foreground = allFilters
 
 > `protected` **formatBinRange**(`binIndex`): `string`
 
-Defined in: [visualizations/histogram/DateHistogram.ts:395](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/DateHistogram.ts#L395)
+Defined in: [visualizations/histogram/DateHistogram.ts:438](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/DateHistogram.ts#L438)
 
 Format a single bin's range for hover/selection stats
 
@@ -1194,7 +1254,7 @@ Format a single bin's range for hover/selection stats
 
 > `protected` **formatBrushRange**(`startIdx`, `endIdx`): `string`
 
-Defined in: [visualizations/histogram/DateHistogram.ts:408](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/DateHistogram.ts#L408)
+Defined in: [visualizations/histogram/DateHistogram.ts:454](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/DateHistogram.ts#L454)
 
 Format a brush range spanning startIdx to endIdx
 
@@ -1222,7 +1282,7 @@ Format a brush range spanning startIdx to endIdx
 
 > `protected` **formatHoverCountLine**(`sel`): `string`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:846](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L846)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:882](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L882)
 
 Count line for a transient hover: the hovered bin's unfiltered size out
 of the full dataset, plus — when filters are active — how many of its
@@ -1248,7 +1308,7 @@ rows pass all current filters.
 
 > `protected` **formatNumber**(`value`): `string`
 
-Defined in: [visualizations/BaseVisualization.ts:479](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/BaseVisualization.ts#L479)
+Defined in: [visualizations/BaseVisualization.ts:482](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/BaseVisualization.ts#L482)
 
 Format a number with locale-specific formatting
 
@@ -1272,7 +1332,7 @@ Format a number with locale-specific formatting
 
 > `protected` **formatSelectionCountLine**(`sel`): `string`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:832](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L832)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:868](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L868)
 
 Count line for a committed selection: how many rows this column's filter
 alone matches, out of the full dataset. Measured on the unfiltered
@@ -1299,7 +1359,7 @@ is stable when other columns' filters change.
 
 > **getBrushState**(): \{ `endBinIndex`: `number`; `startBinIndex`: `number`; \} \| `null`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:1675](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L1675)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:1762](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L1762)
 
 Get the current brush state for persistence
 Returns null if no brush is committed
@@ -1318,7 +1378,7 @@ Returns null if no brush is committed
 
 > **getColumn**(): [`ColumnSchema`](../../index/interfaces/ColumnSchema.md)
 
-Defined in: [visualizations/BaseVisualization.ts:486](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/BaseVisualization.ts#L486)
+Defined in: [visualizations/BaseVisualization.ts:489](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/BaseVisualization.ts#L489)
 
 Get the column this visualization represents
 
@@ -1336,7 +1396,7 @@ Get the column this visualization represents
 
 > **getSelectionState**(): `object`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:1708](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L1708)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:1795](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L1795)
 
 Get the current selection state for persistence
 
@@ -1362,13 +1422,13 @@ Get the current selection state for persistence
 
 > `protected` **handleClick**(`x`, `y`, `_event?`): `void`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:1013](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L1013)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:1063](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L1063)
 
-Handle click - create filter via one-bin brush or null selection
+Handle click - select the bar or the null bar, as the one change of the
+column's filter, or clear the selection when there is none to select.
 
-Option A: A quick click on a histogram bar is treated as a one-bin brush,
-creating a range filter. The brush is the sole interaction for continuous data.
-Null bar click creates a null filter (separate from brush).
+A press changes nothing by itself: what it was for is known only when it
+ends, here or in a drag. A click on a bar is a one-bin brush.
 
 #### Parameters
 
@@ -1398,7 +1458,7 @@ Null bar click creates a null filter (separate from brush).
 
 > `protected` **handleKeyDown**(`_key`): `void`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:1326](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L1326)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:1378](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L1378)
 
 Handle keyboard events
 Note: Escape is handled by InteractionManager for LIFO behavior across columns
@@ -1423,7 +1483,7 @@ Note: Escape is handled by InteractionManager for LIFO behavior across columns
 
 > `protected` **handleMouseDown**(`x`, `y`): `void`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:1180](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L1180)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:1247](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L1247)
 
 Handle mouse down - start potential brush selection or start sliding
 
@@ -1451,7 +1511,7 @@ Handle mouse down - start potential brush selection or start sliding
 
 > `protected` **handleMouseLeave**(): `void`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:1147](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L1147)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:1214](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L1214)
 
 Handle mouse leave - clear hover states
 
@@ -1469,7 +1529,7 @@ Handle mouse leave - clear hover states
 
 > `protected` **handleMouseMove**(`x`, `y`): `void`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:901](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L901)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:937](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L937)
 
 Handle mouse movement - detect which bar is under cursor and update stats
 
@@ -1497,7 +1557,7 @@ Handle mouse movement - detect which bar is under cursor and update stats
 
 > `protected` **handleMouseUp**(`_x`, `_y`): `void`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:1277](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L1277)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:1330](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L1330)
 
 Handle mouse up - stop sliding or commit brush
 
@@ -1525,7 +1585,7 @@ Handle mouse up - stop sliding or commit brush
 
 > **isDestroyed**(): `boolean`
 
-Defined in: [visualizations/BaseVisualization.ts:493](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/BaseVisualization.ts#L493)
+Defined in: [visualizations/BaseVisualization.ts:496](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/BaseVisualization.ts#L496)
 
 Check if the visualization has been destroyed
 
@@ -1539,11 +1599,29 @@ Check if the visualization has been destroyed
 
 ***
 
+### ownFilter()
+
+> `protected` **ownFilter**(): [`Filter`](../../index/type-aliases/Filter.md) \| `undefined`
+
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:229](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L229)
+
+This column's active filter, if any: what this chart emitted last, until it comes back.
+
+#### Returns
+
+[`Filter`](../../index/type-aliases/Filter.md) \| `undefined`
+
+#### Inherited from
+
+`SharedHistogramBase.ownFilter`
+
+***
+
 ### render()
 
 > **render**(): `void`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:224](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L224)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:260](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L260)
 
 Main render method - draws the complete histogram
 
@@ -1561,7 +1639,7 @@ Main render method - draws the complete histogram
 
 > `protected` **resetBrush**(): `void`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:1382](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L1382)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:1423](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L1423)
 
 Reset brush state
 
@@ -1579,7 +1657,7 @@ Reset brush state
 
 > `protected` **setBrushFromBinRange**(`startIdx`, `endIdx`): `void`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:1806](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L1806)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:1906](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L1906)
 
 Helper: set brush state to span bins [startIdx, endIdx].
 
@@ -1607,7 +1685,7 @@ Helper: set brush state to span bins [startIdx, endIdx].
 
 > **setBrushState**(`state`): `void`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:1687](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L1687)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:1774](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L1774)
 
 Restore brush state from saved state
 Call after data is loaded (fetchData completed)
@@ -1632,7 +1710,7 @@ Call after data is loaded (fetchData completed)
 
 > **setSelectionState**(`state`): `void`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:1722](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L1722)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:1809](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L1809)
 
 Restore selection state from saved state
 Call after data is loaded (fetchData completed)
@@ -1659,11 +1737,36 @@ Call after data is loaded (fetchData completed)
 
 ***
 
+### settleSelection()
+
+> `protected` **settleSelection**(): `void`
+
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:1652](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L1652)
+
+Show this column's filter on the bars that just arrived: as the brush or
+the selected bar, and as the detail text. Subclasses call this from
+`fetchData`.
+
+A slide goes on where the pointer has it, and so does a new brush. The
+result can be of any column's filter, and drawing this column's own would
+put the brush back to where the slide started; it is drawn once the slide
+ends, unless that changes it.
+
+#### Returns
+
+`void`
+
+#### Inherited from
+
+`SharedHistogramBase.settleSelection`
+
+***
+
 ### showFetchFailed()
 
 > `protected` **showFetchFailed**(): `void`
 
-Defined in: [visualizations/histogram/SharedHistogramBase.ts:760](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/SharedHistogramBase.ts#L760)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:796](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L796)
 
 Show a fetch that failed, once the error is reported: no bars, and so
 nothing hovered and no detail describing a bar, a brush or a selection.
@@ -1684,7 +1787,7 @@ detail comes back with the next fetch that lands.
 
 > `protected` **syncVisualStateFromFilter**(): `void`
 
-Defined in: [visualizations/histogram/DateHistogram.ts:457](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/DateHistogram.ts#L457)
+Defined in: [visualizations/histogram/DateHistogram.ts:499](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/DateHistogram.ts#L499)
 
 Base implementation handles null/default cases.
 Subclasses override for range/point with type-specific bin boundaries.
@@ -1703,11 +1806,9 @@ Subclasses override for range/point with type-specific bin boundaries.
 
 > **updateFilters**(`filters`): `Promise`\<`void`\>
 
-Defined in: [visualizations/BaseVisualization.ts:515](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/BaseVisualization.ts#L515)
+Defined in: [visualizations/histogram/SharedHistogramBase.ts:217](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/SharedHistogramBase.ts#L217)
 
-Update filters on a live visualization and re-fetch data.
-Used by CrossfilterCoordinator to push new filter arrays
-without recreating the visualization.
+Take the table's filters, which hold what this chart emitted.
 
 #### Parameters
 
@@ -1729,7 +1830,7 @@ without recreating the visualization.
 
 > `protected` **updateSize**(): `void`
 
-Defined in: [visualizations/BaseVisualization.ts:367](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/BaseVisualization.ts#L367)
+Defined in: [visualizations/BaseVisualization.ts:370](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/BaseVisualization.ts#L370)
 
 Update canvas dimensions to match container.
 Accounts for device pixel ratio for crisp rendering.
@@ -1748,7 +1849,7 @@ Accounts for device pixel ratio for crisp rendering.
 
 > **waitForData**(): `Promise`\<`void`\>
 
-Defined in: [visualizations/BaseVisualization.ts:506](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/BaseVisualization.ts#L506)
+Defined in: [visualizations/BaseVisualization.ts:509](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/BaseVisualization.ts#L509)
 
 Resolves once the visualization's initial `fetchData()` settles. The
 facade awaits this during `loadData` so a consumer chaining `addFilter`

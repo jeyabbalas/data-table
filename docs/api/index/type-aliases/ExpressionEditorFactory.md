@@ -8,7 +8,7 @@
 
 > **ExpressionEditorFactory** = (`container`, `context`, `config`) => [`ExpressionEditor`](../interfaces/ExpressionEditor.md)
 
-Defined in: [derived/ExpressionEditorTypes.ts:67](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/derived/ExpressionEditorTypes.ts#L67)
+Defined in: [derived/ExpressionEditorTypes.ts:67](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/derived/ExpressionEditorTypes.ts#L67)
 
 Factory function for creating expression editors.
 Downstream apps provide this to use DefaultExpressionEditor, Monaco or

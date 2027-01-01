@@ -6,7 +6,7 @@
 
 # Class: VirtualScroller
 
-Defined in: [table/VirtualScroller.ts:134](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/VirtualScroller.ts#L134)
+Defined in: [table/VirtualScroller.ts:134](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/VirtualScroller.ts#L134)
 
 Fixed-row-height virtual scroller — emits a `VisibleRange` whenever the
 viewport crosses a row boundary so the host renders only the rows that are
@@ -53,7 +53,7 @@ scroller.destroy();
 
 > **new VirtualScroller**(`container`, `options`): `VirtualScroller`
 
-Defined in: [table/VirtualScroller.ts:183](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/VirtualScroller.ts#L183)
+Defined in: [table/VirtualScroller.ts:183](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/VirtualScroller.ts#L183)
 
 #### Parameters
 
@@ -75,7 +75,7 @@ Defined in: [table/VirtualScroller.ts:183](https://github.com/jeyabbalas/data-ta
 
 > **destroy**(): `void`
 
-Defined in: [table/VirtualScroller.ts:806](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/VirtualScroller.ts#L806)
+Defined in: [table/VirtualScroller.ts:806](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/VirtualScroller.ts#L806)
 
 Destroy the virtual scroller and clean up resources
 
@@ -89,7 +89,7 @@ Destroy the virtual scroller and clean up resources
 
 > **getContentContainer**(): `HTMLElement`
 
-Defined in: [table/VirtualScroller.ts:733](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/VirtualScroller.ts#L733)
+Defined in: [table/VirtualScroller.ts:733](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/VirtualScroller.ts#L733)
 
 Get the content container element
 
@@ -105,7 +105,7 @@ This is the spacer element that sets the scrollable area size.
 
 > **getRowHeight**(): `number`
 
-Defined in: [table/VirtualScroller.ts:774](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/VirtualScroller.ts#L774)
+Defined in: [table/VirtualScroller.ts:774](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/VirtualScroller.ts#L774)
 
 Get the row height
 
@@ -119,7 +119,7 @@ Get the row height
 
 > **getScrollContainer**(): `HTMLElement`
 
-Defined in: [table/VirtualScroller.ts:724](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/VirtualScroller.ts#L724)
+Defined in: [table/VirtualScroller.ts:724](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/VirtualScroller.ts#L724)
 
 Get the scroll container element
 
@@ -136,7 +136,7 @@ In legacy mode, returns the internal scroll container.
 
 > **getScrollTop**(): `number`
 
-Defined in: [table/VirtualScroller.ts:744](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/VirtualScroller.ts#L744)
+Defined in: [table/VirtualScroller.ts:744](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/VirtualScroller.ts#L744)
 
 Get the current physical scroll top position
 
@@ -154,7 +154,7 @@ the virtual-space position; the two are identical below the cap.
 
 > **getTotalRows**(): `number`
 
-Defined in: [table/VirtualScroller.ts:600](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/VirtualScroller.ts#L600)
+Defined in: [table/VirtualScroller.ts:600](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/VirtualScroller.ts#L600)
 
 Get the total number of rows
 
@@ -168,7 +168,7 @@ Get the total number of rows
 
 > **getViewportContainer**(): `HTMLElement`
 
-Defined in: [table/VirtualScroller.ts:714](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/VirtualScroller.ts#L714)
+Defined in: [table/VirtualScroller.ts:714](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/VirtualScroller.ts#L714)
 
 Get the viewport container element
 
@@ -184,7 +184,7 @@ This is where rows should be rendered.
 
 > **getViewportHeight**(): `number`
 
-Defined in: [table/VirtualScroller.ts:767](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/VirtualScroller.ts#L767)
+Defined in: [table/VirtualScroller.ts:767](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/VirtualScroller.ts#L767)
 
 Get the viewport height
 
@@ -198,7 +198,7 @@ Get the viewport height
 
 > **getVirtualScrollTop**(): `number`
 
-Defined in: [table/VirtualScroller.ts:755](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/VirtualScroller.ts#L755)
+Defined in: [table/VirtualScroller.ts:755](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/VirtualScroller.ts#L755)
 
 Get the current scroll position in virtual space
 
@@ -216,7 +216,7 @@ position from before.
 
 > **getVisibleRange**(): [`VisibleRange`](../interfaces/VisibleRange.md)
 
-Defined in: [table/VirtualScroller.ts:593](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/VirtualScroller.ts#L593)
+Defined in: [table/VirtualScroller.ts:593](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/VirtualScroller.ts#L593)
 
 Get the current visible range
 
@@ -230,7 +230,7 @@ Get the current visible range
 
 > **isDestroyed**(): `boolean`
 
-Defined in: [table/VirtualScroller.ts:781](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/VirtualScroller.ts#L781)
+Defined in: [table/VirtualScroller.ts:781](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/VirtualScroller.ts#L781)
 
 Check if the scroller has been destroyed
 
@@ -244,7 +244,7 @@ Check if the scroller has been destroyed
 
 > **onScroll**(`callback`): () => `void`
 
-Defined in: [table/VirtualScroller.ts:696](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/VirtualScroller.ts#L696)
+Defined in: [table/VirtualScroller.ts:696](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/VirtualScroller.ts#L696)
 
 Subscribe to scroll events
 
@@ -268,7 +268,7 @@ Unsubscribe function
 
 > **refresh**(): `void`
 
-Defined in: [table/VirtualScroller.ts:791](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/VirtualScroller.ts#L791)
+Defined in: [table/VirtualScroller.ts:791](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/VirtualScroller.ts#L791)
 
 Force a recalculation of the visible range
 
@@ -285,7 +285,7 @@ can change the height the browser lays out, the spacer is fitted to it.
 
 > **scrollToRow**(`index`, `align?`): `void`
 
-Defined in: [table/VirtualScroller.ts:615](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/VirtualScroller.ts#L615)
+Defined in: [table/VirtualScroller.ts:615](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/VirtualScroller.ts#L615)
 
 Scroll to a specific row
 
@@ -318,7 +318,7 @@ Where to position the row in the viewport (default: 'start')
 
 > **setContentWidth**(`width`): `void`
 
-Defined in: [table/VirtualScroller.ts:582](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/VirtualScroller.ts#L582)
+Defined in: [table/VirtualScroller.ts:582](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/VirtualScroller.ts#L582)
 
 Set the content width for horizontal scrolling
 
@@ -343,7 +343,7 @@ Total width in pixels
 
 > **setTotalRows**(`count`): `void`
 
-Defined in: [table/VirtualScroller.ts:501](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/table/VirtualScroller.ts#L501)
+Defined in: [table/VirtualScroller.ts:501](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/table/VirtualScroller.ts#L501)
 
 Set the total number of rows
 

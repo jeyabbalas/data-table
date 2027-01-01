@@ -8,7 +8,7 @@
 
 > **exportFromState**(`state`, `bridge`, `options?`, `signal?`): `Promise`\<`string`\>
 
-Defined in: [export/CSVExport.ts:286](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/export/CSVExport.ts#L286)
+Defined in: [export/CSVExport.ts:319](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/export/CSVExport.ts#L319)
 
 Convenience wrapper that reads Signals from a TableState and delegates
 to `exportToCSV`.
@@ -34,3 +34,8 @@ to `exportToCSV`.
 ## Returns
 
 `Promise`\<`string`\>
+
+## Throws
+
+ExportError - `NO_TABLE_LOADED`, or `EXPORT_DATA_CHANGED` when a
+  load or a change of a derived column came between two reads of the rows

@@ -6,7 +6,7 @@
 
 # Interface: VectorColumnDef
 
-Defined in: [derived/types.ts:34](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/derived/types.ts#L34)
+Defined in: [derived/types.ts:34](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/derived/types.ts#L34)
 
 Pre-computed vector column — values provided by JavaScript
 
@@ -16,7 +16,7 @@ Pre-computed vector column — values provided by JavaScript
 
 > **kind**: `"vector"`
 
-Defined in: [derived/types.ts:35](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/derived/types.ts#L35)
+Defined in: [derived/types.ts:35](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/derived/types.ts#L35)
 
 ***
 
@@ -24,7 +24,7 @@ Defined in: [derived/types.ts:35](https://github.com/jeyabbalas/data-table/blob/
 
 > **name**: `string`
 
-Defined in: [derived/types.ts:36](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/derived/types.ts#L36)
+Defined in: [derived/types.ts:36](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/derived/types.ts#L36)
 
 ***
 
@@ -32,12 +32,12 @@ Defined in: [derived/types.ts:36](https://github.com/jeyabbalas/data-table/blob/
 
 > **values**: `ArrayLike`\<`number`\> \| `ArrayLike`\<`string`\> \| `ArrayLike`\<`boolean`\>
 
-Defined in: [derived/types.ts:44](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/derived/types.ts#L44)
+Defined in: [derived/types.ts:44](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/derived/types.ts#L44)
 
 One value for each row of the table, in row order. `NaN` is stored as
-NULL, a missing value; `±Infinity` stays in a `'float'` column. DuckDB
-rounds a fraction in an `'integer'` column, whose integers past 2^53 are
-given as text. A `'timestamp'` text with a UTC offset is stored in UTC.
+NULL, a missing value; `±Infinity` stays in a `'float'` column. A
+fraction in an `'integer'` column is refused, and its integers past 2^53
+are given as text. A `'timestamp'` text with a UTC offset is stored in UTC.
 
 ***
 
@@ -45,4 +45,4 @@ given as text. A `'timestamp'` text with a UTC offset is stored in UTC.
 
 > **vectorType**: [`VectorDataType`](../type-aliases/VectorDataType.md)
 
-Defined in: [derived/types.ts:37](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/derived/types.ts#L37)
+Defined in: [derived/types.ts:37](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/derived/types.ts#L37)

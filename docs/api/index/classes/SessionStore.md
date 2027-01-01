@@ -6,7 +6,7 @@
 
 # Class: SessionStore
 
-Defined in: [persistence/SessionStore.ts:1119](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/persistence/SessionStore.ts#L1119)
+Defined in: [persistence/SessionStore.ts:1142](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/persistence/SessionStore.ts#L1142)
 
 IndexedDB-backed persistence store for `SessionSnapshot` records, keyed by
 `tableName` — the loader-assigned DuckDB table name unless a `tableName` was
@@ -70,7 +70,7 @@ const snapshot = await store.load('set_a');
 
 > **new SessionStore**(`options?`): `SessionStore`
 
-Defined in: [persistence/SessionStore.ts:1142](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/persistence/SessionStore.ts#L1142)
+Defined in: [persistence/SessionStore.ts:1165](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/persistence/SessionStore.ts#L1165)
 
 #### Parameters
 
@@ -88,7 +88,7 @@ Defined in: [persistence/SessionStore.ts:1142](https://github.com/jeyabbalas/dat
 
 > **close**(): `void`
 
-Defined in: [persistence/SessionStore.ts:1864](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/persistence/SessionStore.ts#L1864)
+Defined in: [persistence/SessionStore.ts:1903](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/persistence/SessionStore.ts#L1903)
 
 Close both database connections and reset state, once the operations
 asked for before have ended, those asked for in the same task included:
@@ -108,12 +108,13 @@ open, and still waiting for them, does nothing.
 
 > **delete**(`tableName`): `Promise`\<`void`\>
 
-Defined in: [persistence/SessionStore.ts:1801](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/persistence/SessionStore.ts#L1801)
+Defined in: [persistence/SessionStore.ts:1826](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/persistence/SessionStore.ts#L1826)
 
 Delete a snapshot by table name, and its annotations record, head and
 chunks, once the table's operations asked for before have ended; a save
 among them that has not written its annotations yet writes nothing
-more. No-op if db unavailable.
+more. What a change of the table's data held back from the session goes
+too. No-op if db unavailable.
 
 #### Parameters
 
@@ -131,9 +132,11 @@ more. No-op if db unavailable.
 
 > **list**(): `Promise`\<`string`[]\>
 
-Defined in: [persistence/SessionStore.ts:1839](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/persistence/SessionStore.ts#L1839)
+Defined in: [persistence/SessionStore.ts:1877](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/persistence/SessionStore.ts#L1877)
 
-List all stored table names. Returns [] if db unavailable.
+List all stored table names. Returns [] if db unavailable. The copies kept
+of sessions whose data has changed, under names of their own, are left
+out: they come and go with their table's session.
 
 #### Returns
 
@@ -145,7 +148,7 @@ List all stored table names. Returns [] if db unavailable.
 
 > **load**(`tableName`): `Promise`\<[`SessionSnapshot`](../../advanced/interfaces/SessionSnapshot.md) \| `null`\>
 
-Defined in: [persistence/SessionStore.ts:1700](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/persistence/SessionStore.ts#L1700)
+Defined in: [persistence/SessionStore.ts:1724](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/persistence/SessionStore.ts#L1724)
 
 Load a snapshot by table name. Returns `null` if not found, if IDB is
 unavailable, or if the stored value fails a structural shape check (a
@@ -180,11 +183,12 @@ closed store lets end lands first.
 
 > **open**(): `Promise`\<`boolean`\>
 
-Defined in: [persistence/SessionStore.ts:1157](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/persistence/SessionStore.ts#L1157)
+Defined in: [persistence/SessionStore.ts:1181](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/persistence/SessionStore.ts#L1181)
 
 Open the IndexedDB databases: `dt-sessions`, and `dt-annotations` for the
 tables' annotations, in parallel. Returns true on success, false if
-unavailable. When only `dt-annotations` cannot be opened, or lacks the
+unavailable, or not open within 5 seconds, as while another tab blocks
+it. When only `dt-annotations` cannot be opened, or lacks the
 stores this version writes, sessions save their annotations in the
 session record.
 
@@ -202,7 +206,7 @@ ask for again.
 
 > **save**(`snapshot`): `Promise`\<`void`\>
 
-Defined in: [persistence/SessionStore.ts:1348](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/persistence/SessionStore.ts#L1348)
+Defined in: [persistence/SessionStore.ts:1372](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/persistence/SessionStore.ts#L1372)
 
 Store a snapshot. No-op if `tableName` is null or IDB is unavailable
 (private browsing, opt-out, no-IDB environment).
@@ -248,7 +252,7 @@ fallback; quota and abort errors must reach the consumer.
 
 > **saveSync**(`snapshot`): `void`
 
-Defined in: [persistence/SessionStore.ts:1561](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/persistence/SessionStore.ts#L1561)
+Defined in: [persistence/SessionStore.ts:1585](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/persistence/SessionStore.ts#L1585)
 
 Synchronous save — enqueues the IDB puts (the session record's, and the
 annotations record's chunks and head when they changed) and commits them

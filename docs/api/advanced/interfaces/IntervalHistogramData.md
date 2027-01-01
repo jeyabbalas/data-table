@@ -6,7 +6,7 @@
 
 # Interface: IntervalHistogramData
 
-Defined in: [visualizations/histogram/IntervalHistogramData.ts:62](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/IntervalHistogramData.ts#L62)
+Defined in: [visualizations/histogram/IntervalHistogramData.ts:63](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/IntervalHistogramData.ts#L63)
 
 Complete interval histogram data including bins and metadata
 
@@ -16,7 +16,7 @@ Complete interval histogram data including bins and metadata
 
 > **bins**: [`IntervalHistogramBin`](IntervalHistogramBin.md)[]
 
-Defined in: [visualizations/histogram/IntervalHistogramData.ts:64](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/IntervalHistogramData.ts#L64)
+Defined in: [visualizations/histogram/IntervalHistogramData.ts:65](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/IntervalHistogramData.ts#L65)
 
 Array of bins sorted by binStartSeconds
 
@@ -26,7 +26,7 @@ Array of bins sorted by binStartSeconds
 
 > **isSingleValue**: `boolean`
 
-Defined in: [visualizations/histogram/IntervalHistogramData.ts:76](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/IntervalHistogramData.ts#L76)
+Defined in: [visualizations/histogram/IntervalHistogramData.ts:77](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/IntervalHistogramData.ts#L77)
 
 True when all non-null values are identical
 
@@ -36,7 +36,7 @@ True when all non-null values are identical
 
 > **maxSeconds**: `number` \| `null`
 
-Defined in: [visualizations/histogram/IntervalHistogramData.ts:70](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/IntervalHistogramData.ts#L70)
+Defined in: [visualizations/histogram/IntervalHistogramData.ts:71](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/IntervalHistogramData.ts#L71)
 
 Maximum non-null interval in total seconds
 
@@ -46,7 +46,7 @@ Maximum non-null interval in total seconds
 
 > **medianSeconds**: `number` \| `null`
 
-Defined in: [visualizations/histogram/IntervalHistogramData.ts:72](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/IntervalHistogramData.ts#L72)
+Defined in: [visualizations/histogram/IntervalHistogramData.ts:73](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/IntervalHistogramData.ts#L73)
 
 Median non-null interval in total seconds
 
@@ -56,7 +56,7 @@ Median non-null interval in total seconds
 
 > **minSeconds**: `number` \| `null`
 
-Defined in: [visualizations/histogram/IntervalHistogramData.ts:68](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/IntervalHistogramData.ts#L68)
+Defined in: [visualizations/histogram/IntervalHistogramData.ts:69](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/IntervalHistogramData.ts#L69)
 
 Minimum non-null interval in total seconds
 
@@ -66,7 +66,7 @@ Minimum non-null interval in total seconds
 
 > **nullCount**: `number`
 
-Defined in: [visualizations/histogram/IntervalHistogramData.ts:66](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/IntervalHistogramData.ts#L66)
+Defined in: [visualizations/histogram/IntervalHistogramData.ts:67](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/IntervalHistogramData.ts#L67)
 
 Count of null values in the column
 
@@ -76,6 +76,6 @@ Count of null values in the column
 
 > **total**: `number`
 
-Defined in: [visualizations/histogram/IntervalHistogramData.ts:74](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/visualizations/histogram/IntervalHistogramData.ts#L74)
+Defined in: [visualizations/histogram/IntervalHistogramData.ts:75](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/visualizations/histogram/IntervalHistogramData.ts#L75)
 
 Total count of all values (including nulls)

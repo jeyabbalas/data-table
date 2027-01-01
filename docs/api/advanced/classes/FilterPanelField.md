@@ -6,7 +6,7 @@
 
 # Class: FilterPanelField
 
-Defined in: [filters/FilterPanelField.ts:56](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPanelField.ts#L56)
+Defined in: [filters/FilterPanelField.ts:56](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPanelField.ts#L56)
 
 FilterPanelField renders filter controls for a single column.
 
@@ -16,7 +16,7 @@ FilterPanelField renders filter controls for a single column.
 
 > **new FilterPanelField**(`column`, `state`, `actions`, `options?`): `FilterPanelField`
 
-Defined in: [filters/FilterPanelField.ts:79](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPanelField.ts#L79)
+Defined in: [filters/FilterPanelField.ts:79](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPanelField.ts#L79)
 
 #### Parameters
 
@@ -46,7 +46,7 @@ Defined in: [filters/FilterPanelField.ts:79](https://github.com/jeyabbalas/data-
 
 > **isSelfUpdate**: `boolean` = `false`
 
-Defined in: [filters/FilterPanelField.ts:71](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPanelField.ts#L71)
+Defined in: [filters/FilterPanelField.ts:71](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPanelField.ts#L71)
 
 ## Methods
 
@@ -54,7 +54,7 @@ Defined in: [filters/FilterPanelField.ts:71](https://github.com/jeyabbalas/data-
 
 > **applyFilter**(): `void`
 
-Defined in: [filters/FilterPanelField.ts:470](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPanelField.ts#L470)
+Defined in: [filters/FilterPanelField.ts:470](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPanelField.ts#L470)
 
 Make the filter the controls say the column's filter. Does nothing while
 they are as they were when they showed the filter in force: they may not
@@ -75,7 +75,7 @@ box what is wrong.
 
 > **clear**(): `void`
 
-Defined in: [filters/FilterPanelField.ts:1117](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPanelField.ts#L1117)
+Defined in: [filters/FilterPanelField.ts:1133](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPanelField.ts#L1133)
 
 Clear the filter: reset controls and remove from state.
 
@@ -89,7 +89,7 @@ Clear the filter: reset controls and remove from state.
 
 > **clearControls**(): `void`
 
-Defined in: [filters/FilterPanelField.ts:1090](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPanelField.ts#L1090)
+Defined in: [filters/FilterPanelField.ts:1106](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPanelField.ts#L1106)
 
 #### Returns
 
@@ -101,7 +101,7 @@ Defined in: [filters/FilterPanelField.ts:1090](https://github.com/jeyabbalas/dat
 
 > **destroy**(): `void`
 
-Defined in: [filters/FilterPanelField.ts:1149](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPanelField.ts#L1149)
+Defined in: [filters/FilterPanelField.ts:1165](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPanelField.ts#L1165)
 
 Destroy and clean up
 
@@ -115,7 +115,7 @@ Destroy and clean up
 
 > **getColumnName**(): `string`
 
-Defined in: [filters/FilterPanelField.ts:1135](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPanelField.ts#L1135)
+Defined in: [filters/FilterPanelField.ts:1151](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPanelField.ts#L1151)
 
 Get the column name
 
@@ -129,7 +129,7 @@ Get the column name
 
 > **getElement**(): `HTMLElement`
 
-Defined in: [filters/FilterPanelField.ts:1142](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPanelField.ts#L1142)
+Defined in: [filters/FilterPanelField.ts:1158](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPanelField.ts#L1158)
 
 Get the DOM element
 
@@ -143,7 +143,7 @@ Get the DOM element
 
 > **highlight**(): `void`
 
-Defined in: [filters/FilterPanelField.ts:1125](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPanelField.ts#L1125)
+Defined in: [filters/FilterPanelField.ts:1141](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPanelField.ts#L1141)
 
 Highlight this field (scroll into view + flash)
 
@@ -157,7 +157,7 @@ Highlight this field (scroll into view + flash)
 
 > **showsFilterInForce**(): `boolean`
 
-Defined in: [filters/FilterPanelField.ts:839](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPanelField.ts#L839)
+Defined in: [filters/FilterPanelField.ts:852](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPanelField.ts#L852)
 
 Whether the filter in force is the one the controls showed or applied
 last, whatever the user has typed since.
@@ -172,7 +172,7 @@ last, whatever the user has typed since.
 
 > **syncFromState**(): `void`
 
-Defined in: [filters/FilterPanelField.ts:848](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/filters/FilterPanelField.ts#L848)
+Defined in: [filters/FilterPanelField.ts:861](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/filters/FilterPanelField.ts#L861)
 
 Sync control values from current filter state.
 Called on construction and when filters change externally. What the user

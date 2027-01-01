@@ -6,7 +6,7 @@
 
 # Interface: DuckDBUnionTypeNode
 
-Defined in: [core/duckdbType.ts:209](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/duckdbType.ts#L209)
+Defined in: [core/duckdbType.ts:209](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/duckdbType.ts#L209)
 
 A UNION: `UNION(num INTEGER, str VARCHAR)`.
 
@@ -25,7 +25,7 @@ if (node.kind === 'union') node.members[1]!.type.sqlType; // 'VARCHAR'
 
 > `readonly` **kind**: `"union"`
 
-Defined in: [core/duckdbType.ts:210](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/duckdbType.ts#L210)
+Defined in: [core/duckdbType.ts:210](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/duckdbType.ts#L210)
 
 ***
 
@@ -33,7 +33,7 @@ Defined in: [core/duckdbType.ts:210](https://github.com/jeyabbalas/data-table/bl
 
 > `readonly` **members**: readonly [`DuckDBUnionMember`](DuckDBUnionMember.md)[]
 
-Defined in: [core/duckdbType.ts:212](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/duckdbType.ts#L212)
+Defined in: [core/duckdbType.ts:212](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/duckdbType.ts#L212)
 
 ***
 
@@ -41,4 +41,4 @@ Defined in: [core/duckdbType.ts:212](https://github.com/jeyabbalas/data-table/bl
 
 > `readonly` **sqlType**: `string`
 
-Defined in: [core/duckdbType.ts:211](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/duckdbType.ts#L211)
+Defined in: [core/duckdbType.ts:211](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/duckdbType.ts#L211)

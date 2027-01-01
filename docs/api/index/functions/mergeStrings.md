@@ -8,7 +8,7 @@
 
 > **mergeStrings**(`base`, `overrides?`): [`Strings`](../interfaces/Strings.md)
 
-Defined in: [core/Strings.ts:1270](https://github.com/jeyabbalas/data-table/blob/346eb643aba50658394ebf7ccd1b7c59fe6868fa/src/core/Strings.ts#L1270)
+Defined in: [core/Strings.ts:1286](https://github.com/jeyabbalas/data-table/blob/d0cefbee37c166292cb318c33adab5cfb568ab70/src/core/Strings.ts#L1286)
 
 Deep-merge `overrides` into a copy of `base`. Missing keys inherit from
 `base`; functions in `overrides` replace `base` functions wholesale; nested
@@ -603,7 +603,21 @@ Modal: "New Derived Column".
 
 #### errors?
 
-\{ `stylesheetMissing?`: `string`; \}
+\{ `retryRows?`: `string`; `rowsFailed?`: (`reason`) => `string`; `stylesheetMissing?`: `string`; \}
+
+#### errors.retryRows?
+
+`string`
+
+Button beside `rowsFailed` that asks for the rows again.
+
+#### errors.rowsFailed?
+
+(`reason`) => `string`
+
+Shown over the grid, and announced, when the query for its rows or for
+their count failed. `reason` is DuckDB's, in English: "Could not load
+the rows: Conversion Error: Could not convert string 'NY' to INT64".
 
 #### errors.stylesheetMissing?
 
@@ -611,7 +625,7 @@ Modal: "New Derived Column".
 
 #### export?
 
-\{ `cancelButton?`: `string`; `closeLabel?`: `string`; `copiedFeedback?`: `string`; `copyButton?`: `string`; `copyFailedFallback?`: `string`; `csv?`: \{ `delimiterLabel?`: `string`; `delimiters?`: \{ `comma?`: `string`; `pipe?`: `string`; `semicolon?`: `string`; `tab?`: `string`; \}; `headersLabel?`: `string`; `nullValueLabel?`: `string`; `nullValuePlaceholder?`: `string`; \}; `downloadButton?`: `string`; `exportFailedFallback?`: `string`; `formatLabel?`: `string`; `formats?`: \{ `csv?`: `string`; `json?`: `string`; `parquet?`: `string`; \}; `includeSystemColumnsLabel?`: `string`; `json?`: \{ `formatLabel?`: `string`; `formats?`: \{ `array?`: `string`; `ndjson?`: `string`; \}; `prettyLabel?`: `string`; \}; `scopeLabel?`: `string`; `scopes?`: \{ `all?`: `string`; `filtered?`: `string`; `selected?`: `string`; \}; `title?`: `string`; \}
+\{ `cancelButton?`: `string`; `closeLabel?`: `string`; `copiedFeedback?`: `string`; `copyButton?`: `string`; `copyFailedFallback?`: `string`; `csv?`: \{ `delimiterLabel?`: `string`; `delimiters?`: \{ `comma?`: `string`; `pipe?`: `string`; `semicolon?`: `string`; `tab?`: `string`; \}; `headersLabel?`: `string`; `nullValueLabel?`: `string`; `nullValuePlaceholder?`: `string`; \}; `dataChanged?`: `string`; `downloadButton?`: `string`; `exportFailedFallback?`: `string`; `formatLabel?`: `string`; `formats?`: \{ `csv?`: `string`; `json?`: `string`; `parquet?`: `string`; \}; `includeHiddenColumnsLabel?`: `string`; `includeSystemColumnsLabel?`: `string`; `json?`: \{ `formatLabel?`: `string`; `formats?`: \{ `array?`: `string`; `ndjson?`: `string`; \}; `prettyLabel?`: `string`; \}; `scopeLabel?`: `string`; `scopes?`: \{ `all?`: `string`; `filtered?`: `string`; `selected?`: `string`; \}; `title?`: `string`; \}
 
 #### export.cancelButton?
 
@@ -675,6 +689,12 @@ A copy failed: in the dialog when there is no better reason, and announced for `
 
 `string`
 
+#### export.dataChanged?
+
+`string`
+
+Why a download or a copy stopped: new data, or a changed derived column.
+
 #### export.downloadButton?
 
 `string`
@@ -702,6 +722,12 @@ A copy failed: in the dialog when there is no better reason, and announced for `
 #### export.formats.parquet?
 
 `string`
+
+#### export.includeHiddenColumnsLabel?
+
+`string`
+
+Label on the checkbox that adds the columns hidden in the grid.
 
 #### export.includeSystemColumnsLabel?
 

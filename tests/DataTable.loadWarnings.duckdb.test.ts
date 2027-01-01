@@ -16,6 +16,8 @@ let harness: NodeDuckDBHarness;
 let table: DataTable | undefined;
 
 beforeAll(async () => {
+  // Or the first `warning` listener hears that it is missing.
+  document.documentElement.style.setProperty('--dt-stylesheet-loaded', '1');
   if (!window.ResizeObserver) {
     window.ResizeObserver = class {
       observe() {}

@@ -189,7 +189,8 @@ When a filter changes:
    one refetches once, with the filters then in force
 5. The `filterChange` event fires on the event bus as soon as the count
    of step 3 has settled, without waiting for the refetches of step 4,
-   which run alongside it
+   which run alongside it. When the count fails, `filteredRows` is set to
+   0 and an `error` event with `source: 'query'` fires instead
 
 The coordinator does not batch quick filter changes: each one starts a
 cycle, with a count query and chart refetches of its own, so ten changes

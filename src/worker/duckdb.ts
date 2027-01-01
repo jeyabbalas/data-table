@@ -594,8 +594,12 @@ export async function executeQuery<T = Record<string, unknown>>(sql: string): Pr
     });
   }
 
+  return readQuery<T>(conn, sql);
+}
+
+async function readQuery<T>(connection: duckdb.AsyncDuckDBConnection, sql: string): Promise<T[]> {
   const rows: T[] = [];
-  for (const batch of (await conn.query(sql)).batches) {
+  for (const batch of (await connection.query(sql)).batches) {
     convertBatch(batch, rows);
   }
   return rows;
@@ -631,8 +635,20 @@ export async function executeQueryCancellable<T = Record<string, unknown>>(
       code: 'BRIDGE_NOT_READY',
     });
   }
+  return sendQuery<T>(conn, sql);
+}
 
-  const reader = await conn.send(sql);
+/**
+ * {@link executeQueryCancellable} on a connection of the caller's: the tests'
+ * Node bridge reads, and fails, as the worker does.
+ *
+ * @internal
+ */
+export async function sendQuery<T = Record<string, unknown>>(
+  connection: duckdb.AsyncDuckDBConnection,
+  sql: string,
+): Promise<T[]> {
+  const reader = await connection.send(sql);
   // `send()` resolves undefined (it does not throw) when the inner worker
   // is detached; surface that as a runtime error instead of iterating it.
   if (!reader) {
@@ -657,8 +673,8 @@ export async function executeQueryCancellable<T = Record<string, unknown>>(
   for await (const batch of reader) {
     batches.push(batch);
   }
-  if (await canRunAgain(conn, sql)) {
-    return executeQuery<T>(sql);
+  if (await canRunAgain(connection, sql)) {
+    return readQuery<T>(connection, sql);
   }
   for (const batch of batches) {
     convertBatch(batch, rows);

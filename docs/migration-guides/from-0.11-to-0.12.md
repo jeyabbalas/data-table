@@ -2,14 +2,19 @@
 
 > `0.12` no longer guesses at dates whose order of day and month is not
 > certain, types CSV and JSON columns from every row, and keeps every row of
-> an uneven CSV.
-> An app that loads only Parquet files is not affected, nor is one whose
-> files are even, hold ISO dates, and have columns of one kind throughout.
+> an uneven CSV. And it tells the app and the user of what used to fail in
+> silence: queries, filters that no longer run, and a browser that keeps no
+> sessions.
+> The first three do not affect an app that loads only Parquet files, nor one
+> whose files are even, hold ISO dates, and have columns of one kind
+> throughout. The last three affect an app that shows or reports every `error`
+> or `warning` event.
 
 **Released:** with `0.12.0` — see the [CHANGELOG](../../CHANGELOG.md) for the date.
 **Affected versions:** from `v0.11.*`
 **Migration difficulty:** trivial for most projects; an option to set where
-files hold dates such as `03/04/2024`.
+files hold dates such as `03/04/2024`, and a look at what your `error` and
+`warning` listeners show.
 
 ## Summary
 
@@ -22,9 +27,17 @@ These changes can break an integration:
    longer to load.
 3. A CSV whose rows differ in length keeps them all, and `csv.skip: 0` is
    honored. Such a file can have more rows and columns than before.
+4. A query for the rows, or for their count, that fails emits an `error`
+   event, and no `filterChange`. The grid says why over its body.
+5. A filter that the table cannot run is dropped from a restored session, a
+   loaded preset, and after a change of a derived column, with a `warning`.
+6. `isPersistenceActive()` returns `false` where the browser gives no
+   IndexedDB, and the warnings raised while a table is created reach your
+   first `warning` listener.
 
-In each case the table held wrong values or too few, without a sign. Nothing
-changes in what is stored.
+In the first three cases the table held wrong values or too few, without a
+sign; in the others it showed no rows, or saved nothing, without one. What is
+stored has the same form as before.
 
 ## Breaking changes
 
@@ -143,6 +156,119 @@ await table.loadData(file); // title lines are found, and a warning says so
 
 **Automated migration.** N/A — search for `skip: 0`.
 
+### 4. A query that fails is an `error` event
+
+**What changed.** When DuckDB refused the query for the rows, the grid stayed on
+"Loading row 1…", and only the console said why. Now the table emits one
+`error` with `source: 'query'`, and the grid says "Could not load the rows: …"
+over its body, with a Retry button.
+
+When the query that counts the filtered rows failed, the count of the filters
+before stayed, and `filterChange` gave it for the new ones. Now
+`state.filteredRows` is 0, and no `filterChange` fires for those filters: the
+`error` comes instead.
+
+**Who is affected.** Apps that show or report every `error` event: they will see
+more of them, such as for a raw SQL filter that your code adds with a mistake
+in it. The user reads the reason in the grid already, so your app need not show
+it again. And apps that wait for a `filterChange` after each change of the
+filters.
+
+**Why.** The user waited for rows that were not coming.
+
+**Before**
+
+```ts
+table.on('error', ({ error }) => showToast(error.message));
+```
+
+**After**
+
+```ts
+table.on('error', ({ error, source }) => {
+  // The grid says why its rows are missing. Still worth a report.
+  if (source === 'query') reportToSentry(error);
+  else showToast(error.message);
+});
+```
+
+The two texts are `messages.errors.rowsFailed` and `messages.errors.retryRows`:
+translate them if you pass `messages`. See
+[Events](../guides/events.md#error--any-recoverable-typed-error).
+
+**Automated migration.** N/A — search for `on('error'`.
+
+### 5. Filters that the table cannot run are dropped
+
+**What changed.** A raw SQL filter stayed in force after the derived column it
+names was renamed, edited, replaced or removed, and a saved session or a preset
+could bring back a filter on a column that is gone or has another type. Every
+query failed then. Now DuckDB tests such filters, and those that fail are
+dropped, in the same undo entry as the change, with one `warning` coded
+`FILTERS_DROPPED`. A preset's sorts on missing columns are left out too.
+
+**Who is affected.** Apps that restore sessions over data whose columns change,
+share presets between tables, or let users write raw SQL filters beside derived
+columns. After `actions.loadFilterPreset(filters)`, `state.filters` can hold
+fewer filters than you passed: those on missing columns are left out at once,
+and others that cannot run a few milliseconds later. A dropped filter is not in
+the next saved session.
+
+**Why.** The table showed no rows until the user found the filter and removed it.
+
+**Before**
+
+```ts
+table.actions.loadFilterPreset(preset.filters);
+table.state.filters.get(); // all of them, whether or not they run
+```
+
+**After**
+
+```ts
+table.on('warning', ({ code, details }) => {
+  if (code === 'FILTERS_DROPPED') console.log(details?.filters); // { filter, reason }[]
+});
+table.actions.loadFilterPreset(preset.filters);
+```
+
+See [Filters the table cannot run](../guides/filter-presets.md#filters-the-table-cannot-run).
+
+**Automated migration.** N/A.
+
+### 6. No IndexedDB is a `warning`, and early warnings are heard
+
+**What changed.** Without IndexedDB, as in some private windows and embedded
+frames, `isPersistenceActive()` returned `true` and the documented
+`PERSISTENCE_UNAVAILABLE` warning never came. Both are right now. Where another
+tab blocks the database, `createDataTable()` waited until that tab was closed;
+it now goes on without persistence after 5 seconds.
+
+Warnings raised before `createDataTable()` resolved reached nobody. They are now
+replayed to the first `warning` listener: `STYLESHEET_MISSING`,
+`PERSISTENCE_UNAVAILABLE`, and those of the initial load. A warning that nobody
+listens for goes to the console.
+
+**Who is affected.** Apps with a `warning` listener, which hear these for the
+first time, and tests that run without the stylesheet or IndexedDB and expect no
+warning.
+
+**Why.** A user lost their filters at each reload, and nobody could know.
+
+**Before**
+
+```ts
+table.isPersistenceActive(); // true, and nothing was saved
+```
+
+**After**
+
+```ts
+if (!table.isPersistenceActive()) showBanner('Your filters will not be saved.');
+```
+
+**Automated migration.** N/A.
+
 ## Non-breaking but recommended
 
 - **Name the types a guess gets wrong.** A column of `F` still loads as
@@ -158,6 +284,12 @@ await table.loadData(file); // title lines are found, and a warning says so
 - [ ] `dateFormat` or `timestampFormat` set where files hold dates in a local
       form.
 - [ ] `csv.skip: 0` removed where title lines should still be found.
+- [ ] `error` listeners do not show `source: 'query'` twice, now that the grid
+      says it.
+- [ ] `warning` listeners handle `FILTERS_DROPPED` and
+      `PERSISTENCE_UNAVAILABLE`, or leave them.
+- [ ] `messages.errors.rowsFailed` and `retryRows` translated, if you pass
+      `messages`.
 - [ ] `npm run build` passes.
 - [ ] Manual smoke test: load a file of each kind your users load, and compare
       the column types and the number of rows.
@@ -166,4 +298,5 @@ await table.loadData(file); // title lines are found, and a warning says so
 
 - [CHANGELOG entry for v0.12](../../CHANGELOG.md)
 - [Loading data](../guides/loading-data.md)
+- [Events](../guides/events.md)
 - [Migration guides index](./README.md)

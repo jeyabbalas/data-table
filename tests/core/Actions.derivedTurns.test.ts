@@ -654,6 +654,7 @@ describe('a load while derived-column changes wait or run', () => {
     await expect(h.actions.redo()).resolves.toBe(false);
     await expect(h.actions.resetToInitial()).resolves.toBe(false);
     load.finish();
+    await answerAll(h); // the test of the session's filter
     await loading;
     await drain();
 

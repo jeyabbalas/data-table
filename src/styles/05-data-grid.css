@@ -206,6 +206,47 @@
   background: var(--dt-bg-secondary);
 }
 
+/* Why the rows could not be loaded, over the body. A box of no height before
+   the grid, so that it moves no row, moved down by the header's height. */
+.dt-rows-failure {
+  position: relative;
+  z-index: var(--dt-z-header, 21);
+  flex: none;
+  height: 0;
+}
+
+.dt-rows-failure__card {
+  position: absolute;
+  top: 0.75rem;
+  inset-inline: 1rem;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--dt-error-border-soft);
+  border-radius: var(--dt-radius);
+  background: var(--dt-error-bg);
+  color: var(--dt-error-text-strong);
+  font-size: var(--dt-font-size);
+}
+
+.dt-rows-failure__text {
+  max-height: 6em;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.dt-rows-failure__retry {
+  flex: none;
+}
+
+.dt-rows-failure__retry[hidden] {
+  display: none;
+}
+
 /* ===========================================
    Cells
    =========================================== */

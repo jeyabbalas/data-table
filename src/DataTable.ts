@@ -51,6 +51,7 @@ import {
   WorkerInitError,
 } from './core/errors';
 import { EventEmitter } from './core/EventEmitter';
+import { asQueryError } from './core/queryFailure';
 import type { TableState } from './core/State';
 import { createTableState } from './core/State';
 import { type Strings, type DeepPartial, defaultStrings, mergeStrings } from './core/Strings';
@@ -457,7 +458,13 @@ export interface DataTable {
     opts?: LoadDataOptions & { sourceFormat?: DataFormat },
   ): Promise<void>;
 
-  /** Subscribe to an event. Returns an unsubscribe function. */
+  /**
+   * Subscribe to an event. Returns an unsubscribe function.
+   *
+   * Two events are replayed to a listener that comes late, a microtask
+   * after it subscribes: `ready`, to every one, and the `warning` events
+   * raised before `createDataTable()` resolved, once, to the first.
+   */
   on<K extends keyof TableEvents>(event: K, handler: (payload: TableEvents[K]) => void): () => void;
   /** Alternative to the return value of `on`. */
   off<K extends keyof TableEvents>(event: K, handler: (payload: TableEvents[K]) => void): void;
@@ -587,6 +594,22 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
     emitter.emit('error', { error: typed, source: 'listener' });
   });
 
+  // -------- Warnings --------
+  // No app can listen before this function resolves: what is raised until
+  // then, the initial load's included, waits for the first `warning`
+  // listener (see `on` below), once. With nobody listening, a warning goes to
+  // the console too, unless it is `logged` there already.
+  let created = false;
+  const earlyWarnings: TableEvents['warning'][] = [];
+  const emitWarning = (warning: TableEvents['warning'], { logged = false } = {}): void => {
+    if (emitter.listenerCount('warning') > 0) {
+      emitter.emit('warning', warning);
+      return;
+    }
+    if (!created) earlyWarnings.push(warning);
+    if (!logged) console.warn(`[data-table] ${warning.message.replace('[data-table] ', '')}`);
+  };
+
   // -------- Persistence --------
   let sessionStore: SessionStore | null = null;
   let ownsSessionStore = false;
@@ -599,22 +622,39 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
     details: { reason: string; count?: number | undefined },
   ): void => {
     if (destroyed) return;
-    emitter.emit('warning', {
+    emitWarning({
       code: 'PERSISTENCE_ANNOTATIONS_DROPPED',
       message: `The annotations saved with the session for "${tableName}" were not restored (${details.reason}); the rest of the session was.`,
       details: { tableName, ...details },
     });
   };
   actions.setOnRestoreIssue((issue) => {
-    if (issue.code !== 'DERIVED_COLUMN_NOT_RESTORED') {
+    if (issue.code === 'PERSISTENCE_ANNOTATIONS_DROPPED') {
       warnAnnotationsDropped(issue.tableName, issue.details);
-    } else if (!destroyed) {
-      const { column, reason } = issue.details;
-      emitter.emit('warning', {
+    } else if (destroyed) {
+      return;
+    } else if (issue.code === 'FILTERS_DROPPED') {
+      const { filters } = issue.details;
+      const named = filters.map(({ filter, reason }) => {
+        const name = filter.type === 'raw-sql' ? filter.label || filter.sql : filter.column;
+        return `"${name}" (${reason})`;
+      });
+      emitWarning({
         code: issue.code,
-        message: `The derived column "${column}" was not restored: ${reason}`,
+        message: `Dropped ${filters.length === 1 ? 'a filter' : `${filters.length} filters`} that the table cannot run: ${named.join(', ')}`,
         details: { ...issue.details },
       });
+    } else {
+      const { column, reason } = issue.details;
+      emitWarning(
+        {
+          code: issue.code,
+          message: `The derived column "${column}" was not restored: ${reason}`,
+          details: { ...issue.details },
+        },
+        // By `DerivedColumnManager`, with the error.
+        { logged: true },
+      );
     }
   });
   if (opts.persistence !== false) {
@@ -633,7 +673,7 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
           // store of the app's own.
           if (issue.code === 'PERSISTENCE_ANNOTATIONS_DROPPED') return;
           if (destroyed) return;
-          emitter.emit('warning', {
+          emitWarning({
             code: issue.code,
             message: `Persisted session for "${issue.tableName}" was rejected: version ${issue.details.version} is outside the supported range [1, ${issue.details.expectedMax}]. Booting fresh.`,
             details: { tableName: issue.tableName, ...issue.details },
@@ -642,15 +682,23 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
       });
       ownsSessionStore = true;
     }
+    // A `SessionStore` resolves `false`; a store of the app's own may reject.
+    let unavailable: string | null = null;
     try {
-      await sessionStore.open();
+      if ((await sessionStore.open()) === false) {
+        unavailable =
+          typeof indexedDB === 'undefined'
+            ? 'indexedDB is not defined'
+            : 'The database could not be opened, or another tab blocks it';
+      }
     } catch (cause) {
-      emitter.emit('warning', {
+      unavailable = cause instanceof Error ? cause.message : String(cause);
+    }
+    if (unavailable !== null) {
+      emitWarning({
         code: 'PERSISTENCE_UNAVAILABLE',
         message: 'IndexedDB is unavailable; session persistence is disabled.',
-        details: {
-          reason: cause instanceof Error ? cause.message : String(cause),
-        },
+        details: { reason: unavailable },
       });
       sessionStore = null;
       ownsSessionStore = false;
@@ -713,6 +761,11 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
     columnHeaderTooltipPopover,
     // A lazy panel whose chunk did not download (`CHUNK_LOAD_FAILED`).
     onError: (error) => emitError({ error, source: 'unknown' }),
+    onRowsError: (error) => reportViewFailure(error, 'rows'),
+    onRowsRetry: (recount) => {
+      failedView = null;
+      if (recount) void coordinator.refresh();
+    },
     annotationNavigation: opts.annotationNavigation !== false,
     // The rows an annotated filter keeps changed with the annotations, and
     // the grid fetches them again in place: the count, the charts and the
@@ -738,17 +791,7 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
   // -------- Stylesheet presence check --------
   if (!stylesheetWarningEmitted && !isStylesheetLoaded()) {
     stylesheetWarningEmitted = true;
-    const warnMessage = messages.errors.stylesheetMissing;
-    // Keep the console warning as a safety net if no consumer has wired
-    // up a `warning` listener yet (typical on the first createDataTable
-    // call before any subscriptions exist).
-    if (emitter.listenerCount('warning') === 0) {
-      console.warn(warnMessage);
-    }
-    emitter.emit('warning', {
-      code: 'STYLESHEET_MISSING',
-      message: warnMessage,
-    });
+    emitWarning({ code: 'STYLESHEET_MISSING', message: messages.errors.stylesheetMissing });
   }
 
   // -------- Lifecycle flag (hoisted so the coordinator's emit callback
@@ -778,6 +821,30 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
     if (failure) reportedFailures.add(failure);
     emitter.emit('error', payload);
   };
+
+  // -------- Failed row and count queries --------
+  // Every change to the view runs two queries of the same filters: one for
+  // the rows in view, one for their count. Filters that cannot run fail both,
+  // for one reason, so whichever fails first is reported, and not the other.
+  let failedView: {
+    filters: readonly Filter[];
+    table: string | null;
+    query: 'rows' | 'count';
+  } | null = null;
+  const reportViewFailure = (error: DataTableError, query: 'rows' | 'count'): void => {
+    // A failed worker is reported as the bridge tells of it, above.
+    if (destroyed || error.code === 'WORKER_CRASHED') return;
+    const filters = state.filters.get();
+    const table = state.tableName.get();
+    const reported =
+      filters.length > 0 &&
+      failedView?.filters === filters &&
+      failedView.table === table &&
+      failedView.query !== query;
+    if (reported) return;
+    failedView = { filters, table, query };
+    emitError({ error, source: 'query' });
+  };
   const offWorkerFailure =
     typeof bridge.onWorkerFailure === 'function'
       ? bridge.onWorkerFailure((error) => emitError({ error, source: 'query' }))
@@ -803,11 +870,18 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
       if (destroyed) return;
       // Annotation navigation waits for this before it scrolls.
       tableContainer.filterCycleSettled(filters);
+      if (failedView?.query === 'count') failedView = null;
       emitter.emit('filterChange', {
         filters: [...filters],
         filteredRowCount: state.filteredRows.get(),
         totalRowCount: state.totalRows.get(),
       });
+    },
+    // No count, so no `filterChange`: the grid shows no rows, and why.
+    onFilterCycleFailed: (filters, error) => {
+      if (destroyed) return;
+      tableContainer.filterCycleSettled(filters, error);
+      reportViewFailure(asQueryError(error), 'count');
     },
   });
   // Creates each column's chart while its header is in view; assigned below.
@@ -1790,7 +1864,7 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
       }
       if (!superseded()) {
         for (const { code, message, details } of warnings) {
-          emitter.emit('warning', {
+          emitWarning({
             code,
             message,
             details: { tableName: state.tableName.get() ?? '', ...details },
@@ -2088,6 +2162,14 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
         });
       }
       emitter.on(event, handler);
+      if (event === 'warning' && earlyWarnings.length > 0) {
+        // To whoever listens then. With nobody, as when this listener is taken
+        // off at once, they wait for the next.
+        queueMicrotask(() => {
+          if (destroyed || emitter.listenerCount('warning') === 0) return;
+          for (const warning of earlyWarnings.splice(0)) emitter.emit('warning', warning);
+        });
+      }
       return () => emitter.off(event, handler);
     },
     off(event, handler) {
@@ -2118,5 +2200,6 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
     getColorScheme: () => colorScheme,
   };
 
+  created = true;
   return dataTable;
 }

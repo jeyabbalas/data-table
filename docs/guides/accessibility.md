@@ -370,6 +370,10 @@ with a dozen filters active. That is the property to hold onto, because it is
 the one that used to break: the gutter emitted one plain focusable button per
 hidden column and the filter bar one per chip, so the count grew with use.
 
+One stop comes and goes: while the rows could not be loaded, the box that says
+so has a Retry button, before the grid in the tab order. Once it is gone, focus
+that was on it is on the grid.
+
 The two toolbars follow the
 [APG roving-tabindex model](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/):
 exactly one control inside carries `tabindex="0"`, the rest carry `-1`, and `←`
@@ -542,14 +546,16 @@ announces state changes to screen readers:
 | Sort changed                            | "Sorted by column X ascending, then Y descending" |
 | Sort cleared                            | "Sort cleared"                                    |
 | Row count changed (after load or clear) | "Showing N rows"                                  |
+| The rows could not be loaded            | "Could not load the rows: …", with the reason     |
 
 The exact wording comes from `messages.a11y.*` — translate these carefully
 for non-English locales. The second, transient region speaks what a gesture
 did: column widths and moves, the value inspector's and the extract panel's
 outcomes, where `F8` landed (see
-[Annotation navigation](#annotation-navigation-f8)), and "Copy failed" when
-`Ctrl`/`Cmd` + `C` could not copy the selected rows, in `messages.a11y`,
-`messages.values`, `messages.annotations.navigation` and
+[Annotation navigation](#annotation-navigation-f8)), why the rows could not be
+loaded, and "Copy failed" when `Ctrl`/`Cmd` + `C` could not copy the selected
+rows, in `messages.a11y`, `messages.values`,
+`messages.annotations.navigation`, `messages.errors.rowsFailed` and
 `messages.export.copyFailedFallback`.
 
 ## Modal focus trap

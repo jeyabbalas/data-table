@@ -9,6 +9,7 @@ import type { AnnotationStore } from '../annotations/AnnotationStore';
 import type { StateActions } from '../core/Actions';
 import { nextTask } from '../core/nextTask';
 import { setOwnProperty } from '../core/ownProperty';
+import { failureReason } from '../core/queryFailure';
 import type { Signal } from '../core/Signal';
 import type { TableState } from '../core/State';
 import { type Strings, defaultStrings } from '../core/Strings';
@@ -148,6 +149,22 @@ export interface TableBodyOptions {
    */
   onInspectCell?: ((cell: { row: number; column: string }) => void) | undefined;
   /**
+   * Called with the error of a row fetch that failed: once, not for the tries
+   * of the same fetch that follow on their own, nor for another block that
+   * fails for the same reason meanwhile.
+   *
+   * @internal
+   */
+  onFetchError?: ((error: unknown) => void) | undefined;
+  /**
+   * Called when what keeps the rows in view from loading changes: with the
+   * error of their last fetch, or `null` once none of them lacks what a
+   * fetch failed to bring.
+   *
+   * @internal
+   */
+  onFailureInView?: ((error: unknown) => void) | undefined;
+  /**
    * Vertical position to open at, in the row space of
    * `VirtualScroller.getVirtualScrollTop`: where the body this one replaces
    * was, or 0 for new data. Default: wherever `scrollContainer` is.
@@ -194,13 +211,17 @@ interface RowShape {
 }
 
 /**
- * Whether a rejected row fetch was aborted/cancelled rather than failed.
+ * Whether a row fetch the body aborted was rejected for that, rather than
+ * failed.
  *
  * Matches the bridge's local abort rejection (`QUERY_ABORTED`) and the
  * worker's cancellation response (`QUERY_CANCELLED`) by `code` rather than
- * by class so bridge test doubles behave like the real `QueryError`.
+ * by class so bridge test doubles behave like the real `QueryError`. A fetch
+ * the body did not abort has failed, whatever its error says: taken for a
+ * cancelled one, it was asked again at once, without end.
  */
-function isFetchCancellation(error: unknown): boolean {
+function isFetchCancellation(error: unknown, signal: AbortSignal): boolean {
+  if (!signal.aborted) return false;
   const code = (error as { code?: unknown } | null | undefined)?.code;
   return code === 'QUERY_ABORTED' || code === 'QUERY_CANCELLED';
 }
@@ -270,6 +291,8 @@ interface FailedBlock {
   readonly limit: number;
   /** How many fetches of the block in a row have ended without it. */
   readonly failures: number;
+  /** What the last one failed with; `null` when it came back short. */
+  readonly error: unknown;
   /** The wait before the same fetch is tried again; null once it is over. */
   timer: ReturnType<typeof setTimeout> | null;
 }
@@ -312,7 +335,9 @@ export class TableBody {
   //   block completes stale (epoch mismatch): dropped entirely.
   //   block fails, or comes back short: deregister → recorded in
   //     `failedBlocks` → reconcile, which does not try the same fetch again
-  //     until a wait of 250 ms, doubling up to 8 s, is over.
+  //     until a wait of 250 ms, doubling up to 8 s, is over. Its rows in
+  //     view lose their placeholders, which say they are loading, and the
+  //     owner hears of the error (`onFetchError`, `onFailureInView`).
   //   block aborted: rejection swallowed; deregistered in `finally`; the
   //     reconciler may legitimately re-issue the same block later as a
   //     fresh query.
@@ -369,8 +394,10 @@ export class TableBody {
   private failedBlocks = new Map<number, FailedBlock>();
   // The bridge's worker failed. Every fetch would fail the same way, at once,
   // until the table loads again, which builds a new body: none is started or
-  // tried again, and the failure is logged once.
-  private workerFailed = false;
+  // tried again, and the failure, kept here, is logged once.
+  private workerFailure: unknown = null;
+  // The error `onFailureInView` was last called with.
+  private failureInView: unknown = null;
   // The reconcile that waits for a derived-column change to settle, shared by
   // every call made meanwhile. See `ensureFetched`.
   private relationWait: Promise<void> | null = null;
@@ -441,6 +468,8 @@ export class TableBody {
   private renderedRowsById: Map<number, number> | null = null;
   private readonly messages: Strings;
   private readonly onInspectCell: ((cell: { row: number; column: string }) => void) | null;
+  private readonly onFetchError: ((error: unknown) => void) | null;
+  private readonly onFailureInView: ((error: unknown) => void) | null;
   private unsubAnnotations: (() => void) | null = null;
 
   // The kind of pointer that pressed last, for a click event that does not
@@ -481,6 +510,8 @@ export class TableBody {
       .join(', ');
     this.messages = options.messages ?? defaultStrings;
     this.onInspectCell = options.onInspectCell ?? null;
+    this.onFetchError = options.onFetchError ?? null;
+    this.onFailureInView = options.onFailureInView ?? null;
     this.fetchBlockSize = Math.min(1024, Math.max(16, Math.floor(options.fetchBlockSize ?? 128)));
     this.rowCacheRows = Math.max(
       4 * this.fetchBlockSize,
@@ -1033,7 +1064,7 @@ export class TableBody {
    * callers void-cast it.
    */
   private async ensureFetched(): Promise<void> {
-    if (this.destroyed || this.workerFailed) return;
+    if (this.destroyed || this.workerFailure !== null) return;
     if (!this.state.tableName.get()) return;
     if (this.state.visibleColumns.get().length === 0) return;
     // During the filter-change scroll animation, fetch nothing: invalidation
@@ -1181,6 +1212,7 @@ export class TableBody {
     // Whether the fetch ended with every row of the block, or without, failed
     // or short. Null when it was dropped, or never asked.
     let outcome: 'landed' | 'failed' | null = null;
+    let failure: unknown = null;
     try {
       const tableName = this.state.tableName.get();
       if (!tableName) return;
@@ -1294,15 +1326,20 @@ export class TableBody {
       // Aborted / cancelled fetches are the expected outcome of scrolling
       // past a window or invalidating state — silent. Anything else keeps
       // today's behavior.
-      if (!isFetchCancellation(error)) {
-        if (!this.workerFailed) console.error('Error fetching rows:', error);
+      if (!isFetchCancellation(error, controller.signal)) {
+        const known = this.workerFailure !== null;
+        if (!known) console.error('Error fetching rows:', error);
         if (isWorkerFailure(error)) {
-          this.workerFailed = true;
+          this.workerFailure = error;
           this.clearFailedBlocks();
+          if (!known) this.onFetchError?.(error);
         }
         // A fetch dropped, by a scroll or a change, is not the block's
         // failure: a double may reject one after the abort.
-        if (!controller.signal.aborted) outcome = 'failed';
+        if (!controller.signal.aborted) {
+          outcome = 'failed';
+          failure = error ?? new Error('The query failed');
+        }
       }
     } finally {
       // Deregister, guarded on controller identity: a block re-issued after
@@ -1320,9 +1357,12 @@ export class TableBody {
       // again in the same pass.
       if (!this.destroyed) {
         if (outcome === 'landed') this.clearFailedBlock(blockStart);
-        else if (outcome === 'failed' && !this.workerFailed) {
-          this.recordFailedBlock(blockStart, columns, limit);
+        else if (outcome === 'failed' && this.workerFailure === null) {
+          this.recordFailedBlock(blockStart, columns, limit, failure);
         }
+        // Rows that failed lose their placeholders, which say they load.
+        if (outcome === 'failed') this.renderVisibleRows();
+        else if (outcome === 'landed') this.noteFailureInView();
         void this.ensureFetched();
       }
     }
@@ -1355,10 +1395,22 @@ export class TableBody {
    * worker answered, for as long as the failure lasted. The wait doubles with
    * each failure in a row.
    */
-  private recordFailedBlock(blockStart: number, columns: FetchColumns, limit: number): void {
-    const failures = (this.failedBlocks.get(blockStart)?.failures ?? 0) + 1;
+  private recordFailedBlock(
+    blockStart: number,
+    columns: FetchColumns,
+    limit: number,
+    error: unknown,
+  ): void {
+    const last = this.failedBlocks.get(blockStart);
+    const again = last?.limit === limit && sameColumns(last.columns, columns.set);
+    const reported =
+      (again && last.error !== null) ||
+      [...this.failedBlocks.values()].some(
+        (other) => other.error !== null && failureReason(other.error) === failureReason(error),
+      );
+    const failures = (last?.failures ?? 0) + 1;
     this.clearFailedBlock(blockStart);
-    const failed: FailedBlock = { columns: columns.set, limit, failures, timer: null };
+    const failed: FailedBlock = { columns: columns.set, limit, failures, error, timer: null };
     failed.timer = setTimeout(
       () => {
         failed.timer = null;
@@ -1367,6 +1419,42 @@ export class TableBody {
       Math.min(FETCH_RETRY_MAX_MS, FETCH_RETRY_BASE_MS * 2 ** (failures - 1)),
     );
     this.failedBlocks.set(blockStart, failed);
+    if (error !== null && !reported) this.onFetchError?.(error);
+  }
+
+  /** Whether row `index` is not loading, its fetch having failed. */
+  private rowFailed(index: number): boolean {
+    if (this.workerFailure !== null) return true;
+    return (this.failedBlocks.get(this.blockStartOf(index))?.error ?? null) !== null;
+  }
+
+  /** Tell the owner when what keeps the rows in view from loading changed. */
+  private noteFailureInView(): void {
+    if (!this.onFailureInView || this.destroyed) return;
+    let error: unknown = null;
+    if (this.workerFailure !== null || this.failedBlocks.size > 0) {
+      const blocks = this.missingBlocks(this.currentRange, this.fetchableRenderedColumns());
+      for (const blockStart of blocks) {
+        error ??= this.workerFailure ?? this.failedBlocks.get(blockStart)?.error;
+      }
+      error ??= null;
+    }
+    if (error === this.failureInView) return;
+    this.failureInView = error;
+    this.onFailureInView(error);
+  }
+
+  /**
+   * Fetch the rows in view that failed again now, rather than once their wait
+   * is over, showing them as loading meanwhile.
+   *
+   * @internal
+   */
+  retryFailed(): void {
+    if (this.destroyed || this.workerFailure !== null) return;
+    this.clearFailedBlocks();
+    this.renderVisibleRows();
+    void this.ensureFetched();
   }
 
   private clearFailedBlock(blockStart: number): void {
@@ -1500,6 +1588,7 @@ export class TableBody {
     } finally {
       this.rendering = false;
     }
+    this.noteFailureInView();
   }
 
   /** One pass of {@link renderVisibleRows}. */
@@ -1533,6 +1622,17 @@ export class TableBody {
     for (let i = newStart; i < newEnd; i++) {
       let rowEl = this.rowElementMap.get(i);
       const rowData = this.rowDataCache.get(i);
+
+      if (!rowData && this.rowFailed(i)) {
+        // Not loading: no placeholder, which would say so
+        if (rowEl) {
+          this.moveFocusToGridBeforeRemoval(rowEl);
+          rowEl.remove();
+          this.rowElementMap.delete(i);
+          this.returnRowToPool(rowEl);
+        }
+        continue;
+      }
 
       if (!rowEl) {
         // Need a new row - get from pool or create

@@ -31,13 +31,20 @@ import {
   annotatedFilterMask,
   isAnnotationSeverity,
 } from '../filters/annotatedFilters';
+import {
+  filtersOfMissingColumns,
+  findBrokenFilters,
+  withoutBroken,
+  type BrokenFilters,
+  type DroppedFilter,
+} from '../filters/brokenFilters';
 import type { FilterPresetManager } from '../filters/FilterPresets';
 import { filtersToWhereClause, formatSQLValue, quoteIdentifier } from '../filters/FilterSQL';
 import { normalizeRestoredFilters } from '../filters/restoredFilters';
 import { numbersThatFit } from '../filters/typedNumbers';
 import { restoreStateFromSnapshot } from '../persistence/serialization';
 import type { RestoreIssue } from '../persistence/serialization';
-import type { SessionStore } from '../persistence/SessionStore';
+import { deserializeFilter, type SessionStore } from '../persistence/SessionStore';
 import { normalizeColumnHeaderTooltip, tooltipContentEquals } from './columnHeaderTooltip';
 import { collidingColumnName, columnNameKey } from './columnNames';
 import { dataTypeOf, parseDuckDBType, type DuckDBTypeNode } from './duckdbType';
@@ -137,6 +144,21 @@ export interface DerivedColumnRestoreIssue {
     code: string;
   };
 }
+
+/**
+ * Filters dropped because the table cannot run them: from a restored session,
+ * from a preset, or after a change of the derived columns. See
+ * {@link StateActions.setOnRestoreIssue}.
+ *
+ * @internal
+ */
+export interface FiltersDroppedIssue {
+  code: 'FILTERS_DROPPED';
+  details: { filters: DroppedFilter[] };
+}
+
+/** What {@link StateActions.setOnRestoreIssue}'s callback is told. */
+type StateIssue = RestoreIssue | DerivedColumnRestoreIssue | FiltersDroppedIssue;
 
 /**
  * A condition that reads of the relation `state.tableName` names wait for,
@@ -340,8 +362,7 @@ export class StateActions {
   private unreadableRelationChanges = 0;
   private onRelationSettledCallback?: (() => void) | undefined;
   private onBaseTableReplacedCallback?: ((tableName: string) => void) | undefined;
-  private onRestoreIssueCallback?:
-    ((issue: RestoreIssue | DerivedColumnRestoreIssue) => void) | undefined;
+  private onRestoreIssueCallback?: ((issue: StateIssue) => void) | undefined;
   private onDataClearedCallback?: ((kind: 'load' | 'clear') => void) | undefined;
   /** Callers of {@link whenRelationReadable} waiting on the changes in flight. */
   private readableWaiters: (() => void)[] = [];
@@ -477,12 +498,14 @@ export class StateActions {
    * having restored the rest: annotations the session store could not
    * attach to the session, or that `loadJSON` refused, and derived columns
    * that could not be rebuilt. An undo and a redo report such a column too.
-   * It is told of columns once the state has settled without them. The
-   * facade reports each issue as a `warning` event.
+   * And of the filters that the table cannot run, which a restore, a preset
+   * and a change of the derived columns drop. It is told of columns and
+   * filters once the state has settled without them. The facade reports each
+   * issue as a `warning` event.
    *
    * @internal
    */
-  setOnRestoreIssue(callback: (issue: RestoreIssue | DerivedColumnRestoreIssue) => void): void {
+  setOnRestoreIssue(callback: (issue: StateIssue) => void): void {
     this.throwIfDestroyed('setOnRestoreIssue');
     this.onRestoreIssueCallback = callback;
   }
@@ -934,34 +957,48 @@ export class StateActions {
 
       // Reconcile DuckDB state BEFORE applying snapshot signals.
       // This ensures VIEW exists before visibleColumns/columnOrder reference derived cols.
-      const skipped = derivedChanged
-        ? await this.changeRelation(() => this.reconcileDerivedColumns(snapshot, epoch))
-        : new Map<string, DerivedColumnError>();
+      let skipped: ReadonlyMap<string, DerivedColumnError> = new Map();
+      let broken: BrokenFilters = new Map();
+      if (derivedChanged) {
+        await this.changeRelation(async () => {
+          skipped = await this.reconcileDerivedColumns(snapshot, epoch);
+          // Raw SQL on a column that did not come back, or added meanwhile.
+          broken = await this.brokenRawSQL(epoch, () => [
+            ...snapshot.filters,
+            ...this.state.filters.get(),
+          ]);
+        });
+      }
       this.throwIfDestroyed(step);
       if (epoch !== this.loadEpoch) return false;
 
       // Apply view-state signals + tableName atomically in a single batch
       const prevFilters = this.state.filters.get();
-      this.landStep(current, prevSchema, () => {
-        applySnapshot(this.state, snapshot);
-        if (derivedChanged) {
-          const baseTable = this.state.baseTableName.get();
-          this.state.tableName.set(
-            snapshot.derivedColumns.length > 0
-              ? this.derivedManager!.getEffectiveTableName()
-              : baseTable!,
-          );
-          // What the snapshot gave a derived column that did not come back, as
-          // a session restore drops it: a filter on a `LABEL` that is not
-          // rebuilt beside `label` would filter `label`.
-          this.stripDerivedColumnRefs(new Set(skipped.keys()));
-        }
+      let dropped: DroppedFilter[] = [];
+      batch(() => {
+        this.landStep(current, prevSchema, () => {
+          applySnapshot(this.state, snapshot);
+          if (derivedChanged) {
+            const baseTable = this.state.baseTableName.get();
+            this.state.tableName.set(
+              snapshot.derivedColumns.length > 0
+                ? this.derivedManager!.getEffectiveTableName()
+                : baseTable!,
+            );
+            // What the snapshot gave a derived column that did not come back, as
+            // a session restore drops it: a filter on a `LABEL` that is not
+            // rebuilt beside `label` would filter `label`.
+            this.stripDerivedColumnRefs(new Set(skipped.keys()));
+          }
+        });
+        dropped = this.dropBroken(broken);
       });
 
       this.withoutUndoCapture(() =>
         this.notifyRemovedFilters(prevFilters, this.state.filters.get()),
       );
       this.reportSkippedColumns(skipped);
+      this.reportDroppedFilters(dropped);
       return true;
     } finally {
       // Cleared as the step ends, not a microtask later: a second undo called
@@ -1109,13 +1146,21 @@ export class StateActions {
 
       // Destroy derived columns BEFORE batch (async DuckDB operation)
       const manager = this.derivedManager;
-      if (manager) {
-        try {
-          await this.changeRelation(() => manager.destroy());
-        } catch {
-          /* best-effort cleanup */
-        }
-        this.derivedManager = null;
+      let broken: BrokenFilters = new Map();
+      if (manager || initialSnapshot.derivedColumns.length > 0) {
+        await this.changeRelation(async () => {
+          try {
+            await manager?.destroy();
+          } catch {
+            /* best-effort cleanup */
+          }
+          this.derivedManager = null;
+          // Raw SQL on a derived column, in the restored session or in force.
+          broken = await this.brokenRawSQL(epoch, () => [
+            ...initialSnapshot.filters,
+            ...this.state.filters.get(),
+          ]);
+        });
       }
       this.throwIfDestroyed('resetToInitial');
       if (epoch !== this.loadEpoch) return false;
@@ -1140,8 +1185,10 @@ export class StateActions {
         // Strip derived column names from all column arrays restored by applySnapshot
         this.stripDerivedColumnRefs(derivedNames);
       };
+      let dropped: DroppedFilter[] = [];
       batch(() => {
         this.landStep(current, prevSchema, apply, () => this.undoManager?.clear());
+        dropped = this.dropBroken(broken);
 
         // Reset filteredRows when the state has no filters
         if (initialSnapshot.filters.length === 0 && this.state.filters.get().length === 0) {
@@ -1153,6 +1200,7 @@ export class StateActions {
         this.notifyRemovedFilters(prevFilters, this.state.filters.get());
         if (hadDerived) this.emitDerivedChange('updated');
       });
+      this.reportDroppedFilters(dropped);
 
       return true;
     } finally {
@@ -1497,9 +1545,36 @@ export class StateActions {
           }
         };
 
+        // The filters that do not come back, for one warning: those on a
+        // column the data lacks, which the restore drops, and those it
+        // brings back that cannot run on this data.
+        const dropped: DroppedFilter[] = [];
+        const noteMissing = (): void => {
+          const saved = snapshot.filters.map(deserializeFilter).filter((f) => f !== null);
+          dropped.push(
+            ...filtersOfMissingColumns(saved, [
+              ...this.state.schema.get(),
+              ...(snapshot.derivedColumns ?? []),
+            ]),
+          );
+        };
+
         // Recreate derived columns (VIEW + helper tables) if snapshot has them
         if (!snapshot.derivedColumns || snapshot.derivedColumns.length === 0) {
-          restoreState();
+          if (snapshot.filters.length === 0) {
+            restoreState();
+          } else {
+            // The reads the filters start wait until those that cannot run
+            // are out.
+            await this.changeRelation(async () => {
+              if (!restoreState()) return;
+              noteMissing();
+              dropped.push(
+                ...this.dropBroken(await this.brokenFilters(epoch, () => this.state.filters.get())),
+              );
+            });
+            this.throwIfDestroyed('loadData');
+          }
         } else {
           const skipped = new Map<string, DerivedColumnError>();
           try {
@@ -1512,13 +1587,21 @@ export class StateActions {
             // snapshot restores can name its derived columns, and the reads
             // and the filtered count they start wait for the VIEW that brings
             // those back, as for any change that rebuilds it.
-            const restoredSchemas = await this.changeRelation(async () =>
-              restoreState()
-                ? manager.restoreColumns(this.state.derivedColumns.get(), baseNames, (def, error) =>
-                    skipped.set(def.name, error),
-                  )
-                : null,
-            );
+            let broken: BrokenFilters = new Map();
+            const restoredSchemas = await this.changeRelation(async () => {
+              if (!restoreState()) return null;
+              noteMissing();
+              const schemas = await manager.restoreColumns(
+                this.state.derivedColumns.get(),
+                baseNames,
+                (def, error) => skipped.set(def.name, error),
+              );
+              // Not those of the columns left out, which go with them.
+              broken = await this.brokenFilters(epoch, () =>
+                this.state.filters.get().filter((filter) => !skipped.has(filter.column)),
+              );
+              return schemas;
+            });
             this.throwIfDestroyed('loadData');
 
             // With the snapshot unread, no column was rebuilt, and the
@@ -1544,6 +1627,7 @@ export class StateActions {
                   this.state.derivedColumns.get().filter((d) => restoredNames.has(d.name)),
                 );
                 this.stripDerivedColumnRefs(failedNames);
+                dropped.push(...this.dropBroken(broken));
               });
             }
           } catch (err) {
@@ -1558,6 +1642,7 @@ export class StateActions {
           }
           this.reportSkippedColumns(skipped);
         }
+        this.reportDroppedFilters(dropped);
       }
     }
 
@@ -1657,6 +1742,12 @@ export class StateActions {
    * annotated filter keeps the annotated rows of this table, whichever table
    * it was saved on.
    *
+   * A filter or a sort whose column the table does not have is left out at
+   * once. DuckDB then tests the rest, which takes a few milliseconds, before
+   * any query uses them, and a filter it cannot run, such as text for a
+   * column of numbers, is taken out again, as part of the same undo entry. A
+   * `warning` event coded `FILTERS_DROPPED` names all of these filters, once.
+   *
    * Columns the preset does not carry forward have lost their filter, so they
    * are notified — outside the suppression window, since the callback may
    * legitimately want to record an undo entry of its own.
@@ -1664,18 +1755,68 @@ export class StateActions {
   loadFilterPreset(filters: Filter[], sortColumns?: SortColumn[]): void {
     this.throwIfDestroyed('loadFilterPreset');
     const before = this.state.filters.get();
+    const schema = this.state.schema.get();
+    let loaded = normalizeRestoredFilters(filters, schema, this.baseTable());
+    let sorts = sortColumns;
+    let missing: DroppedFilter[] = [];
+    // Without data, there is no telling.
+    if (schema.length > 0) {
+      missing = filtersOfMissingColumns(loaded, schema);
+      const gone = new Set(missing.map(({ filter }) => filter));
+      loaded = loaded.filter((filter) => !gone.has(filter));
+      const names = new Set(schema.map((column) => columnNameKey(column.name)));
+      sorts = sortColumns?.filter((sort) => names.has(columnNameKey(sort.column)));
+    }
     this.captureForUndo();
+    // Asked for before the filters are set, so that the reads they start wait.
+    const testable = loaded.some((filter) => filter.type !== 'annotated');
+    if (testable && schema.length > 0 && this.openLoads === 0) {
+      void this.dropBrokenOfPreset(loaded, missing);
+    } else {
+      this.reportDroppedFilters(missing);
+    }
     this.withoutUndoCapture(() =>
       batch(() => {
-        this.state.filters.set(
-          normalizeRestoredFilters(filters, this.state.schema.get(), this.baseTable()),
-        );
-        if (sortColumns) {
-          this.state.sortColumns.set(sortColumns);
+        this.state.filters.set(loaded);
+        if (sorts) {
+          this.state.sortColumns.set(sorts);
         }
       }),
     );
     this.notifyRemovedFilters(before, this.state.filters.get());
+  }
+
+  /**
+   * Test the filters a preset has `loaded`, in a turn, so that an undo asked
+   * for right after the preset finds them settled, and take out those that
+   * cannot run: of the state, and of the undo entries of edits made since,
+   * which hold them too. Reports them with those `missing` a column.
+   */
+  private async dropBrokenOfPreset(
+    loaded: readonly Filter[],
+    missing: readonly DroppedFilter[],
+  ): Promise<void> {
+    const epoch = this.loadEpoch;
+    const entries = new Set(Object.values(this.undoManager?.getStacks() ?? {}).flat());
+    let dropped: DroppedFilter[] = [];
+    try {
+      await this.inTurn(() =>
+        this.changeRelation(async () => {
+          const broken = await this.brokenFilters(epoch, () => loaded);
+          if (broken.size === 0 || this.destroyed || epoch !== this.loadEpoch) return;
+          dropped = this.dropBroken(broken);
+          const { undoStack, redoStack } = this.undoManager?.getStacks() ?? {};
+          if (!undoStack || !redoStack) return;
+          const mend = (entry: StateSnapshot): StateSnapshot => {
+            if (entries.has(entry)) return entry;
+            return { ...entry, filters: [...withoutBroken(entry.filters, broken).kept] };
+          };
+          this.undoManager?.loadStacks(undoStack.map(mend), redoStack.map(mend));
+        }),
+      );
+    } finally {
+      if (!this.destroyed) this.tellDroppedFilters([...missing, ...dropped]);
+    }
   }
 
   // =========================================
@@ -2521,6 +2662,72 @@ export class StateActions {
     return skipped;
   }
 
+  /**
+   * Which of the filters `candidates` returns fail every query of the table
+   * as its derived columns are now (see `findBrokenFilters`). Called inside
+   * {@link changeRelation}, before the change is written to the state, while
+   * the reads wait. None where new data was asked for since `epoch`.
+   */
+  private async brokenFilters(
+    epoch: number,
+    candidates: () => readonly Filter[],
+  ): Promise<BrokenFilters> {
+    const baseTable = this.state.baseTableName.get();
+    if (!baseTable || this.destroyed || epoch !== this.loadEpoch) return new Map();
+    const relation = this.derivedManager?.getEffectiveTableName() ?? baseTable;
+    return findBrokenFilters(this.bridge, relation, candidates);
+  }
+
+  /**
+   * {@link brokenFilters} of the raw SQL filters alone, which name what
+   * columns they like: after a change of the derived columns, the other
+   * filters are kept, renamed or dropped by their column.
+   */
+  private brokenRawSQL(epoch: number, filters: () => readonly Filter[]): Promise<BrokenFilters> {
+    return this.brokenFilters(epoch, () => filters().filter(({ type }) => type === 'raw-sql'));
+  }
+
+  /**
+   * Run `change`, a change of one derived column, then find the raw SQL
+   * filters that cannot run after it.
+   */
+  private changeColumn<T>(
+    change: () => Promise<T>,
+    epoch: number,
+  ): Promise<{ result: T; broken: BrokenFilters }> {
+    return this.changeRelation(async () => ({
+      result: await change(),
+      broken: await this.brokenRawSQL(epoch, () => this.state.filters.get()),
+    }));
+  }
+
+  /** Take the `broken` filters out of the state, with no undo entry, and return them. */
+  private dropBroken(broken: BrokenFilters): DroppedFilter[] {
+    const { kept, dropped } = withoutBroken(this.state.filters.get(), broken);
+    if (dropped.length > 0) this.state.filters.set([...kept]);
+    return dropped;
+  }
+
+  /** Report the filters dropped, in one warning, once the state is without them. */
+  private reportDroppedFilters(dropped: DroppedFilter[]): void {
+    if (dropped.length === 0) return;
+    this.onRestoreIssueCallback?.({ code: 'FILTERS_DROPPED', details: { filters: dropped } });
+  }
+
+  /**
+   * {@link reportDroppedFilters}, and {@link setOnFilterRemove}'s callback for
+   * their columns, where nothing else calls it.
+   */
+  private tellDroppedFilters(dropped: DroppedFilter[]): void {
+    this.withoutUndoCapture(() =>
+      this.notifyRemovedFilters(
+        dropped.map(({ filter }) => filter),
+        this.state.filters.get(),
+      ),
+    );
+    this.reportDroppedFilters(dropped);
+  }
+
   /** Report the derived columns a restore, an undo or a redo did not bring back, by name. */
   private reportSkippedColumns(skipped: ReadonlyMap<string, DerivedColumnError>): void {
     for (const [column, { message, code }] of skipped) {
@@ -2827,6 +3034,10 @@ export class StateActions {
    * read the column get their new types too, and the filters on them are
    * dropped by the same rule.
    *
+   * A raw SQL filter that no longer runs, such as one that names the column
+   * by its old name, is dropped too, in the same undo entry, with a `warning`
+   * event coded `FILTERS_DROPPED`.
+   *
    * Runs in its turn, as {@link addDerivedColumn} does: a rename to a name an
    * add ahead of it takes gets `already exists`.
    */
@@ -2872,7 +3083,10 @@ export class StateActions {
 
     try {
       const manager = this.ensureDerivedManager();
-      const info = await this.changeRelation(() => manager.updateColumn(oldName, def));
+      const { result: info, broken } = await this.changeColumn(
+        () => manager.updateColumn(oldName, def),
+        epoch,
+      );
 
       // Drop the result if the table was destroyed or given new data during
       // the await.
@@ -2894,6 +3108,7 @@ export class StateActions {
       };
       const readers = retypedReaders(currentSchema, oldName, manager.getColumns());
       const typeChanged = derivedTypeChanged(oldEntry, newSchemaEntry);
+      let dropped: DroppedFilter[] = [];
 
       batch(() => {
         // Update derivedColumns list
@@ -2986,9 +3201,11 @@ export class StateActions {
           }
         }
         this.fitNumberFilters();
+        dropped = this.dropBroken(broken);
       });
 
       this.emitDerivedChange('updated', def.name);
+      this.tellDroppedFilters(dropped);
 
       return { success: true };
     } catch (err) {
@@ -3014,7 +3231,7 @@ export class StateActions {
    * The new expression is checked as {@link addDerivedColumn} checks one,
    * and the filters on the column, and on the columns that read it, are
    * dropped as {@link updateDerivedColumn} drops them, when their DuckDB
-   * types change.
+   * types change. So are raw SQL filters that no longer run.
    *
    * @example
    * const result = await table.actions.replaceDerivedColumn('tip_pct', {
@@ -3082,9 +3299,13 @@ export class StateActions {
 
     let info: DerivedColumnInfo;
     let columns: DerivedColumnInfo[];
+    let broken: BrokenFilters;
     try {
       const manager = this.ensureDerivedManager();
-      info = await this.changeRelation(() => manager.replaceColumn(name, newDef));
+      ({ result: info, broken } = await this.changeColumn(
+        () => manager.replaceColumn(name, newDef),
+        epoch,
+      ));
       columns = manager.getColumns();
     } catch (err) {
       return { success: false, error: toDerivedColumnError(err) };
@@ -3113,6 +3334,7 @@ export class StateActions {
     };
     const readers = retypedReaders(currentSchema, name, columns);
     const typeChanged = derivedTypeChanged(oldEntry, newSchemaEntry);
+    let dropped: DroppedFilter[] = [];
 
     batch(() => {
       this.state.derivedColumns.set(
@@ -3132,9 +3354,11 @@ export class StateActions {
         }
       }
       this.fitNumberFilters();
+      dropped = this.dropBroken(broken);
     });
 
     this.emitDerivedChange('replaced', name);
+    this.tellDroppedFilters(dropped);
 
     return { success: true, info };
   }
@@ -3167,7 +3391,9 @@ export class StateActions {
 
   /**
    * Remove a derived column.
-   * Cleans up filters, sorts, pins, then delegates to manager.
+   * Cleans up filters, sorts, pins, then delegates to manager. Raw SQL
+   * filters that no longer run without the column are dropped, in the same
+   * undo entry, with a `warning` event coded `FILTERS_DROPPED`.
    *
    * Runs in its turn, as {@link addDerivedColumn} does. Rejects with
    * `NOT_FOUND` when new data is loaded before the removal has landed.
@@ -3192,12 +3418,13 @@ export class StateActions {
     }
 
     const manager = this.ensureDerivedManager();
-    await this.changeRelation(() => manager.removeColumn(name));
+    const { broken } = await this.changeColumn(() => manager.removeColumn(name), epoch);
     this.throwIfDestroyed('removeDerivedColumn');
     if (epoch !== this.loadEpoch) throw supersededError(name);
 
     // Push to undo stack AFTER DuckDB success, BEFORE state mutation
     this.pushDerivedUndo();
+    let dropped: DroppedFilter[] = [];
 
     batch(() => {
       // Remove from derivedColumns
@@ -3237,6 +3464,7 @@ export class StateActions {
         this.state.filters.set(filters.filter((f) => f.column !== name));
         this.onFilterRemoveCallback?.(name);
       }
+      dropped = this.dropBroken(broken);
 
       // Remove from sortColumns
       this.state.sortColumns.set(this.state.sortColumns.get().filter((s) => s.column !== name));
@@ -3246,6 +3474,7 @@ export class StateActions {
     });
 
     this.emitDerivedChange('removed', name);
+    this.tellDroppedFilters(dropped);
   }
 
   /**

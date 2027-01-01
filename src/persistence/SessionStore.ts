@@ -360,20 +360,43 @@ function followTable(tableName: string, tail: Promise<void>): void {
   });
 }
 
-/** Open `name` at `version`, or `null` when it cannot be. */
+/**
+ * How long an open may take, in milliseconds. One waits for as long as
+ * another tab holds the database against an upgrade or a delete, and with
+ * it would wait `createDataTable()`. The browser need not tell: the open
+ * that waits behind a delete gets no `blocked` event.
+ */
+const OPEN_TIMEOUT_MS = 5000;
+
+/**
+ * Open `name` at `version`, or `null` when it cannot be, or is not within
+ * {@link OPEN_TIMEOUT_MS}. A connection that opens later is closed at once,
+ * so that it blocks no other tab.
+ */
 function openDatabase(
   name: string,
   version: number,
   upgrade: (db: IDBDatabase) => void,
 ): Promise<IDBDatabase | null> {
   return new Promise((resolve) => {
+    let waiting = true;
+    const settle = (db: IDBDatabase | null): void => {
+      if (!waiting) {
+        db?.close();
+        return;
+      }
+      waiting = false;
+      clearTimeout(timer);
+      resolve(db);
+    };
+    const timer = setTimeout(() => settle(null), OPEN_TIMEOUT_MS);
     try {
       const request = indexedDB.open(name, version);
       request.onupgradeneeded = () => upgrade(request.result);
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => resolve(null);
+      request.onsuccess = () => settle(request.result);
+      request.onerror = () => settle(null);
     } catch {
-      resolve(null);
+      settle(null);
     }
   });
 }
@@ -1146,7 +1169,8 @@ export class SessionStore {
   /**
    * Open the IndexedDB databases: `dt-sessions`, and `dt-annotations` for the
    * tables' annotations, in parallel. Returns true on success, false if
-   * unavailable. When only `dt-annotations` cannot be opened, or lacks the
+   * unavailable, or not open within 5 seconds, as while another tab blocks
+   * it. When only `dt-annotations` cannot be opened, or lacks the
    * stores this version writes, sessions save their annotations in the
    * session record.
    *

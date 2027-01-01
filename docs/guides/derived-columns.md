@@ -141,7 +141,7 @@ Compute anything else once, in JavaScript, and add it as a
   Binding checks no value: an expression that fails on some rows only, such
   as a `CAST` of text that is not a number, is added, and its failure shows
   when those rows are fetched (see
-  [Troubleshooting §30](../troubleshooting.md#30-error-fetching-rows-in-the-console-and-rows-that-stay-placeholders)).
+  [Troubleshooting §30](../troubleshooting.md#30-could-not-load-the-rows-over-the-grid-and-error-fetching-rows-in-the-console)).
 
 ## Vector columns
 
@@ -333,7 +333,9 @@ A rename propagates to:
 
 - `state.schema` (entry renamed)
 - `state.visibleColumns`, `columnOrder`, `pinnedColumns`, `columnWidths`
-- Any filters or sorts referencing the old name are retained under the new name
+- Any filters or sorts referencing the old name are retained under the new
+  name, but not raw SQL filters, whose text names columns as it likes: see
+  [below](#raw-sql-filters-that-name-a-derived-column)
 
 If the update changes the column's DuckDB type (`ColumnSchema.originalType`),
 filters on the column are dropped. DuckDB casts a filter's values to the
@@ -354,6 +356,20 @@ type with it: with `due_copy = due`, a `due` made a `DATE` makes `due_copy` a
 `DATE`. Their entries in `state.schema`, their headers, charts and exports
 follow, and the filters on them are dropped by the same rule. One undo brings
 back the old types and the filters.
+
+### Raw SQL filters that name a derived column
+
+A raw SQL filter, which the Expression button or `addRawSQLFilter` adds, can
+name a derived column. When you rename, edit, replace or remove a derived
+column, DuckDB tests each raw SQL filter on the result, and one that no longer
+runs is dropped: `total > 100` once `total` is named `amount`, or is text. It
+is part of the change, so one undo brings back the column and the filter. An
+undo, a redo and `resetToInitial()` that take a derived column away drop such
+filters too.
+
+A `warning` event coded `FILTERS_DROPPED` names them, with DuckDB's reason, in
+`details.filters`. Until 0.12 they stayed, and the grid showed no rows until
+the user removed them.
 
 ## Replacing a derived column (same-name + dependent re-validation)
 

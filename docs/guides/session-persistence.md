@@ -78,7 +78,11 @@ On mount:
    given `valueType: 'text'`, in the undo and redo entries too, and a long
    number held as text that is out of the column's range becomes a `number`,
    since it would fail every query. An annotated filter keeps the annotated
-   rows of the table it comes back to
+   rows of the table it comes back to. A filter that cannot run on the data
+   is dropped, before any query uses it: one on a column that is gone, raw
+   SQL that names one, or text for a column that holds numbers now. One
+   `warning` coded `FILTERS_DROPPED` names them all, with the reasons, in
+   `details.filters`, and the next save leaves them out
 4. Subsequent mutations auto-save on a debounced timer
 
 On unmount (call `table.destroy()`): the auto-save flushes a final snapshot,
@@ -343,8 +347,10 @@ See also the [Multi-table guide](./multi-table.md) for patterns sharing
 ## Handling IndexedDB unavailability
 
 `SessionStore.open()` returns `Promise<boolean>` — `false` when IndexedDB
-isn't available or blocked. The facade catches this and emits a `warning`
-event:
+isn't available, or does not open within 5 seconds, as while another tab
+blocks the database. The table then works without persistence, and emits a
+`warning` event, which the first listener hears though it was raised before
+`createDataTable()` resolved:
 
 ```ts
 table.on('warning', ({ code, message }) => {
@@ -359,8 +365,12 @@ Common causes:
 - Private / incognito browsing (Firefox in particular)
 - Storage blocked by the user (Safari's Intelligent Tracking Prevention)
 - Quota exceeded (unusual in practice; snapshots are small)
+- Another tab that holds the database: one still open on an old release of
+  this library, while something deletes or upgrades it. Close that tab and
+  reload.
 
-The table continues working; only persistence is disabled.
+The table continues working; only persistence is disabled, until the page is
+loaded again.
 
 `table.isPersistenceActive()` returns `false` when persistence was opted
 out, when IDB was unavailable at init, _or_ while the table shows data loaded

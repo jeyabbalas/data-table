@@ -97,6 +97,8 @@ export type TableEvents = {
   /**
    * Non-fatal warning event. Emitted when the library continues operating
    * in a degraded mode (e.g., stylesheet missing, IndexedDB unavailable).
+   * Those raised before `createDataTable()` resolved are replayed to the
+   * first listener, once. With no listener, a warning goes to the console.
    *
    * @example
    * table.on('warning', ({ code, message }) => {
@@ -118,7 +120,8 @@ export type TableEvents = {
    * is known, without waiting for the column charts to refetch. Also fired,
    * with the same filters, when the rows an annotated filter keeps change
    * with the annotations (`actions.showAnnotatedRows`), once their count is
-   * known.
+   * known. Not fired when the count fails: an `error` with `source: 'query'`
+   * is, and `state.filteredRows` is 0.
    */
   filterChange: {
     filters: readonly Filter[];

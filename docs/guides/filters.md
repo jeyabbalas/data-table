@@ -386,7 +386,9 @@ table.actions.loadFilterPreset([
 The same path is used internally when a named preset is loaded (see the
 [filter presets guide](./filter-presets.md)). Pass an optional second
 argument to replace the sort at the same time:
-`loadFilterPreset(filters, sortColumns)`.
+`loadFilterPreset(filters, sortColumns)`. It leaves out the filters and sorts
+that the table cannot run, with a `warning`, where `addFilter` checks nothing:
+see [Filters the table cannot run](./filter-presets.md#filters-the-table-cannot-run).
 
 ### Drive an external component from filter state
 

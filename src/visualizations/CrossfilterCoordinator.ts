@@ -39,9 +39,14 @@ const DEFAULT_VIZ_CONCURRENCY = 4;
  * `filterChange` event relies on so its `filteredRowCount` payload is never
  * stale. It does not wait for the charts' refetches, which run alongside the
  * count and can take seconds longer on a large table.
+ *
+ * `onFilterCycleFailed` fires instead when the row-count query failed: the
+ * count is not known, and `state.filteredRows` is 0. Without it,
+ * `onFilterCycleComplete` fires then too.
  */
 export interface CrossfilterCoordinatorOptions {
   onFilterCycleComplete?: (filters: Filter[]) => void;
+  onFilterCycleFailed?: (filters: Filter[], error: unknown) => void;
 }
 
 /**
@@ -144,13 +149,22 @@ export class CrossfilterCoordinator {
    * Count the filtered rows, then fire `onFilterCycleComplete` once
    * `state.filteredRows` has settled, so the public `filterChange` event
    * payload carries an up-to-date count without waiting for the charts.
+   * When the count fails, fire `onFilterCycleFailed` instead, with no rows
+   * counted: the previous filters' count would be another view's.
    * Skip it when a newer filter cycle has already started — the latest cycle
    * will emit its own event and we don't want a stale snapshot to overwrite
    * it — or the coordinator was destroyed meanwhile.
    */
   private async countFilteredRows(filters: Filter[], seq: number): Promise<void> {
-    await this.updateFilteredRowCount(filters, seq);
+    const failure = await this.updateFilteredRowCount(filters, seq);
     if (this.destroyed || seq !== this.filterSequence) return;
+    if (failure) {
+      this.state.filteredRows.set(0);
+      if (this.options.onFilterCycleFailed) {
+        this.options.onFilterCycleFailed(filters, failure.error);
+        return;
+      }
+    }
     this.options.onFilterCycleComplete?.(filters);
   }
 
@@ -216,7 +230,11 @@ export class CrossfilterCoordinator {
     return true;
   }
 
-  private async updateFilteredRowCount(filters: Filter[], seq: number): Promise<void> {
+  /** Resolves with what the count failed with, if it did. */
+  private async updateFilteredRowCount(
+    filters: Filter[],
+    seq: number,
+  ): Promise<{ error: unknown } | void> {
     if (filters.length === 0) {
       this.state.filteredRows.set(this.state.totalRows.get());
       return;
@@ -241,6 +259,7 @@ export class CrossfilterCoordinator {
       // because its worker was terminated — expected, not worth reporting.
       if (this.destroyed) return;
       console.error('[CrossfilterCoordinator] Failed to update filtered row count:', error);
+      return { error };
     }
   }
 

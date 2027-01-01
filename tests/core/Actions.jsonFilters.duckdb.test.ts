@@ -186,6 +186,8 @@ describe('a preset saved before 0.9', () => {
 
     presets.load(presets.getPresets()[0]!.id, actions);
     expect(state.filters.get()).toEqual(SAVED.map((f) => ({ ...f, valueType: 'text' })));
+    // DuckDB has tested them, and the connection is free.
+    await actions.whenRelationReadable();
     expect(await idsMatching('docs_preset', state.filters.get())).toEqual([]);
 
     // A filter on another column, or with a valueType already, is kept.
@@ -197,6 +199,7 @@ describe('a preset saved before 0.9', () => {
       { type: 'point', column: 'tags', value: '[x3]' },
       { type: 'point', column: 'doc', value: '[1, 2]', valueType: 'text' },
     ]);
+    await actions.whenRelationReadable();
     expect(await idsMatching('docs_preset', state.filters.get())).toEqual([3]);
   });
 });

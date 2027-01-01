@@ -16,6 +16,8 @@ import type { SessionStore } from '@/persistence/SessionStore';
 import { SNAPSHOT_VERSION, type SessionSnapshot } from '@/persistence/types';
 
 beforeAll(() => {
+  // Or the first `warning` listener hears that it is missing.
+  document.documentElement.style.setProperty('--dt-stylesheet-loaded', '1');
   window.ResizeObserver ??= class {
     observe() {}
     unobserve() {}

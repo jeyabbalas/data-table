@@ -1173,29 +1173,29 @@ budgets are in [Annotations at a million](#annotations-at-a-million). Each scrol
 `.size-limit.cjs` (the entries, the stylesheet, the worker script, and the
 shared and lazy chunks) against their caps, and fails when one passes it. Two
 chunks under 0.5 kB have no budget. The sizes below are the baseline
-`.size-limit.cjs` records, measured on 31 December 2026; each cap is
-1.6–9.2 % above its size. The stylesheet was 23.64 kB until the build left
+`.size-limit.cjs` records, measured on 1 January 2027; each cap is
+1.8–7.1 % above its size. The stylesheet was 23.64 kB until the build left
 its comments out, on 30 December 2026. At 0.9.0 (`main` at `6b784f43`, on
 7 October 2026) the root entry was 11.05 kB, the stylesheet 22.87 kB and the
 shared chunk 100.88 kB.
 
 | Budget                                 | Size      | Cap     |
 | -------------------------------------- | --------- | ------- |
-| Root entry · ESM                       | 11.08 kB  | 12.1 kB |
-| `/advanced` entry · ESM                | 2.09 kB   | 2.25 kB |
-| Stylesheet                             | 9.14 kB   | 9.45 kB |
-| Worker script (`assets/worker-*.js`)   | 55.57 kB  | 58 kB   |
-| Shared `VisualizationRegistry-*` chunk | 124.06 kB | 126 kB  |
-| Lazy `SQLFilterModal` chunk            | 2.53 kB   | 2.6 kB  |
+| Root entry · ESM                       | 11.47 kB  | 12.1 kB |
+| `/advanced` entry · ESM                | 2.10 kB   | 2.25 kB |
+| Stylesheet                             | 9.22 kB   | 9.45 kB |
+| Worker script (`assets/worker-*.js`)   | 55.64 kB  | 58 kB   |
+| Shared `VisualizationRegistry-*` chunk | 125.96 kB | 130 kB  |
+| Lazy `SQLFilterModal` chunk            | 2.55 kB   | 2.6 kB  |
 | Lazy `DerivedColumnModal` chunk        | 3.84 kB   | 3.95 kB |
 | Lazy `DerivedColumnEditPanel` chunk    | 3.19 kB   | 3.3 kB  |
 | Lazy `FilterPresetPanel` chunk         | 2.97 kB   | 3.1 kB  |
-| Lazy CodeMirror editor chunk           | 5.25 kB   | 5.5 kB  |
-| Lazy `extractExpression` chunk         | 2.78 kB   | 2.95 kB |
-| Lazy `ValueInspector` chunk            | 8.43 kB   | 8.9 kB  |
-| Lazy `ExtractColumnPanel` chunk        | 4.96 kB   | 5.3 kB  |
+| Lazy CodeMirror editor chunk           | 5.26 kB   | 5.5 kB  |
+| Lazy `extractExpression` chunk         | 2.79 kB   | 2.95 kB |
+| Lazy `ValueInspector` chunk            | 8.42 kB   | 8.9 kB  |
+| Lazy `ExtractColumnPanel` chunk        | 4.97 kB   | 5.3 kB  |
 | Lazy `TreeView` chunk                  | 2.80 kB   | 2.85 kB |
-| Lazy `AnnotationNavigator` chunk       | 4.79 kB   | 5.0 kB  |
+| Lazy `AnnotationNavigator` chunk       | 4.80 kB   | 5.0 kB  |
 | Lazy `AnnotatedRowsTable` chunk        | 2.73 kB   | 2.85 kB |
 
 The shared `VisualizationRegistry-*` chunk holds most of the table: header,

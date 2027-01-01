@@ -38,6 +38,7 @@ import { ConfigurationError, DataTableError, QueryError } from '../core/errors';
 import { resolveInstanceId } from '../core/instanceId';
 import { isAnyModalOpen } from '../core/ModalHost';
 import { mountOver, portalTargetFor } from '../core/portal';
+import { asQueryError } from '../core/queryFailure';
 import { effectiveRowCount, type TableState } from '../core/State';
 import { type Strings, defaultStrings } from '../core/Strings';
 import { sameTableName } from '../core/tableNames';
@@ -64,6 +65,7 @@ import { ColumnWindowController } from './ColumnWindowController';
 import type { ExtractColumnPanel } from './ExtractColumnPanel';
 import { HiddenColumnsGutter } from './HiddenColumnsGutter';
 import { HEADER_ROW_INDEX, KeyboardNavigator } from './KeyboardNavigator';
+import { RowsFailureNotice } from './RowsFailureNotice';
 import { TableBody } from './TableBody';
 import type { ValueInspector } from './ValueInspector';
 
@@ -184,6 +186,20 @@ export interface TableContainerOptions {
    * comes here too.
    */
   onError?: ((error: DataTableError) => void) | undefined;
+  /**
+   * Called when a query for the grid's rows failed, once for each, not for
+   * the tries that follow on their own. The grid shows the reason with a
+   * Retry button, and the live region says it. `createDataTable` emits it as
+   * the table's `error` event, with `source: 'query'`.
+   */
+  onRowsError?: ((error: DataTableError) => void) | undefined;
+  /**
+   * Called when the user asks for the rows again after a query failed, before
+   * the grid fetches them. `recount` is true when it was the count that
+   * failed (see `filterCycleSettled`): the grid then has no rows to ask for
+   * until it is in.
+   */
+  onRowsRetry?: ((recount: boolean) => void) | undefined;
   /**
    * `F8` / `Shift+F8` and `Alt+↓` / `Alt+↑` go to the next and previous
    * annotation (default: true). `actions.nextAnnotation`,
@@ -512,6 +528,12 @@ export class TableContainer {
 
   // ARIA live region for screen reader announcements
   private liveRegion: HTMLElement | null = null;
+  private readonly rowsFailureNotice: RowsFailureNotice;
+  // What keeps the rows in view from showing: the body's last fetch of them,
+  // or the count of the rows the filters keep.
+  private rowsFailure: unknown = null;
+  private countFailure: unknown = null;
+  private failureNoticePending = false;
   private announceRegion: HTMLElement | null = null;
   private pendingLiveUpdate = false;
 
@@ -555,6 +577,8 @@ export class TableContainer {
       rowCacheRows: undefined as unknown as number,
       prefetch: undefined as unknown as boolean,
       onError: undefined as unknown as (error: DataTableError) => void,
+      onRowsError: undefined as unknown as (error: DataTableError) => void,
+      onRowsRetry: undefined as unknown as (recount: boolean) => void,
       annotationNavigation: true,
       onAnnotatedRowsChange: undefined as unknown as () => void,
       onAnnotatedRowsError: undefined as unknown as (error: DataTableError) => void,
@@ -592,8 +616,8 @@ export class TableContainer {
     this.bodyContainer = this.createBodyContainer();
 
     // Assemble structure:
-    // root > [filterBar] > grid > headerArea > (headerScroll > headerRow) + scrollbarGutter
-    //                           > bodyScroll > bodyContainer
+    // root > [filterBar] > [rowsFailure] > grid > headerArea > (headerScroll > headerRow) + scrollbarGutter
+    //                                           > bodyScroll > bodyContainer
     //      > liveRegion > [hiddenGutter]
     //
     // The filter bar, live region and hidden-columns gutter sit OUTSIDE
@@ -633,6 +657,13 @@ export class TableContainer {
     }
 
     this.element.appendChild(this.gridElement);
+    this.rowsFailureNotice = new RowsFailureNotice(
+      this.gridElement,
+      this.headerArea,
+      this.resolvedOptions.classPrefix ?? 'dt',
+      this.messages,
+      () => this.retryRows(),
+    );
 
     // Create aria-live region for screen reader announcements
     this.liveRegion = document.createElement('div');
@@ -1465,6 +1496,42 @@ export class TableContainer {
   }
 
   // =========================================
+  // Rows that could not be loaded
+  // =========================================
+
+  /**
+   * Bring the notice over the body in line with what failed, once the call
+   * stack is done: a count that fails takes the body's rows, and with them
+   * the body's own failure, away a moment before it is known itself.
+   */
+  private scheduleFailureNotice(): void {
+    if (this.failureNoticePending) return;
+    this.failureNoticePending = true;
+    queueMicrotask(() => {
+      this.failureNoticePending = false;
+      if (this.destroyed) return;
+      const error = this.countFailure ?? this.rowsFailure;
+      if (error === null) {
+        this.rowsFailureNotice.hide();
+        return;
+      }
+      // Nothing answers once the worker has failed, until the table is made anew.
+      const canRetry = (error as { code?: unknown }).code !== 'WORKER_CRASHED';
+      const shown = this.rowsFailureNotice.show(error, canRetry);
+      if (shown !== null) this.announce(shown);
+    });
+  }
+
+  /** The count first: a grid of no rows asks for none. */
+  private retryRows(): void {
+    const recount = this.countFailure !== null;
+    this.countFailure = null;
+    this.scheduleFailureNotice();
+    this.resolvedOptions.onRowsRetry?.(recount);
+    this.tableBody?.retryFailed();
+  }
+
+  // =========================================
   // ARIA grid semantics + activedescendant
   // =========================================
 
@@ -1761,6 +1828,17 @@ export class TableContainer {
     });
     this.unsubscribes.push(unsubActiveDescendant);
 
+    // A count that failed was of other filters, or of another table.
+    const dropCountFailure = (): void => {
+      if (this.countFailure === null) return;
+      this.countFailure = null;
+      this.scheduleFailureNotice();
+    };
+    this.unsubscribes.push(
+      this.state.filters.subscribe(dropCountFailure),
+      this.state.tableName.subscribe(dropCountFailure),
+    );
+
     // Update live region on filter/sort/filteredRows changes
     const unsubLiveFilters = this.state.filters.subscribe(() => {
       if (!this.destroyed) {
@@ -1876,6 +1954,8 @@ export class TableContainer {
     this.bodySchema = null;
     this.bodyTableName = null;
     this.bodyContainer.innerHTML = '';
+    this.rowsFailure = null;
+    this.scheduleFailureNotice();
   }
 
   /**
@@ -2277,6 +2357,11 @@ export class TableContainer {
               // `closest('.dt-grid')` so the dependency is visible at the wiring.
               gridElement: this.gridElement,
               onInspectCell: (cell) => void this.openValueInspector(cell),
+              onFetchError: (error) => this.resolvedOptions.onRowsError?.(asQueryError(error)),
+              onFailureInView: (error) => {
+                this.rowsFailure = error;
+                this.scheduleFailureNotice();
+              },
             },
           );
           this.bodySchema = schema;
@@ -3214,10 +3299,15 @@ export class TableContainer {
    * waits for the filters in state to settle before it scrolls; a container
    * nobody calls this on does not wait.
    *
+   * With `failure`, the count failed: there is no count, the grid has no rows
+   * to show, and says why until the filters change or are counted again.
+   *
    * @internal
    */
-  filterCycleSettled(filters: readonly Filter[]): void {
+  filterCycleSettled(filters: readonly Filter[], failure: unknown = null): void {
     this.settledFilters = filters;
+    this.countFailure = filters === this.state.filters.get() ? failure : null;
+    this.scheduleFailureNotice();
     if (filters !== this.state.filters.get()) return;
     for (const resolve of this.filterCycleWaiters.splice(0)) resolve();
   }

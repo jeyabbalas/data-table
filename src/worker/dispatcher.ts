@@ -143,6 +143,26 @@ async function readSource(data: LoadPayload['data']): Promise<string | ArrayBuff
 }
 
 /**
+ * DuckDB's words for an error, as `conn.query` and every other error give
+ * them: `Parser Error: syntax error at …`. The pending-query path queries run
+ * on (`conn.send`) hands a parser error over as
+ * `{"exception_type":"Parser","exception_message":"syntax error at …",…}`.
+ * Any other text is returned as it is.
+ */
+function plainMessage(message: string): string {
+  if (!message.startsWith('{"exception_type":')) return message;
+  try {
+    const parsed = JSON.parse(message) as Record<string, unknown>;
+    const { exception_type: type, exception_message: text } = parsed;
+    if (typeof type === 'string' && typeof text === 'string' && text)
+      return `${type} Error: ${text}`;
+  } catch {
+    // Not DuckDB's JSON after all.
+  }
+  return message;
+}
+
+/**
  * Build an error payload from a caught value, preserving any `code` /
  * `details` that loaders attached to the thrown `Error`. The main-thread
  * bridge passes this payload to `reconstructError()` to materialize a
@@ -163,7 +183,7 @@ export function toErrorPayload(
       details?: Record<string, unknown>;
     };
     const payload: ErrorPayload = {
-      message: error.message || fallbackMessage,
+      message: plainMessage(error.message) || fallbackMessage,
     };
     if (typeof withMeta.code === 'string' && withMeta.code) payload.code = withMeta.code;
     else if (fallbackCode) payload.code = fallbackCode;

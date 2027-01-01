@@ -237,6 +237,26 @@ test('the New Derived Column panel shows why a name, its values or the column ca
   await expect(modal.getByRole('alert')).toContainText('2024-02-30');
 });
 
+test('a syntax error reads as text in the dialogs, not as JSON', async ({ page }) => {
+  await mountTable(page, { columns: 6, rows: 5 });
+  await page.locator(`#${HOST_ID} .dt-add-column-btn`).click();
+  const derived = page.locator('.dt-derived-modal-backdrop--open');
+  await derived.locator('.cm-content').click();
+  await page.keyboard.type('c0 + + ');
+  await derived.locator('.dt-derived-modal-validate').click();
+  await expect(derived.locator('.dt-derived-modal-type-preview')).toHaveText(/^syntax error at/);
+  await derived.locator('.dt-derived-modal-close').click();
+
+  await page.locator('.dt-filter-expression-btn').click();
+  const filter = page.locator('.dt-sql-filter-modal-backdrop--open');
+  await filter.locator('.cm-content').click();
+  await page.keyboard.type('c0 > > 1');
+  await filter.locator('.dt-sql-filter-modal-validate').click();
+  await expect(filter.locator('.dt-sql-filter-modal-preview')).toHaveText(
+    /^Parser Error: syntax error at/,
+  );
+});
+
 test('the derived column edit panel shows why a name or an expression cannot be used', async ({
   page,
 }) => {

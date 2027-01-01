@@ -4,11 +4,12 @@
  * visualization integration tests that need to drive the histogram /
  * value-counts SQL paths end-to-end without spinning up the worker IPC.
  *
- * Mirrors the conversion the production worker dispatcher performs in
- * `src/worker/duckdb.ts:executeQuery` (`convertBatch`) so result shapes match
- * what `bridge.query<T>(sql)` consumers see at runtime: BigInt → Number,
- * MonthDayNano interval objects → string, list values → arrays, STRUCT and
- * MAP values → objects, everything else preserved.
+ * `query` runs the worker's own `sendQuery` (`src/worker/duckdb.ts`), so that
+ * result shapes match what `bridge.query<T>(sql)` consumers see at runtime:
+ * BigInt → Number, MonthDayNano interval objects → string, list values →
+ * arrays, STRUCT and MAP values → objects, everything else preserved. A
+ * failure rejects with the `QueryError` the bridge rebuilds from the worker's
+ * reply, its message as the worker writes it.
  *
  * With `db`, `loadData` loads a source through the real loaders, as the
  * worker does for `WorkerBridge.loadData`.
@@ -35,18 +36,33 @@ import type { AsyncDuckDB, AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 import { reconstructError } from '@/core/errors';
 import { validateSourceOptions } from '@/data/sourceOptions';
 import { toErrorPayload } from '@/worker/dispatcher';
-import { convertBatch } from '@/worker/duckdb';
+import { sendQuery } from '@/worker/duckdb';
 import { loadCSV } from '@/worker/loaders/csv';
 import { loadJSON } from '@/worker/loaders/json';
 import { loadParquet } from '@/worker/loaders/parquet';
 import type { LoadResult } from '@/worker/loaders/types';
 import type { LoadDataResult, LoadOptions, WorkerBridge } from '@/data/WorkerBridge';
 
+/** The last query of a bridge on each connection, settled or not. */
+const lastQueries = new WeakMap<AsyncDuckDBConnection, Promise<unknown>>();
+
+/**
+ * Run `sql` once the queries asked for before it on `conn` have ended, as
+ * the worker's queue does: a query sent while another's result is being read
+ * ends that one early.
+ */
+function queued<T>(conn: AsyncDuckDBConnection, sql: string): Promise<T[]> {
+  const run = () => sendQuery<T>(conn, sql);
+  const rows = (lastQueries.get(conn) ?? Promise.resolve()).then(run, run);
+  lastQueries.set(conn, rows);
+  return rows;
+}
+
 /**
  * Construct a `WorkerBridge`-shaped wrapper around an
  * `AsyncDuckDBConnection` (plus optional `AsyncDuckDB` for export and load
- * tests). Only `query<T>` and (when `db` is supplied) `exportToBuffer` and
- * `loadData` are implemented; other `WorkerBridge` members are stubbed and
+ * tests). Only `query<T>`, a `clearQueryCache` with no cache to empty, and
+ * (when `db` is supplied) `exportToBuffer` and `loadData` are implemented; other `WorkerBridge` members are stubbed and
  * surface as `undefined is not a function` if a future test path reaches
  * them.
  *
@@ -62,11 +78,15 @@ import type { LoadDataResult, LoadOptions, WorkerBridge } from '@/data/WorkerBri
  * `Blob` into memory first: the Node target cannot read browser file handles.
  */
 export function makeNodeBridge(conn: AsyncDuckDBConnection, db?: AsyncDuckDB): WorkerBridge {
-  const stub: Pick<WorkerBridge, 'query' | 'exportToBuffer' | 'loadData'> = {
+  const stub: Pick<WorkerBridge, 'query' | 'exportToBuffer' | 'loadData' | 'clearQueryCache'> = {
+    // No cache to empty.
+    clearQueryCache() {},
     async query<T = Record<string, unknown>>(sql: string): Promise<T[]> {
-      const rows: T[] = [];
-      for (const batch of (await conn.query(sql)).batches) convertBatch(batch, rows);
-      return rows;
+      try {
+        return await queued<T>(conn, sql);
+      } catch (error) {
+        throw reconstructError(toErrorPayload(error, 'Unknown error', 'QUERY_RUNTIME'));
+      }
     },
     async exportToBuffer(
       sql: string,

@@ -105,6 +105,29 @@ describe('toErrorPayload', () => {
     expect(toErrorPayload(error, 'Export failed')).toEqual({ message: 'boom' });
   });
 
+  it('takes the message out of the JSON DuckDB gives a parser error as', () => {
+    const json = JSON.stringify({
+      exception_type: 'Parser',
+      exception_message: 'syntax error at or near "FROM"',
+      position: '7',
+      error_subtype: 'SYNTAX_ERROR',
+    });
+    expect(toErrorPayload(new Error(json), 'Unknown error', 'QUERY_RUNTIME')).toEqual({
+      message: 'Parser Error: syntax error at or near "FROM"',
+      code: 'QUERY_RUNTIME',
+    });
+  });
+
+  it.each([
+    'Binder Error: Referenced column "x" not found',
+    'Invalid Input Error: {"exception_type":"Parser","exception_message":"made up"}',
+    '{"exception_type":"Parser","exception_mess',
+    '{"exception_type":"Parser"}',
+    '{"rows":1}',
+  ])('leaves any other text alone: %s', (message) => {
+    expect(toErrorPayload(new Error(message), 'Unknown error')).toEqual({ message });
+  });
+
   it('uses the fallback message and code for a value that is not an Error', () => {
     expect(toErrorPayload('nope', 'Unknown error', 'QUERY_RUNTIME')).toEqual({
       message: 'Unknown error',

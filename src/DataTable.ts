@@ -61,7 +61,7 @@ import type { ColumnSchema, Filter, SortColumn } from './core/types';
 import { UndoManager } from './core/UndoManager';
 import type { DataFormat } from './data/DataLoader';
 import { emptyQueryCache } from './data/QueryCache';
-import { validateSourceOptions, type SourceOptions } from './data/sourceOptions';
+import { validateSourceOptions, type LoadWarning, type SourceOptions } from './data/sourceOptions';
 import { WorkerBridge, type WorkerBridgeOptions } from './data/WorkerBridge';
 import type { ExpressionEditorFactory } from './derived/ExpressionEditorTypes';
 import { ExportDialog } from './export/ExportDialog';
@@ -1719,6 +1719,8 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
       // Bridge query cache is invalidated to avoid stale plans bound to the
       // previous dataset's columns.
       emptyQueryCache(bridge);
+      // Kept until the new data shows, and dropped if it never does.
+      const warnings: LoadWarning[] = [];
       const loadPresetManager = loadOpts?.presetManager ?? presetManager ?? undefined;
       const mergedOpts: LoadDataOptions = {
         ...(loadOpts ?? {}),
@@ -1734,6 +1736,10 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
         onProgress: (info) => {
           if (!destroyed) emitter.emit('loadProgress', info);
           loadOpts?.onProgress?.(info);
+        },
+        onWarning: (warning) => {
+          warnings.push(warning);
+          loadOpts?.onWarning?.(warning);
         },
       };
       const loading = actions.loadData(source, mergedOpts);
@@ -1773,6 +1779,13 @@ export async function createDataTable(opts: CreateDataTableOptions): Promise<Dat
         throw new DestroyedError('DataTable is destroyed; load aborted.');
       }
       if (!superseded()) {
+        for (const { code, message, details } of warnings) {
+          emitter.emit('warning', {
+            code,
+            message,
+            details: { tableName: state.tableName.get() ?? '', ...details },
+          });
+        }
         emitter.emit('loadComplete', {
           tableName: state.tableName.get() ?? '',
           rowCount: state.totalRows.get(),

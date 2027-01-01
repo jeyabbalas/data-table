@@ -214,11 +214,12 @@ separate pathways.
 The library keeps running but in a reduced mode. Codes you'll see in
 practice:
 
-| Code                          | Meaning                                                                                                                       | What to do                                                                    |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `STYLESHEET_MISSING`          | `@jeyabbalas/data-table/styles` wasn't imported                                                                               | Import it                                                                     |
-| `PERSISTENCE_UNAVAILABLE`     | IndexedDB isn't usable (private browsing, blocked storage)                                                                    | Inform the user; session won't persist                                        |
-| `DERIVED_COLUMN_NOT_RESTORED` | A reload, an undo or a redo could not rebuild a derived column, and went on without it. `details`: `{ column, reason, code }` | Tell the user which column is gone and why; keep its expression if it matters |
+| Code                          | Meaning                                                                                                                       | What to do                                                                                                                |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `STYLESHEET_MISSING`          | `@jeyabbalas/data-table/styles` wasn't imported                                                                               | Import it                                                                                                                 |
+| `PERSISTENCE_UNAVAILABLE`     | IndexedDB isn't usable (private browsing, blocked storage)                                                                    | Inform the user; session won't persist                                                                                    |
+| `DERIVED_COLUMN_NOT_RESTORED` | A reload, an undo or a redo could not rebuild a derived column, and went on without it. `details`: `{ column, reason, code }` | Tell the user which column is gone and why; keep its expression if it matters                                             |
+| `LOAD_ENCODING_GUESSED`       | A CSV or JSON file was not UTF-8, and its encoding was guessed. `details`: `{ tableName, encoding }`                          | Let the user check the text, and load again with [the encoding](./loading-data.md#text-in-other-encodings) if it is wrong |
 
 ```ts
 table.on('warning', ({ code, message }) => {

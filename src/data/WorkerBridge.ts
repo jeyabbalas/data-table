@@ -19,7 +19,7 @@ import type {
   ExportPayload,
 } from '../worker/types';
 import { QueryCache, type QueryCacheOptions } from './QueryCache';
-import { validateSourceOptions, type SourceOptions } from './sourceOptions';
+import { validateSourceOptions, type LoadWarning, type SourceOptions } from './sourceOptions';
 
 // Re-export for convenience
 export type { ProgressInfo, ProgressCallback } from '../core/Progress';
@@ -34,6 +34,11 @@ export type { ProgressInfo, ProgressCallback } from '../core/Progress';
 export interface LoadOptions extends SourceOptions {
   format: 'csv' | 'json' | 'parquet';
   tableName?: string | undefined;
+  /**
+   * The `charset` in the `Content-Type` a CSV or JSON source was served with,
+   * to read it as when it is not UTF-8.
+   */
+  charset?: string | undefined;
 }
 
 /**
@@ -46,6 +51,8 @@ export interface LoadDataResult {
   rowCount: number;
   columns: string[];
   schema: ColumnSchema[];
+  /** What the app may want to know about the load, if anything. */
+  warnings?: LoadWarning[] | undefined;
 }
 
 /**
@@ -610,23 +617,19 @@ export class WorkerBridge {
   ): Promise<LoadDataResult> {
     this.ensureInitialized();
 
-    // Only these four: other keys were always ignored here.
-    const { format, tableName, timezone, csv, json, parquet } = options;
+    // Only these: other keys were always ignored here.
+    const { format, tableName, charset, timezone, csv, json, parquet } = options;
     const sourceOptions: SourceOptions = { timezone, csv, json, parquet };
     validateSourceOptions(sourceOptions);
-    const payload: LoadPayload = { data: source, format, tableName, ...sourceOptions };
-    const result = (await this.sendMessage('load', payload, onProgress, signal)) as {
-      tableName: string;
-      rowCount: number;
-      columns: string[];
-      schema: ColumnSchema[];
-    };
+    const payload: LoadPayload = { data: source, format, tableName, charset, ...sourceOptions };
+    const result = (await this.sendMessage('load', payload, onProgress, signal)) as LoadDataResult;
 
     return {
       tableName: result.tableName,
       rowCount: result.rowCount,
       columns: result.columns,
       schema: result.schema,
+      warnings: result.warnings,
     };
   }
 

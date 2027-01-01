@@ -101,6 +101,7 @@ export type {
   CSVSourceOptions,
   JSONSourceOptions,
   ParquetSourceOptions,
+  LoadWarning,
 } from './data/sourceOptions';
 
 // ---- Persistence ----

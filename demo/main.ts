@@ -349,7 +349,7 @@ interface PreparedSource {
   /**
    * The dataset, handed to the library unread. As a File it takes the
    * library's File path: Parquet is read from disk as DuckDB loads it, CSV
-   * and JSON as text.
+   * and JSON as bytes, in the library's worker.
    */
   file: File;
   format: FileFormat;

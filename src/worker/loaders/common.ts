@@ -6,6 +6,7 @@
  */
 
 import type { AsyncDuckDB, AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
+import { collidingColumnName } from '../../core/columnNames';
 
 /**
  * Optional explicit DuckDB context for loader entry points (`loadCSV`,
@@ -101,6 +102,46 @@ export async function setSessionTimeZone(
       { code: 'LOAD_INVALID_TIMEZONE', details: { timezone, duckdbMessage }, cause: err },
     );
   }
+}
+
+/**
+ * A source's columns, as `DESCRIBE` lists them, and the relation to load
+ * them from.
+ *
+ * The relation is `source` itself, unless a column's name starts with a
+ * byte-order mark: as an export that wrote one into the first JSON key or
+ * Parquet column name leaves it. The mark is taken off such a name, as
+ * Arrow's text decoder drops it on the way to JavaScript: the table would
+ * ask DuckDB for a name it does not have. A name taken without the mark, in
+ * any letter case, gets a number after it, `id_1`, as DuckDB names a column
+ * that comes twice.
+ *
+ * @param source - SQL for the source, such as `read_parquet('…')`.
+ */
+export async function describeSource(
+  conn: AsyncDuckDBConnection,
+  source: string,
+): Promise<{ relation: string; rows: Record<string, unknown>[] }> {
+  const result = await conn.query(
+    `SELECT *, starts_with(column_name, chr(65279)) AS marked FROM (DESCRIBE SELECT * FROM ${source})`,
+  );
+  const rows = result.toArray().map((row) => row.toJSON() as Record<string, unknown>);
+  const names = rows.map((row) => String(row['column_name']));
+  const renames: string[] = [];
+  rows.forEach((row, i) => {
+    if (!row['marked']) return;
+    const inFile = `\ufeff${names[i]!}`;
+    const bare = inFile.replace(/^\ufeff+/, '') || 'column';
+    const others = names.filter((_, other) => other !== i);
+    let name = bare;
+    for (let n = 1; collidingColumnName(name, others) !== undefined; n++) name = `${bare}_${n}`;
+    names[i] = name;
+    row['column_name'] = name;
+    renames.push(`${quoteIdentifier(inFile)} AS ${quoteIdentifier(name)}`);
+  });
+  const relation =
+    renames.length > 0 ? `(SELECT * RENAME (${renames.join(', ')}) FROM ${source})` : source;
+  return { relation, rows };
 }
 
 /**

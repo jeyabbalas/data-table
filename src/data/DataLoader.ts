@@ -5,7 +5,7 @@
 import { LoadError } from '../core/errors';
 import type { ProgressCallback } from '../core/Progress';
 import type { ColumnSchema } from '../core/types';
-import { validateSourceOptions, type SourceOptions } from './sourceOptions';
+import { validateSourceOptions, type LoadWarning, type SourceOptions } from './sourceOptions';
 import type { WorkerBridge } from './WorkerBridge';
 
 /** Recognized data formats for {@link createDataTable}'s `source` argument. */
@@ -33,6 +33,12 @@ export interface DataLoaderOptions {
    * The table emits them as `loadProgress`.
    */
   onProgress?: ProgressCallback | undefined;
+  /**
+   * Called with each thing the app may want to know about a load that
+   * succeeded, once the worker has loaded the data. The table emits them as
+   * `warning` events.
+   */
+  onWarning?: ((warning: LoadWarning) => void) | undefined;
 }
 
 /**
@@ -45,6 +51,9 @@ export interface DataLoaderOptions {
  * ambiguous and is rejected loudly — see {@link DataLoader.classifyStringSource}.
  */
 const URL_LIKE_RE = /^([a-z][a-z0-9+.-]*:|\/\/|\/|\.\.?\/)/i;
+
+/** The `charset` of a `Content-Type` header, `text/csv; charset="windows-1252"`. */
+const CHARSET_RE = /;\s*charset\s*=\s*"?([^\s;"]+)/i;
 
 export class DataLoader {
   constructor(private bridge: WorkerBridge) {}
@@ -64,6 +73,7 @@ export class DataLoader {
 
     let data: ArrayBuffer | string | Blob;
     let format: DataFormat;
+    let charset: string | undefined;
 
     // A File, Blob or URL goes to the worker as a Blob, unread. DuckDB reads
     // Parquet from disk as it loads, so that file is never copied into
@@ -94,6 +104,8 @@ export class DataLoader {
           });
         }
         data = await response.blob();
+        // Read here: WebKit leaves it out of the Blob's type.
+        charset = CHARSET_RE.exec(response.headers.get('content-type') ?? '')?.[1];
       } else if (kind === 'ambiguous') {
         const preview = source.length > 60 ? `${source.slice(0, 60)}…` : source;
         throw new LoadError(
@@ -120,10 +132,16 @@ export class DataLoader {
 
     // Load data and get metadata in a single worker call
     // No more blocking queries on the main thread!
-    const loadOptions = { format, tableName: options.tableName, ...options.sourceOptions };
+    const loadOptions = {
+      format,
+      tableName: options.tableName,
+      ...options.sourceOptions,
+      ...(charset && { charset }),
+    };
     const result = await (options.onProgress
       ? this.bridge.loadData(data, loadOptions, options.onProgress)
       : this.bridge.loadData(data, loadOptions));
+    for (const warning of result.warnings ?? []) options.onWarning?.(warning);
 
     return {
       tableName: result.tableName,
@@ -206,9 +224,13 @@ export class DataLoader {
   private extToFormat(ext?: string): DataFormat {
     switch (ext) {
       case 'json':
+      case 'ndjson':
+      case 'jsonl':
         return 'json';
       case 'parquet':
+      case 'pq':
         return 'parquet';
+      // .csv, .tsv and .txt, and whatever else: DuckDB detects the delimiter.
       default:
         return 'csv';
     }

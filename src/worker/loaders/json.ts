@@ -7,6 +7,7 @@ import { ROWID_COLUMN, type ColumnSchema } from '../../core/types';
 import { mapDuckDBType } from '../../data/SchemaDetector';
 import { getDatabase, getConnection } from '../duckdb';
 import {
+  describeSource,
   enhanceSchemaTypes,
   quoteIdentifier,
   wrapReservedColumnError,
@@ -57,14 +58,14 @@ export async function loadJSON(
   // DuckDB's session time zone, UTC unless given; see SourceOptions.timezone.
   await setSessionTimeZone(conn, options.timezone);
 
-  const content = textBytes(data);
+  const { bytes, warnings } = textBytes(data, 'json', options);
 
   // Detect format if not specified
-  const format = options.format || (isNDJSON(content) ? 'ndjson' : 'array');
+  const format = options.format || (isNDJSON(bytes) ? 'ndjson' : 'array');
 
   // Register file with DuckDB's virtual filesystem
   const fileName = sourceFileName('json');
-  await db.registerFileBuffer(fileName, content);
+  await db.registerFileBuffer(fileName, bytes);
 
   try {
     // Build read_json options
@@ -105,11 +106,8 @@ export async function loadJSON(
     // DESCRIBE to reject sources that already have a __rowid__ column.
     // The wrapReservedColumnError catch below stays as defense-in-depth.
     const optionsStr = `, ${jsonOptions.join(', ')}`;
-    const probeResult = await conn.query(
-      `DESCRIBE SELECT * FROM read_json_auto('${fileName}'${optionsStr})`,
-    );
-    const probeColumns = probeResult.toArray().map((row) => String(row.toJSON().column_name));
-    if (probeColumns.includes(ROWID_COLUMN)) {
+    const source = await describeSource(conn, `read_json_auto('${fileName}'${optionsStr})`);
+    if (source.rows.some((row) => String(row.column_name) === ROWID_COLUMN)) {
       throw makeReservedColumnError();
     }
 
@@ -117,7 +115,7 @@ export async function loadJSON(
     // Always cast __rowid__ to BIGINT — see the matching note in csv.ts for
     // the rationale (single typed-array shape on read, symmetry across
     // loaders). The reserved-name guard above is case-sensitive.
-    const createSql = `CREATE OR REPLACE TABLE ${tbl} AS SELECT CAST(row_number() OVER () - 1 AS BIGINT) AS ${quoteIdentifier(ROWID_COLUMN)}, * FROM read_json_auto('${fileName}'${optionsStr})`;
+    const createSql = `CREATE OR REPLACE TABLE ${tbl} AS SELECT CAST(row_number() OVER () - 1 AS BIGINT) AS ${quoteIdentifier(ROWID_COLUMN)}, * FROM ${source.relation}`;
     try {
       await conn.query(createSql);
     } catch (err) {
@@ -149,7 +147,7 @@ export async function loadJSON(
       return entry;
     });
 
-    return { tableName, rowCount, columns, schema };
+    return { tableName, rowCount, columns, schema, warnings };
   } finally {
     // Clean up virtual file
     await dropSourceFile(db, fileName);

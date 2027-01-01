@@ -9,6 +9,7 @@ import { ROWID_COLUMN, type ColumnSchema } from '../../core/types';
 import { mapDuckDBType } from '../../data/SchemaDetector';
 import { getDatabase, getConnection } from '../duckdb';
 import {
+  describeSource,
   detectTemporalColumns,
   quoteIdentifier,
   temporalCast,
@@ -69,16 +70,10 @@ async function resetPrefetch(conn: AsyncDuckDBConnection): Promise<void> {
  * before DuckDB's binder sees it: the binder matches names whatever their
  * case, and would load a file's `Fare` as `fare` when asked for `fare`.
  */
-async function checkColumnsInFile(
-  conn: AsyncDuckDBConnection,
-  source: string,
-  columns: readonly string[],
-): Promise<void> {
+function checkColumnsInFile(names: readonly string[], columns: readonly string[]): void {
   if (new Set(columns).size !== columns.length) {
     throw invalidOptionError('parquet.columns', 'Parquet columns name a column more than once');
   }
-  const result = await conn.query(`DESCRIBE SELECT * FROM ${source}`);
-  const names = result.toArray().map((row) => String(row.toJSON().column_name));
   const inFile = new Set(names);
   const missing = columns.filter((c) => !inFile.has(c));
   if (missing.length === 0) return;
@@ -145,21 +140,21 @@ export async function loadParquet(
       throw makeReservedColumnError();
     }
 
-    // The columns to load, as a relation to read from.
-    const source = `read_parquet('${fileName}')`;
-    const projection = options.columns?.length ? options.columns : undefined;
-    if (projection) await checkColumnsInFile(conn, source, projection);
-    const projected = projection
-      ? `(SELECT ${projection.map((c) => quoteIdentifier(c)).join(', ')} FROM ${source})`
-      : source;
+    // DESCRIBE the file before building anything. It gives the column types
+    // the memory estimate needs, and rejects a source that already has a
+    // __rowid__ column: DuckDB silently aliases a duplicate name in the
+    // projection (producing __rowid___1) rather than throwing. The
+    // wrapReservedColumnError catch below stays as defense-in-depth.
+    const { relation, rows } = await describeSource(conn, `read_parquet('${fileName}')`);
 
-    // DESCRIBE the load's projection before building anything. It gives
-    // the column types the memory estimate needs, and rejects a source that
-    // already has a __rowid__ column: DuckDB silently aliases a duplicate
-    // name in the projection (producing __rowid___1) rather than throwing.
-    // The wrapReservedColumnError catch below stays as defense-in-depth.
-    const probeResult = await conn.query(`DESCRIBE SELECT * FROM ${projected}`);
-    const probeRows = probeResult.toArray().map((row) => row.toJSON());
+    // The columns to load, as a relation to read from.
+    const projection = options.columns?.length ? options.columns : undefined;
+    const byName = new Map(rows.map((row) => [String(row['column_name']), row]));
+    if (projection) checkColumnsInFile([...byName.keys()], projection);
+    const projected = projection
+      ? `(SELECT ${projection.map((c) => quoteIdentifier(c)).join(', ')} FROM ${relation})`
+      : relation;
+    const probeRows = projection ? projection.map((c) => byName.get(c)!) : rows;
     if (probeRows.some((row) => String(row.column_name) === ROWID_COLUMN)) {
       throw makeReservedColumnError();
     }
@@ -189,7 +184,13 @@ export async function loadParquet(
       return type ? { ...row, column_type: type } : row;
     });
 
-    const footprint = await measureParquetFootprint(conn, fileName, loadedRows, projection);
+    const footprint = await measureParquetFootprint(
+      conn,
+      fileName,
+      loadedRows,
+      projection,
+      relation,
+    );
     const budget = await readMemoryBudget(conn);
     const context = { footprint, budget, buffered: !fromFile };
     const plan = fitParquetRead(footprint, budget, fromFile);

@@ -305,7 +305,8 @@ async function runTask(entry: QueueEntry): Promise<void> {
           break;
         }
 
-        const { data, format, tableName, timezone, csv, json, parquet } = payload as LoadPayload;
+        const { data, format, tableName, charset, timezone, csv, json, parquet } =
+          payload as LoadPayload;
 
         respond(id, 'progress', {
           stage: 'reading',
@@ -322,7 +323,12 @@ async function runTask(entry: QueueEntry): Promise<void> {
               percent: 25,
               cancelable: true,
             });
-            result = await loadCSV(await readSource(data), { ...csv, tableName, timezone });
+            result = await loadCSV(await readSource(data), {
+              ...csv,
+              charset,
+              tableName,
+              timezone,
+            });
             respond(id, 'progress', {
               stage: 'indexing',
               percent: 90,
@@ -334,7 +340,12 @@ async function runTask(entry: QueueEntry): Promise<void> {
               percent: 25,
               cancelable: true,
             });
-            result = await loadJSON(await readSource(data), { ...json, tableName, timezone });
+            result = await loadJSON(await readSource(data), {
+              ...json,
+              charset,
+              tableName,
+              timezone,
+            });
             respond(id, 'progress', {
               stage: 'indexing',
               percent: 90,
@@ -369,6 +380,7 @@ async function runTask(entry: QueueEntry): Promise<void> {
             rowCount: result.rowCount,
             columns: result.columns,
             schema: result.schema,
+            warnings: result.warnings,
           });
         } catch (error) {
           if (isCancelRejection(error)) {

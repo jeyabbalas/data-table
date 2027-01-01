@@ -166,6 +166,105 @@ describe('WorkerBridge.loadData — source options end to end', () => {
     }, 30_000);
   });
 
+  describe('encodings', () => {
+    const latin1 = (text: string): ArrayBuffer =>
+      Uint8Array.from(text, (c) => c.charCodeAt(0)).buffer;
+    const SOURCES = [
+      ['csv', 'name,n\nAndré,1\n'],
+      ['json', '[{"name":"André","n":1}]'],
+    ] as const;
+
+    it.each(SOURCES)('reads %s in Windows-1252, and says so', async (format, text) => {
+      const result = await load(latin1(text), { format });
+      expect(await rows(result.tableName)).toEqual([{ name: 'André', n: 1 }]);
+      expect(result.warnings).toEqual([
+        {
+          code: 'LOAD_ENCODING_GUESSED',
+          message: expect.stringContaining(`sourceOptions.${format}.encoding`) as string,
+          details: { encoding: 'windows-1252' },
+        },
+      ]);
+    });
+
+    it.each(SOURCES)('reads %s in the encoding named', async (format, text) => {
+      const hints = [{ [format]: { encoding: 'windows-1252' } }, { charset: 'windows-1252' }];
+      for (const hint of hints) {
+        const result = await load(latin1(text), { format, ...hint });
+        expect(await rows(result.tableName)).toEqual([{ name: 'André', n: 1 }]);
+        expect(result.warnings).toEqual([]);
+      }
+    });
+
+    it('checks the encoding before it sends the source', async () => {
+      const posted = loadsPosted();
+      const error = await loadError('a\n1', { format: 'csv', csv: { encoding: 'ansi' } });
+      expect(error.code).toBe('LOAD_INVALID_OPTIONS');
+      expect(error.details).toMatchObject({ option: 'csv.encoding' });
+      expect(loadsPosted()).toBe(posted);
+    });
+
+    it.each(SOURCES)('turns away a zip file given as %s', async (format) => {
+      const error = await loadError(new Uint8Array([0x50, 0x4b, 3, 4, 20, 0]).buffer, { format });
+      expect(error.code).toBe('LOAD_FORMAT_UNSUPPORTED');
+      expect(error.message).toMatch(/zip file/);
+    });
+  });
+
+  // Arrow's text decoder drops a byte-order mark at the start of a name, so
+  // JavaScript asked DuckDB for a column it does not have.
+  describe('a byte-order mark in a column name', () => {
+    /** Every column's name as DuckDB holds it, marks shown. */
+    async function names(table: string): Promise<string[]> {
+      const result = await harness.conn.query(
+        `SELECT replace(column_name, chr(65279), '<BOM>') AS name FROM (DESCRIBE "${table}")`,
+      );
+      return result.toArray().map((row) => String(row.toJSON().name));
+    }
+
+    it.each([
+      ['csv', 'a,\ufeffid\nx,1\n'],
+      ['json', '[{"a":"x","\ufeffid":1}]'],
+    ] as const)('takes it off in %s', async (format, text) => {
+      const result = await load(text, { format });
+      expect(result.columns).toEqual(['__rowid__', 'a', 'id']);
+      expect(await names(result.tableName)).toEqual(result.columns);
+      expect(await rows(result.tableName)).toEqual([{ a: 'x', id: 1 }]);
+    });
+
+    it('gives a name that is taken a number, whatever its case', async () => {
+      const data = '[{"\ufeffid":1,"ID":2,"id_1":3,"\ufeff":4}]';
+      const result = await load(data, { format: 'json' });
+      expect(result.columns).toEqual(['__rowid__', 'id_2', 'ID', 'id_1', 'column']);
+      expect(await names(result.tableName)).toEqual(result.columns);
+      expect(await rows(result.tableName)).toEqual([{ id_2: 1, ID: 2, id_1: 3, column: 4 }]);
+    });
+
+    it('still turns away __rowid__', async () => {
+      const error = await loadError('[{"\ufeff__rowid__":1}]', { format: 'json' });
+      expect(error.code).toBe('LOAD_RESERVED_COLUMN_NAME');
+    });
+
+    it('takes it off in Parquet, and takes the name without it in `columns`', async () => {
+      const data = await parquet(
+        `SELECT 1 AS "\ufeffid", '2024-01-02' AS "\ufeffday", [1, 2] AS "\ufefflist", 'x' AS t`,
+      );
+      const whole = await load(data.slice(0), { format: 'parquet' });
+      expect(whole.columns).toEqual(['__rowid__', 'id', 'day', 'list', 't']);
+      expect(whole.schema.map((c) => c.originalType)).toEqual([
+        'BIGINT',
+        'INTEGER',
+        'DATE',
+        'INTEGER[]',
+        'VARCHAR',
+      ]);
+      expect(await names(whole.tableName)).toEqual(whole.columns);
+
+      const part = await load(data, { format: 'parquet', parquet: { columns: ['t', 'id'] } });
+      expect(part.columns).toEqual(['__rowid__', 't', 'id']);
+      expect(await rows(part.tableName)).toEqual([{ t: 'x', id: 1 }]);
+    });
+  });
+
   describe('JSON', () => {
     it('reads an array when told the format, and refuses lines for one', async () => {
       const result = await load('\n[{"a":1}]', { format: 'json', json: { format: 'array' } });

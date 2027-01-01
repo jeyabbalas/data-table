@@ -39,6 +39,19 @@ describe('DataLoader', () => {
       const loader = new DataLoader(mockBridge);
       expect(loader.detectFormatFromFile(mockFile)).toBe('json');
     });
+
+    it.each([
+      ['lines.ndjson', 'json'],
+      ['lines.JSONL', 'json'],
+      ['trips.pq', 'parquet'],
+      ['trips.tsv', 'csv'],
+      ['notes.txt', 'csv'],
+      ['noextension', 'csv'],
+    ])('should detect %s as %s, from a File and a URL', (name, format) => {
+      const loader = new DataLoader({} as WorkerBridge);
+      expect(loader.detectFormatFromFile(new File([], name))).toBe(format);
+      expect(loader.detectFormatFromURL(`https://example.com/a.b/${name}?v=1.json`)).toBe(format);
+    });
   });
 
   describe('detectFormatFromURL', () => {
@@ -331,6 +344,32 @@ describe('DataLoader', () => {
       expect(source).toBeInstanceOf(Blob);
       expect((source as Blob).size).toBe(3);
       expect(options).toMatchObject({ format });
+      expect(options).not.toHaveProperty('charset');
+    });
+
+    it.each([
+      ['text/csv; charset=windows-1252', 'windows-1252'],
+      ['text/csv;header=present;Charset="Shift_JIS"', 'Shift_JIS'],
+    ])('tells the worker the charset of %s', async (type, charset) => {
+      globalThis.fetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(new Response('a\n1', { headers: { 'content-type': type } }));
+      const { bridge, loadData } = recordingBridge();
+
+      await new DataLoader(bridge).load('https://example.com/data.csv');
+
+      expect(loadData.mock.calls[0]![1]).toMatchObject({ format: 'csv', charset });
+    });
+
+    it('passes on the warnings of a load', async () => {
+      const { bridge, loadData } = recordingBridge();
+      const warning = { code: 'LOAD_ENCODING_GUESSED', message: 'm', details: {} };
+      loadData.mockResolvedValue({ tableName: 't', rowCount: 0, warnings: [warning] });
+      const onWarning = vi.fn();
+
+      await new DataLoader(bridge).load('a,b\n1,2', { onWarning });
+
+      expect(onWarning.mock.calls).toEqual([[warning]]);
     });
   });
 

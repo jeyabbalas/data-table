@@ -7,6 +7,7 @@ import { ROWID_COLUMN, type ColumnSchema } from '../../core/types';
 import { mapDuckDBType } from '../../data/SchemaDetector';
 import { getDatabase, getConnection } from '../duckdb';
 import {
+  describeSource,
   enhanceSchemaTypes,
   quoteIdentifier,
   wrapReservedColumnError,
@@ -49,9 +50,11 @@ export async function loadCSV(
   // DuckDB's session time zone, UTC unless given; see SourceOptions.timezone.
   await setSessionTimeZone(conn, options.timezone);
 
+  const { bytes, warnings } = textBytes(data, 'csv', options);
+
   // Register file with DuckDB's virtual filesystem
   const fileName = sourceFileName('csv');
-  await db.registerFileBuffer(fileName, textBytes(data));
+  await db.registerFileBuffer(fileName, bytes);
 
   try {
     // Build read_csv options
@@ -110,11 +113,8 @@ export async function loadCSV(
     // The wrapReservedColumnError catch below stays as defense-in-depth
     // in case future DuckDB versions throw instead of aliasing.
     const optionsStr = csvOptions.length > 0 ? `, ${csvOptions.join(', ')}` : '';
-    const probeResult = await conn.query(
-      `DESCRIBE SELECT * FROM read_csv_auto('${fileName}'${optionsStr})`,
-    );
-    const probeColumns = probeResult.toArray().map((row) => String(row.toJSON().column_name));
-    if (probeColumns.includes(ROWID_COLUMN)) {
+    const source = await describeSource(conn, `read_csv_auto('${fileName}'${optionsStr})`);
+    if (source.rows.some((row) => String(row.column_name) === ROWID_COLUMN)) {
       throw makeReservedColumnError();
     }
 
@@ -126,7 +126,7 @@ export async function loadCSV(
     // (BigInt64Array) for the rowid column. The reserved-name guard above
     // is case-sensitive (DuckDB-correct): "__RowID__" would slip through
     // and would not collide with our injected "__rowid__".
-    const createSql = `CREATE OR REPLACE TABLE ${tbl} AS SELECT CAST(row_number() OVER () - 1 AS BIGINT) AS ${quoteIdentifier(ROWID_COLUMN)}, * FROM read_csv_auto('${fileName}'${optionsStr})`;
+    const createSql = `CREATE OR REPLACE TABLE ${tbl} AS SELECT CAST(row_number() OVER () - 1 AS BIGINT) AS ${quoteIdentifier(ROWID_COLUMN)}, * FROM ${source.relation}`;
     try {
       await conn.query(createSql);
     } catch (err) {
@@ -158,7 +158,7 @@ export async function loadCSV(
       return entry;
     });
 
-    return { tableName, rowCount, columns, schema };
+    return { tableName, rowCount, columns, schema, warnings };
   } finally {
     // Clean up virtual file
     await dropSourceFile(db, fileName);

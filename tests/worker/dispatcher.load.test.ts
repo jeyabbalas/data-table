@@ -45,9 +45,16 @@ describe('worker dispatcher — load options', () => {
   });
 
   it('gives the CSV loader its options, the table name and the time zone', async () => {
-    await dispatchLoad({ data: 'a;b\n1;2', format: 'csv', tableName: 'people', ...OPTIONS });
+    await dispatchLoad({
+      data: 'a;b\n1;2',
+      format: 'csv',
+      tableName: 'people',
+      charset: 'euc-jp',
+      ...OPTIONS,
+    });
     expect(loadCSV).toHaveBeenCalledWith('a;b\n1;2', {
       ...OPTIONS.csv,
+      charset: 'euc-jp',
       tableName: 'people',
       timezone: 'Europe/Paris',
     });

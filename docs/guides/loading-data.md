@@ -10,7 +10,7 @@ or a spinner.
 - Load data from each supported source (File, URL, Blob, ArrayBuffer)
 - Override format detection when the extension lies (or there isn't one)
 - Tell the reader what detection would guess: a CSV delimiter, header or null
-  values, a JSON layout, the Parquet columns to load
+  values, a JSON layout, a text file's encoding, the Parquet columns to load
 - Show a progress bar from `loadStart` / `loadProgress` / `loadComplete`
 - Recover from a load failure and retry
 - Know how dates and timestamps show and read, `infinity` included
@@ -94,12 +94,14 @@ Detection order:
 
 | Source                       | Signal used                                               |
 | ---------------------------- | --------------------------------------------------------- |
-| `File`                       | File extension (`.csv` / `.json` / `.parquet`)            |
+| `File`                       | File extension, in any letter case (see below)            |
 | URL                          | `URL(source).pathname` extension                          |
 | `ArrayBuffer`, `Blob`        | Assumed Parquet                                           |
 | Inline string (raw `string`) | First non-whitespace character — `[`/`{` → JSON, else CSV |
 
-An unknown extension falls back to CSV. Override detection with `sourceFormat`
+`.json`, `.ndjson` and `.jsonl` are JSON, `.parquet` and `.pq` Parquet, and
+`.csv`, `.tsv`, `.txt` and any other extension CSV, whose delimiter DuckDB
+detects. Override detection with `sourceFormat`
 in `createDataTable`, or the `format` option in `loadData`:
 
 ```ts
@@ -112,6 +114,10 @@ await table.loadData(blob, { sourceFormat: 'json' });
   `sourceFormat`
 - File named `.txt` containing JSON → set `sourceFormat: 'json'`
 - `ArrayBuffer` containing CSV text (unusual) → set `sourceFormat: 'csv'`
+- A gzip or zip file, an Excel workbook (`.xlsx`) among them, loaded as CSV or
+  JSON → rejects with `LoadError` code `LOAD_FORMAT_UNSUPPORTED`. Decompress it
+  first, or save the sheet as CSV. A server that sends gzip with a
+  `Content-Encoding: gzip` header is fine: the browser decompresses it
 
 ## How a source is read
 
@@ -140,9 +146,11 @@ one object can go with sources of any format.
 | `csv.skip`        | `0`          | Lines to skip before the header, such as a title line.                                                                                |
 | `csv.nullValues`  | `['']`       | Field values read as `null`. They replace the default: include `''` to keep empty fields `null`.                                      |
 | `csv.sampleSize`  | 20,480       | Rows DuckDB reads to detect the dialect and the column types; `-1` reads every row.                                                   |
+| `csv.encoding`    | detected     | The encoding of the file, such as `'windows-1252'`. See [Text in other encodings](#text-in-other-encodings).                          |
 | `json.format`     | detected     | `'array'` for a JSON array of objects, `'ndjson'` for one object per line. Text that starts with `{` is read as lines.                |
 | `json.sampleSize` | 20,480       | Objects DuckDB reads to detect the column types; `-1` reads every one.                                                                |
 | `json.maxDepth`   | no limit     | Levels of nested objects that get types of their own. Deeper values load as JSON text.                                                |
+| `json.encoding`   | detected     | As `csv.encoding`.                                                                                                                    |
 | `parquet.columns` | every column | The columns to load, by their names in the file (case-sensitive), in this order.                                                      |
 | `timezone`        | `'UTC'`      | The time zone DuckDB works in. See below.                                                                                             |
 
@@ -155,6 +163,8 @@ same way once the file is opened, with the names in
 `error.details.missing`; the message gives the file's own spelling when only
 the case differs.
 
+- **Text is read as UTF-8, if it is that.** See
+  [Text in other encodings](#text-in-other-encodings).
 - **Types come from a sample.** DuckDB types CSV and JSON columns from the
   first 20,480 rows it reads. A later value that does not fit, text in a
   number column, fails the load with `Could not convert string …`. Set
@@ -176,6 +186,43 @@ the case differs.
   `WorkerBridge`, and every load sets it, to UTC unless given. A name DuckDB
   does not know rejects the load with `LOAD_INVALID_TIMEZONE`, listing the
   zones it suggests, and the table keeps the data it had.
+
+### Text in other encodings
+
+DuckDB reads UTF-8 only, and not every file is: Excel for Windows saves "CSV
+(Comma delimited)" in Windows-1252. The worker decides what a CSV or JSON file
+is in, and hands DuckDB UTF-8:
+
+1. A byte-order mark says it: UTF-8, UTF-16LE or UTF-16BE, Excel's "Unicode
+   Text". The mark itself is left out.
+2. Else `csv.encoding` or `json.encoding`, if you set it: any
+   [name `TextDecoder` knows](https://developer.mozilla.org/en-US/docs/Web/API/Encoding_API/Encodings).
+   Bytes that are not in it become `�`.
+3. Else UTF-8, if the whole file reads as that, as nearly every file does.
+4. Else the `charset` in the response's `Content-Type`, for a URL, if the
+   whole file reads as that.
+5. Else Windows-1252, in which any file can be read. The table emits a
+   `warning` with code `LOAD_ENCODING_GUESSED` and the encoding in
+   `details.encoding`. A file whose accented letters are mostly UTF-8 stays
+   UTF-8, with the same warning: its damaged characters show as `�`.
+
+The warning is the moment to ask, as a guess can be wrong: a Japanese file in
+Shift_JIS reads as Windows-1252 too, as nonsense.
+
+```ts
+table.on('warning', async ({ code, details }) => {
+  if (code !== 'LOAD_ENCODING_GUESSED') return;
+  const encoding = await askForEncoding(details?.encoding); // your own dialog
+  if (encoding) await table.loadData(file, { sourceOptions: { csv: { encoding } } });
+});
+```
+
+With the `encoding` set, nothing is guessed and the warning does not come
+again. Text passed as a string is already decoded, so none of this applies.
+
+A byte-order mark at the start of a column name, as in a JSON key or a Parquet
+file written from a marked CSV, is taken off as well. A name that is then taken
+gets a number: `id_1`.
 
 ## Progress reporting
 

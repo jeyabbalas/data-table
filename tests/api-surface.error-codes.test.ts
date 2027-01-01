@@ -82,6 +82,9 @@ const ALLOWLISTED_LITERAL_CODES = new Set<string>([
   // A session restore, an undo or a redo could not rebuild a derived column.
   // Documented in the "Warning events" table.
   'DERIVED_COLUMN_NOT_RESTORED',
+  // A load read a file that is not UTF-8 in an encoding it guessed.
+  // Documented in the "Warning events" table.
+  'LOAD_ENCODING_GUESSED',
 ]);
 
 // ---------------------------------------------------------------------------

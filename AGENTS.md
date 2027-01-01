@@ -186,7 +186,7 @@ await table.actions.addDerivedColumn({
 });
 ```
 
-Vector length MUST equal `state.totalRows.get()`, or `VECTOR_LENGTH_MISMATCH` is emitted. `NaN` is stored as `NULL`, `±Infinity` stays in a `'float'` column, and a `'timestamp'` text with an offset is stored in UTC ([`docs/guides/derived-columns.md`](./docs/guides/derived-columns.md)). An app that adds its column at every start must ask first whether the saved session brought it back: `table.state.derivedColumns.get().some((c) => c.name === 'jitter')` ? `replaceDerivedColumn` : `addDerivedColumn`. An add of a column that is there fails as a duplicate, and a replace of one that is not with `NOT_FOUND`, as when the data has changed ([`docs/guides/session-persistence.md`](./docs/guides/session-persistence.md#a-vector-column-your-app-adds-at-every-start)).
+Vector length MUST equal `state.totalRows.get()`, or `VECTOR_LENGTH_MISMATCH` is emitted. `NaN` is stored as `NULL`, a fraction in an `'integer'` column is refused (`success: false`), `±Infinity` stays in a `'float'` column, and a `'timestamp'` text with an offset is stored in UTC ([`docs/guides/derived-columns.md`](./docs/guides/derived-columns.md)). An app that adds its column at every start must ask first whether the saved session brought it back: `table.state.derivedColumns.get().some((c) => c.name === 'jitter')` ? `replaceDerivedColumn` : `addDerivedColumn`. An add of a column that is there fails as a duplicate, and a replace of one that is not with `NOT_FOUND`, as when the data has changed ([`docs/guides/session-persistence.md`](./docs/guides/session-persistence.md#a-vector-column-your-app-adds-at-every-start)).
 
 ### (e) Event wiring
 

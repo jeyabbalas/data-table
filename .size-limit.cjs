@@ -22,11 +22,11 @@
  * Current baseline (brotli, re-measured on 2027-01-01, under Vite 8.3.8,
  * whose rolldown, like rolldown 1.0.1 before it, inlines the shared
  * ModalHost code into each modal consumer):
- *   root entry · ESM               11.47 kB   →  12.1 kB cap (5.5 %)
+ *   root entry · ESM               12.18 kB   →  12.8 kB cap (5.1 %)
  *   advanced entry · ESM            2.10 kB   →   2.25 kB cap (7.1 %)
  *   stylesheet                      9.22 kB   →   9.45 kB cap (2.5 %)
  *   worker script                  55.64 kB   →  58 kB   cap (4.2 %)
- *   shared chunk                  125.96 kB   → 130 kB   cap (3.2 %)
+ *   shared chunk                  130.38 kB   → 135 kB   cap (3.5 %)
  *   lazy SQLFilterModal chunk       2.55 kB   →   2.6 kB cap (2.0 %)
  *   lazy DerivedColumnModal         3.84 kB   →   3.95 kB cap (2.9 %)
  *   lazy DerivedColumnEditPanel     3.19 kB   →   3.3 kB cap (3.4 %)
@@ -68,7 +68,10 @@
  * option, and the default worker's typed failures (RT-07) took it from
  * 11.05 to 11.53 kB, and the cap to 12.1 kB. Annotations at scale (the
  * navigation option, the wiring of the annotated-rows table and the
- * annotations' own persistence) took it to 11.84 kB.
+ * annotations' own persistence) took it to 11.84 kB. It stood at 11.90 kB
+ * when a write of the app's through the bridge began to empty the query
+ * cache, and to be told to the derived columns before it runs: 12.18 kB, and
+ * the cap 12.8 kB.
  *
  * Advanced entry history. Removing the deprecated `VisualizationFactory`
  * took it from 2.50 to 2.32 kB, and the cap from 2.6 to 2.45 kB. The rest of
@@ -146,7 +149,10 @@
  * to be read by DuckDB before it is applied, and a restored sort's direction
  * to be checked: 123.11 kB, and the cap 126 kB. It stood at 124.06 kB when
  * the grid began to say why its rows could not be loaded, and filters that
- * cannot run to be found and dropped: 125.96 kB, and the cap 130 kB.
+ * cannot run to be found and dropped: 125.96 kB, and the cap 130 kB. It stood
+ * at 129.23 kB when an undo began to keep the stored vector columns, those
+ * to be joined by position with a VIEW of their own for the grid's blocks,
+ * and many columns to be hidden in one call: 130.38 kB, and the cap 135 kB.
  *
  * FilterPresetPanel chunk history. Saying which presets an import refused,
  * and why, which presets hold raw SQL, and that a name is taken took it from
@@ -249,7 +255,7 @@ module.exports = [
   {
     name: 'root entry · ESM (dist/data-table.js)',
     path: 'dist/data-table.js',
-    limit: '12.1 kB',
+    limit: '12.8 kB',
   },
   {
     name: 'advanced entry · ESM (dist/advanced.js)',
@@ -269,7 +275,7 @@ module.exports = [
   {
     name: 'shared chunk, loaded with the root entry · ESM',
     path: 'dist/VisualizationRegistry-*.js',
-    limit: '130 kB',
+    limit: '135 kB',
   },
   {
     name: 'lazy SQLFilterModal chunk · ESM',

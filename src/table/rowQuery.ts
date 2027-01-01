@@ -105,7 +105,8 @@ export function buildRowQuery(query: RowQuery): string {
   // __rowid__ densely as `row_number() OVER () - 1` (0..N-1 — parquet.ts,
   // csv.ts, json.ts), and the derived-column VIEW to read a range from
   // preserves exactly the base rows (`base t LEFT JOIN helper h ON
-  // t.__rowid__ = h.__rowid__`, DerivedColumnManager). With no WHERE and no user sort, positional
+  // t.__rowid__ = h.__rowid__`, DerivedColumnManager). With no WHERE and no
+  // user sort, positional
   // index ≡ __rowid__, so the range predicate returns exactly the OFFSET
   // window — but as a zonemap-prunable scan (~ms at any scroll depth)
   // instead of a top-(offset+limit) sort that grows with depth. The code

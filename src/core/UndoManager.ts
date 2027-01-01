@@ -159,8 +159,7 @@ function hiddenInfoMapsEqual(
 
 /**
  * Equality check for derived column lists: by name, kind, expression (for
- * expression cols), and type and values (for vector cols, see
- * {@link sameVector}).
+ * expression cols), and type and values (for vector cols).
  */
 export function derivedColumnsEqual(a: DerivedColumnDef[], b: DerivedColumnDef[]): boolean {
   if (a.length !== b.length) return false;

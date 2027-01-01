@@ -273,9 +273,9 @@ table.on('warning', ({ code, message }) => {
 });
 ```
 
-Two kinds of file stay as they are: one column with commas in some values, such
-as `1,300`, loads as one column of text, and a row longer than all of the first 2,000 or so fails the
-load, with an error that names its line.
+Two kinds of file stay as they are: one column with commas in some values,
+such as `1,300`, loads as one column of text, and a row longer than all of the
+first 2,000 or so fails the load, with an error that names its line.
 
 ### Text in other encodings
 

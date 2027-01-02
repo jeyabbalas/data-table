@@ -260,14 +260,3 @@ export async function loadCSV(
     await dropSourceFile(db, fileName);
   }
 }
-
-/**
- * Drop a table from DuckDB
- *
- * @param tableName - Name of the table to drop
- * @param context - Optional explicit { conn }; see {@link loadCSV} for rationale.
- */
-export async function dropTable(tableName: string, context?: LoaderContext): Promise<void> {
-  const conn = context?.conn ?? getConnection();
-  await conn.query(`DROP TABLE IF EXISTS ${quoteIdentifier(tableName)}`);
-}

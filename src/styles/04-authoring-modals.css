@@ -158,13 +158,14 @@
     color var(--dt-transition);
 }
 
-.dt-derived-modal-validate:hover:not(:disabled) {
+.dt-derived-modal-validate:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--dt-primary-light);
   border-color: var(--dt-primary-hover);
   color: var(--dt-primary-hover);
 }
 
-.dt-derived-modal-validate:disabled {
+.dt-derived-modal-validate:disabled,
+.dt-derived-modal-validate[aria-disabled='true'] {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -261,12 +262,13 @@
     border-color var(--dt-transition);
 }
 
-.dt-derived-modal-create:hover:not(:disabled) {
+.dt-derived-modal-create:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--dt-primary-hover);
   border-color: var(--dt-primary-hover);
 }
 
-.dt-derived-modal-create:disabled {
+.dt-derived-modal-create:disabled,
+.dt-derived-modal-create[aria-disabled='true'] {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -442,13 +444,14 @@
     color var(--dt-transition);
 }
 
-.dt-sql-filter-modal-validate:hover:not(:disabled) {
+.dt-sql-filter-modal-validate:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--dt-primary-light);
   border-color: var(--dt-primary-hover);
   color: var(--dt-primary-hover);
 }
 
-.dt-sql-filter-modal-validate:disabled {
+.dt-sql-filter-modal-validate:disabled,
+.dt-sql-filter-modal-validate[aria-disabled='true'] {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -611,12 +614,13 @@
     border-color var(--dt-transition);
 }
 
-.dt-sql-filter-modal-apply:hover:not(:disabled) {
+.dt-sql-filter-modal-apply:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--dt-primary-hover);
   border-color: var(--dt-primary-hover);
 }
 
-.dt-sql-filter-modal-apply:disabled {
+.dt-sql-filter-modal-apply:disabled,
+.dt-sql-filter-modal-apply[aria-disabled='true'] {
   opacity: 0.5;
   cursor: not-allowed;
 }

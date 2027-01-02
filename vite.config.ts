@@ -47,6 +47,10 @@ function buildStylesPlugin(): Plugin {
 const LAZY_PANELS =
   /[\\/]src[\\/](?:sql-editor[\\/]|derived[\\/]DerivedColumn(?:EditPanel|Modal)\.ts$|filters[\\/](?:SQLFilterModal|FilterPresetPanel)\.ts$)/;
 
+/** The modules that name the SQL editor's chunk. */
+const SQL_EDITOR =
+  /[\\/]src[\\/]sql-editor[\\/](?:CodeMirrorExpressionEditor|ExpressionCheck)\.ts$/;
+
 /**
  * Plugin to emit a one-line type-stub at dist/styles.d.ts so that
  * `import '@jeyabbalas/data-table/styles'` typechecks under strict TS
@@ -217,6 +221,10 @@ export default defineConfig({
               minShareCount: 2,
               test: (id: string) => !LAZY_PANELS.test(id),
             },
+            // The SQL editor and the Validate button that goes with it, which
+            // the same three panels load. Rolldown would name their chunk after
+            // either, and the budget looks for this name.
+            { name: 'CodeMirrorExpressionEditor', test: SQL_EDITOR },
           ],
         },
       },

@@ -649,7 +649,8 @@
   outline-offset: 1px;
 }
 
-.dt-derived-edit-validate:disabled {
+.dt-derived-edit-validate:disabled,
+.dt-derived-edit-validate[aria-disabled='true'] {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -679,7 +680,7 @@
     border-color var(--dt-transition);
 }
 
-.dt-derived-edit-update:hover:not(:disabled) {
+.dt-derived-edit-update:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--dt-primary-hover);
   border-color: var(--dt-primary-hover);
 }
@@ -689,7 +690,8 @@
   outline-offset: 1px;
 }
 
-.dt-derived-edit-update:disabled {
+.dt-derived-edit-update:disabled,
+.dt-derived-edit-update[aria-disabled='true'] {
   opacity: 0.5;
   cursor: not-allowed;
 }

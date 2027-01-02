@@ -7,6 +7,7 @@
  */
 
 import type { StateActions } from '../core/Actions';
+import { isButtonInUse, setButtonInUse } from '../core/buttonInUse';
 import { takenColumnName } from '../core/columnNames';
 import { nextInstanceId } from '../core/instanceId';
 import { ModalHost } from '../core/ModalHost';
@@ -17,6 +18,7 @@ import {
   CodeMirrorExpressionEditor,
   completionListIsOpen,
 } from '../sql-editor/CodeMirrorExpressionEditor';
+import { ExpressionCheck } from '../sql-editor/ExpressionCheck';
 import type {
   ExpressionEditor,
   ExpressionEditorConfig,
@@ -83,12 +85,11 @@ export class DerivedColumnEditPanel {
   private currentAnchor: HTMLElement | null = null;
   private isOpen = false;
   private destroyed = false;
-  private expressionValidated = false;
-  private validationVersion = 0;
+  /** What Validate does, and what it found. */
+  private readonly check: ExpressionCheck<Awaited<ReturnType<StateActions['validateExpression']>>>;
   private updating = false;
 
   private modalHost = new ModalHost();
-  private editorInputHandler: (() => void) | null = null;
   private unsubscribe: (() => void) | null = null;
 
   constructor(
@@ -141,6 +142,18 @@ export class DerivedColumnEditPanel {
     this.deleteConfirmDiv = this.element.querySelector(
       `.${this.prefix}-derived-edit-delete-confirm`,
     ) as HTMLElement;
+
+    this.check = new ExpressionCheck({
+      button: this.validateBtn,
+      output: this.typePreview,
+      labels: this.messages.common,
+      emptyMessage: this.messages.derived.expressionRequired,
+      validColor: '',
+      failedMessage: this.messages.derived.validationFailed,
+      check: (sql) => this.actions.validateExpression(sql),
+      describe: ({ type, originalType }) => this.messages.derived.typePreview(type!, originalType!),
+      onChange: () => this.updateButtonState(),
+    });
 
     // Attach event listeners
     this.attachEventListeners();
@@ -335,9 +348,6 @@ export class DerivedColumnEditPanel {
       this.updateButtonState();
     });
 
-    // Validate button
-    this.validateBtn.addEventListener('click', () => void this.handleValidate());
-
     // Update button
     this.updateBtn.addEventListener('click', () => void this.handleUpdate());
 
@@ -441,10 +451,6 @@ export class DerivedColumnEditPanel {
     this.nameInput.value = def.name;
     this.setNameError(null);
 
-    // Clear type preview
-    this.typePreview.textContent = '';
-    this.typePreview.style.color = '';
-
     // Reset delete confirmation state
     this.deleteBtn.style.display = '';
     this.deleteConfirmDiv.style.display = 'none';
@@ -475,20 +481,7 @@ export class DerivedColumnEditPanel {
       }
 
       this.currentEditor.setValue(def.expression);
-      this.currentEditor.setError(null);
-
-      // Listen for expression changes to reset validation
-      this.removeEditorInputListener();
-      this.editorInputHandler = () => {
-        this.validationVersion++;
-        this.expressionValidated = false;
-        this.typePreview.textContent = '';
-        this.typePreview.style.color = '';
-        this.updateButtonState();
-      };
-      this.currentEditor.element.addEventListener('input', this.editorInputHandler);
-
-      this.expressionValidated = false;
+      this.check.attach(this.currentEditor);
     } else {
       // Vector column: show vector info, hide expression section
       this.expressionSection.style.display = 'none';
@@ -501,8 +494,8 @@ export class DerivedColumnEditPanel {
         def.values.length,
       );
 
-      // No expression validation needed for vector columns
-      this.expressionValidated = true;
+      // No expression to validate for vector columns
+      this.check.detach();
     }
 
     this.updateButtonState();
@@ -549,6 +542,8 @@ export class DerivedColumnEditPanel {
     }
 
     this.element.style.display = 'none';
+    // The editor stays for the next time: drop a check of its text.
+    this.check.reset();
     this.onOpenChange?.(null);
   }
 
@@ -610,69 +605,16 @@ export class DerivedColumnEditPanel {
 
   private updateButtonState(): void {
     if (this.currentDef?.kind === 'expression') {
-      this.updateBtn.disabled = !this.isNameValid() || !this.expressionValidated || this.updating;
+      setButtonInUse(this.updateBtn, this.isNameValid() && this.check.valid && !this.updating);
     } else {
       // Vector columns: only need valid name
-      this.updateBtn.disabled = !this.isNameValid() || this.updating;
-    }
-  }
-
-  private async handleValidate(): Promise<void> {
-    if (!this.currentEditor) return;
-
-    const expression = this.currentEditor.getValue().trim();
-    if (!expression) {
-      // Said in the type preview, where Validate reports everything else.
-      // The editor's own message line stays hidden by the stylesheet, as it
-      // would repeat the preview.
-      this.typePreview.textContent = this.messages.derived.expressionRequired;
-      this.typePreview.style.color = 'var(--dt-error)';
-      this.currentEditor.setError(this.messages.derived.expressionRequired);
-      return;
-    }
-
-    // Capture version so we can detect stale results if the editor is
-    // modified while the async validation is in-flight.
-    const versionAtStart = ++this.validationVersion;
-
-    this.validateBtn.disabled = true;
-    this.validateBtn.textContent = this.messages.common.validating;
-
-    try {
-      const result = await this.actions.validateExpression(expression);
-      if (this.validationVersion !== versionAtStart) return; // stale
-      if (result.valid) {
-        this.typePreview.textContent = this.messages.derived.typePreview(
-          result.type!,
-          result.originalType!,
-        );
-        this.typePreview.style.color = '';
-        this.expressionValidated = true;
-        this.currentEditor.setError(null);
-      } else {
-        this.typePreview.textContent = result.error ?? this.messages.derived.validationFailed;
-        this.typePreview.style.color = 'var(--dt-error)';
-        this.expressionValidated = false;
-        this.currentEditor.setError(result.error ?? this.messages.derived.validationFailed);
-      }
-    } catch (err) {
-      if (this.validationVersion !== versionAtStart) return; // stale
-      const msg = err instanceof Error ? err.message : String(err);
-      this.typePreview.textContent = msg;
-      this.typePreview.style.color = 'var(--dt-error)';
-      this.expressionValidated = false;
-      this.currentEditor.setError(msg);
-    } finally {
-      if (this.validationVersion === versionAtStart) {
-        this.validateBtn.disabled = false;
-        this.validateBtn.textContent = this.messages.common.validate;
-        this.updateButtonState();
-      }
+      setButtonInUse(this.updateBtn, this.isNameValid() && !this.updating);
     }
   }
 
   private async handleUpdate(): Promise<void> {
     if (!this.currentColumn || !this.currentDef || this.updating) return;
+    if (!isButtonInUse(this.updateBtn)) return;
 
     const name = this.nameInput.value.trim();
     const oldName = this.currentColumn;
@@ -692,7 +634,7 @@ export class DerivedColumnEditPanel {
     }
 
     this.updating = true;
-    this.updateBtn.disabled = true;
+    setButtonInUse(this.updateBtn, false);
     this.updateBtn.textContent = this.messages.common.updating;
 
     try {
@@ -700,13 +642,10 @@ export class DerivedColumnEditPanel {
       if (result.success) {
         this.close();
       } else {
-        this.typePreview.textContent = result.error ?? this.messages.derived.updateFailed;
-        this.typePreview.style.color = 'var(--dt-error)';
+        this.check.showError(result.error ?? this.messages.derived.updateFailed);
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this.typePreview.textContent = msg;
-      this.typePreview.style.color = 'var(--dt-error)';
+      this.check.showError(err instanceof Error ? err.message : String(err));
     } finally {
       this.updating = false;
       this.updateBtn.textContent = this.messages.common.update;
@@ -722,8 +661,7 @@ export class DerivedColumnEditPanel {
       this.close();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      this.typePreview.textContent = this.messages.derived.deleteFailed(msg);
-      this.typePreview.style.color = 'var(--dt-error)';
+      this.check.showError(this.messages.derived.deleteFailed(msg));
       // Reset delete confirmation back to button state
       this.deleteConfirmDiv.style.display = 'none';
       this.deleteBtn.style.display = '';
@@ -735,15 +673,8 @@ export class DerivedColumnEditPanel {
   // Editor Lifecycle
   // =========================================
 
-  private removeEditorInputListener(): void {
-    if (this.editorInputHandler && this.currentEditor) {
-      this.currentEditor.element.removeEventListener('input', this.editorInputHandler);
-      this.editorInputHandler = null;
-    }
-  }
-
   private destroyEditor(): void {
-    this.removeEditorInputListener();
+    this.check.detach();
     if (this.currentEditor) {
       this.currentEditor.destroy();
       this.currentEditor = null;

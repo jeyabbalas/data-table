@@ -486,6 +486,7 @@ tooltip popovers that open on `focusin`, are left alone.
 | Filter panel                                          | `role="dialog"` (floating popover), `aria-labelledby` its title ("Filter: price")                      |
 | Filter preset panel, derived-column editor            | `role="dialog"` (floating panel), `aria-labelledby` its title                                          |
 | SQL filter modal, export dialog, derived-column modal | `role="dialog"`, `aria-modal="true"`, `aria-labelledby` its title                                      |
+| Result of Validate, in the three SQL editor dialogs   | `role="status"`                                                                                        |
 | Null filter toggle group                              | `role="radiogroup"`                                                                                    |
 | Filter bar (`.dt-filter-bar`)                         | `role="toolbar"`, `aria-label`, roving tabindex (horizontal)                                           |
 | Hidden-columns gutter (`.dt-hidden-gutter`)           | `role="toolbar"`, `aria-label`, roving tabindex (horizontal)                                           |
@@ -571,6 +572,15 @@ within the dialog, stopping once on a radio group as the browser does;
 - **Focus trap.** Tab can't escape the dialog while it's open, in Safari too,
   where it reaches every button: Safari's Tab passes over a button without a
   `tabindex`, so the dialogs give theirs one.
+- **Focus stays on a button that is pressed.** Validate, Create and
+  Update in the SQL editors' dialogs, and Copy in the export dialog, are out of
+  use while they work. The one that has focus is then `aria-disabled`, not
+  `disabled`: a browser takes focus off a button that is disabled, and
+  `Escape` and the focus trap would go with it. The others are `disabled`.
+- **Validate says what it found.** The line beside it ("42 rows match", "Type:
+  float (DOUBLE)", or DuckDB's error) is a `role="status"` region. The same
+  answer twice is said twice. Typing while a check runs, or closing the
+  dialog, drops the check, and the button is ready at once.
 - **Keyboard deferral.** The grid's keyboard handler bails out while any of
   the library's dialogs or panels is open, and whenever focus is inside a
   `role="dialog"` that does not hold the table. So Ctrl+Z inside the SQL
@@ -763,6 +773,7 @@ reader from each row. The test rig is the demo (`npm run dev`).
 | **Filter add** — open Filter panel, apply a range filter, close                                                                         | live region: "1 filter active, showing X of Y rows"                                                                                                                       | same                    | same                   |
 | **Sort change** — click a column's sort button twice (toggle desc)                                                                      | live region: "sorted by NAME descending"                                                                                                                                  | same                    | same                   |
 | **Modal open** — open Export, then SQL filter, then Derived column                                                                      | dialog title announced; focus moves into dialog; Tab cycles inside; Esc closes and returns focus to opener                                                                | same                    | same                   |
+| **Validate** — in the SQL filter, type `x >`, Tab to Validate, Enter, then Enter again                                                  | the error is read after each press; focus stays on the button; Escape closes                                                                                              | same                    | same                   |
 | **Annotation popover** — focus an annotated cell; trigger via pointer / focus                                                           | tooltip role; description announced                                                                                                                                       | same                    | same                   |
 | **Annotation navigation** — with row or cell annotations in the table, F8, F8, Shift+F8, then Alt+↓ from the filter bar                 | each press announces "Row N of M[, column]: severity, message"; the cursor lands on the cell; past the last, "Wrapped to the first annotation."                           | same                    | same                   |
 | **Column header tooltip** — focus a header with a tooltip set                                                                           | tooltip role; description announced                                                                                                                                       | same                    | same                   |

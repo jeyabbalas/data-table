@@ -16,19 +16,10 @@ const MUST_NOT_LEAK_AT_ROOT = [
   'computed',
   'batch',
 
-  // Tier-3 — performance monitor
-  'PerfMonitor',
-
   // Tier-3 — data-layer helpers
   'QueryCache',
   'DataLoader',
-  'detectSchema',
   'mapDuckDBType',
-  'inferStringColumnType',
-  'inferAllStringColumnTypes',
-  'detectPattern',
-  'detectColumnPattern',
-  'detectAllColumnPatterns',
 
   // Tier-3 — filter/SQL internals
   // (quoteIdentifier, formatSQLValue, filtersToWhereClause are Tier-1 —

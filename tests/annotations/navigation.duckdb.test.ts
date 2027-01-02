@@ -22,9 +22,9 @@ import { AnnotationNavigator } from '@/annotations/AnnotationNavigator';
 import { AnnotationStore } from '@/annotations/AnnotationStore';
 import type { AnnotationSeverity, NewAnnotation } from '@/annotations/types';
 import type { ColumnSchema, Filter, SortColumn } from '@/core/types';
-import { detectSchema } from '@/data/SchemaDetector';
 import { buildRowQuery } from '@/table/rowQuery';
 
+import { detectSchema } from '../helpers/detectSchema';
 import { createNodeDuckDB, type NodeDuckDBHarness } from '../helpers/duckdbNode';
 import { BIT, makeHost, ModelStore } from '../helpers/navigationFakes';
 import { makeNodeBridge } from '../helpers/nodeBridge';

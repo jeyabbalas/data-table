@@ -35,12 +35,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { ColumnSchema, SortColumn } from '@/core/types';
 import { fetchCellJson } from '@/data/cellValue';
-import { detectSchema } from '@/data/SchemaDetector';
 import type { WorkerBridge } from '@/data/WorkerBridge';
 import { TEXT_CAP } from '@/data/valueSql';
 import { buildRowQuery } from '@/table/rowQuery';
 import { nestedSummarySQL } from '@/visualizations/nested/NestedSummaryData';
 
+import { detectSchema } from '../helpers/detectSchema';
 import { createNodeDuckDB, type NodeDuckDBHarness } from '../helpers/duckdbNode';
 import { makeNodeBridge } from '../helpers/nodeBridge';
 

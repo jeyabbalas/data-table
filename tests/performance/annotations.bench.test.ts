@@ -29,8 +29,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { AnnotationStore } from '@/annotations/AnnotationStore';
-import { PerfMonitor } from '@/core/PerfMonitor';
 import type { NewAnnotation } from '@/annotations/types';
+
+import { PerfMonitor } from '../helpers/PerfMonitor';
 
 const TOTAL_ANNOTATIONS = 10_000;
 const COLUMNS = 20;

@@ -16,10 +16,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { ColumnSchema, SortColumn } from '@/core/types';
-import { detectSchema } from '@/data/SchemaDetector';
 import type { Filter } from '@/filters/FilterTypes';
 import { buildRowColumnsQuery, buildRowQuery } from '@/table/rowQuery';
 
+import { detectSchema } from '../helpers/detectSchema';
 import { createNodeDuckDB, type NodeDuckDBHarness } from '../helpers/duckdbNode';
 import { makeNodeBridge } from '../helpers/nodeBridge';
 

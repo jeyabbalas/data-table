@@ -35,6 +35,7 @@ createDataTable(options) ────► DataTable (facade)
                                │                                    │
                                ├─ TableContainer (DOM)              │
                                │   ├─ VirtualScroller               │
+                               │   ├─ PanelManager                  │
                                │   ├─ FilterPanel / ColumnHeader    │ worker thread
                                │   └─ KeyboardNavigator             │ ──────────────
                                │                                    │
@@ -528,11 +529,33 @@ the table's DOM. Why:
 3. **Focus trap consistency.** Portalled modals capture focus on open and
    restore it on close.
 
-[`ModalHost`](../../src/core/ModalHost.ts) manages the portal: it appends
-the modal root to `portalTarget` (defaults to `document.body`, or the
-page's modal `<dialog>` around the table), copies the owning table's
-`data-dt-color-scheme` attribute so portalled modals stay in light/dark sync,
-and sets `role="dialog"` with a focus trap.
+`TableContainer` mounts each modal in `portalTarget` at every opening
+(defaults to `document.body`, or the page's modal `<dialog>` around the
+table). [`ModalHost`](../../src/core/ModalHost.ts) then copies the owning
+table's `data-dt-color-scheme` attribute so portalled modals stay in
+light/dark sync, and sets `role="dialog"` with a focus trap.
+
+### One panel at a time: `PanelManager`
+
+A table opens seven panels and dialogs: the filter panel, the extract
+panel, the value inspector, the preset panel, the edit panel of a derived
+column, and the dialogs for a new derived column and for a SQL filter.
+[`PanelManager`](../../src/table/PanelManager.ts), owned by
+`TableContainer`, holds the rules they share:
+
+- One is open at a time. Opening one closes the others.
+- A panel whose code loads on first use opens only if nothing else was
+  asked for while it loaded.
+- A render destroys the panels inside the table, since the header button or
+  the cell they stand at may be gone. The next opening builds them anew. The
+  two dialogs lie over the page and outlive a render; a new schema closes
+  them.
+- The value inspector also closes when the filters, the sort, the selection
+  or the cursor move on, as it shows one cell of the view.
+
+How a panel is built, and what it opens on, is in its opener in
+`TableContainer`. A new panel needs a name and a place in `PanelManager`,
+and an opener.
 
 ## Derived columns: DuckDB VIEW reconciliation
 

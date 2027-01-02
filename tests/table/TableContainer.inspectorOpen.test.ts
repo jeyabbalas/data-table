@@ -228,6 +228,35 @@ describe('TableContainer — F2 on a row still loading', () => {
     expect(document.activeElement).toBe(filterButton('id'));
   });
 
+  // Each leaves the user where F2 left them: on that cell, focus on the grid.
+  it.each([
+    [
+      'another panel, closed again',
+      () => {
+        filterButton('id').click();
+        table.getFilterPanel()!.close();
+        grid().focus();
+      },
+    ],
+    [
+      'the cursor leaving the cell, and coming back',
+      () => {
+        keydown('ArrowUp');
+        keydown('ArrowDown');
+      },
+    ],
+    ['a selection', () => actions.selectRow(3)],
+    ['a render, as for a column hidden', () => actions.hideColumn('name')],
+  ])('is dropped by %s', async (_, change) => {
+    const land = await f2OnLoadingRow();
+    change();
+    expect(state.focusedCell.get()).toEqual({ row: 300, column: 'tags' });
+    expect(document.activeElement).toBe(grid());
+    await land();
+    expect(table.getTableBody()!.inspectState(300, 'tags')).toBe('ready');
+    expect(inspectorShown()).toBe(false);
+  });
+
   it('opens when the user is still on the cell, with focus on the grid', async () => {
     const land = await f2OnLoadingRow();
     await land();

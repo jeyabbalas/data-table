@@ -30,9 +30,9 @@ type AcResult = {
 /**
  * Resolve and invoke the autocomplete source registered by
  * `createSqlExtensions`. The PostgreSQL language may have its own keyword
- * source registered too; we identify the library's source by its distinctive
- * `validFor: /^\w*$/`. For tests where our source returns `null`
- * (no-word + non-explicit), the helper returns `null` overall.
+ * source registered too; the library's source is the one that offers the
+ * column `price`, which every context below has. For tests where our source
+ * returns `null` (no-word + non-explicit), the helper returns `null` overall.
  */
 function runOurAutocomplete(
   extensions: Extension[],
@@ -49,7 +49,7 @@ function runOurAutocomplete(
   for (const source of sources) {
     const cmCtx = new CMCompletionContext(state, pos, explicit);
     const result = source(cmCtx) as AcResult;
-    if (result && result.validFor && result.validFor.toString() === '/^\\w*$/') {
+    if (result?.options.some((o) => o.label === 'price')) {
       return result;
     }
   }
@@ -297,7 +297,7 @@ describe('createSqlExtensions', () => {
   });
 
   it('accepts both upperCaseKeywords settings without crashing', () => {
-    // The flag is plumbed through to `sql({ upperCaseKeywords })`; the actual
+    // The flag is plumbed through to `keywordCompletionSource()`; the actual
     // case of suggested SQL keywords is owned by `@codemirror/lang-sql` and is
     // covered by its own test suite. We verify only that both values mount
     // cleanly here.
@@ -405,7 +405,7 @@ describe('createSqlExtensions autocomplete behavior', () => {
 
   it('returns columns + default DuckDB functions when nothing is overridden', () => {
     const ext = createSqlExtensions(baseContext);
-    // Position after one alphanumeric char so matchBefore(/\w+/) is satisfied.
+    // Position after one letter, so there is a word before the cursor.
     const result = runOurAutocomplete(ext, 'p', 1);
     expect(result).not.toBeNull();
     const labels = result!.options.map((o) => o.label);
@@ -498,17 +498,19 @@ describe('createSqlExtensions autocomplete behavior', () => {
     expect(opt!.info).toBeUndefined();
   });
 
-  it('sets validFor to /^\\w*$/ on the result', () => {
+  it('sets validFor to the letters, digits and _ of a name that does not start with a digit', () => {
     const ext = createSqlExtensions(baseContext);
     const result = runOurAutocomplete(ext, 'p', 1);
     expect(result).not.toBeNull();
     expect(result!.validFor).toBeInstanceOf(RegExp);
-    expect(result!.validFor!.toString()).toBe('/^\\w*$/');
+    for (const text of ['', 'p', 'price_2', 'größe', 'नाम'])
+      expect(text).toMatch(result!.validFor!);
+    for (const text of ['2', '64', 'a b', 'a"']) expect(text).not.toMatch(result!.validFor!);
   });
 
   it('sets `from` to the start of the matched word', () => {
     const ext = createSqlExtensions(baseContext);
-    // doc='abc', pos=3 → matchBefore(/\w+/) returns {from: 0, to: 3}
+    // doc='abc', pos=3 → the word before the cursor is {from: 0, to: 3}
     const result = runOurAutocomplete(ext, 'abc', 3);
     expect(result).not.toBeNull();
     expect(result!.from).toBe(0);
@@ -518,7 +520,7 @@ describe('createSqlExtensions autocomplete behavior', () => {
     const ext = createSqlExtensions(baseContext);
     const result = runOurAutocomplete(ext, '', 0, /* explicit */ false);
     // Our source returns null in this case; runOurAutocomplete's source-finder
-    // looks for our distinctive validFor and finds nothing → returns null.
+    // looks for the one that offers `price` and finds none → returns null.
     expect(result).toBeNull();
   });
 

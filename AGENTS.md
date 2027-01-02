@@ -565,7 +565,7 @@ const view = new EditorView({
 
       // Standard CodeMirror plumbing the host wires up itself.
       // createSqlExtensions ships the autocomplete *source*, not the UI — add it here
-      // or no dropdown ever appears (src/sql-editor/extensions.ts:156-158).
+      // or no dropdown ever appears (src/sql-editor/extensions.ts:162-164).
       autocompletion({ tooltipClass: () => 'my-app-sql-autocomplete' }),
       keymap.of([...defaultKeymap, ...historyKeymap]),
       history(),
@@ -599,7 +599,7 @@ table.on('derivedChange', refresh);
 // });
 ```
 
-`createSqlExtensions` ships the autocomplete _source_ — add `autocompletion()` yourself or no dropdown appears (`src/sql-editor/extensions.ts:156-158`). For the in-table case, use the bundled `CodeMirrorExpressionEditor` (also exported from `/advanced`), which wraps these primitives and adds the UI, keymap, and theme. Function-list precedence: `options.functions` ▶ `context.functions` ▶ `DUCKDB_FUNCTION_DETAILS`; `[]` disables function autocomplete and does _not_ fall through. See [`docs/guides/sql-editor-primitives.md`](./docs/guides/sql-editor-primitives.md) for the full walk-through and [`examples/14-standalone-sql-editor/`](./examples/14-standalone-sql-editor/) for a runnable demo.
+`createSqlExtensions` ships the autocomplete _source_ — add `autocompletion()` yourself or no dropdown appears (`src/sql-editor/extensions.ts:162-164`). The list shows plain column names and writes them as DuckDB reads them: `Order Total` and `order` in double quotes, `price` as it is; after a typed `"` it offers columns alone, after a number nothing (`src/sql-editor/columnNameSql.ts`). For the in-table case, use the bundled `CodeMirrorExpressionEditor` (also exported from `/advanced`), which wraps these primitives and adds the UI, keymap, and theme. Function-list precedence: `options.functions` ▶ `context.functions` ▶ `DUCKDB_FUNCTION_DETAILS`; `[]` disables function autocomplete and does _not_ fall through. See [`docs/guides/sql-editor-primitives.md`](./docs/guides/sql-editor-primitives.md) for the full walk-through and [`examples/14-standalone-sql-editor/`](./examples/14-standalone-sql-editor/) for a runnable demo.
 
 ---
 

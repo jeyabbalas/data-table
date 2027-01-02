@@ -259,3 +259,46 @@ test('Copy in the export dialog keeps focus, and Escape closes the dialog', asyn
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 });
+
+test('the completion list writes a name as DuckDB reads it, and nothing after a number', async ({
+  page,
+}) => {
+  await mountTable(page, { columns: 2, rows: 5 });
+  await page.evaluate(async () => {
+    const csv = ['Order Total,order,2024,größe', '100,1,7,180', '50,2,8,170', '80,1,8,190'];
+    const file = new File([csv.join('\n')], 'names.csv', { type: 'text/csv' });
+    await (window as unknown as TestWindow).__dt.loadData(file);
+  });
+  await settle(page);
+  await page.locator(`#${HOST_ID} .dt-filter-expression-btn`).focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.locator('.dt-sql-filter-modal-backdrop--open');
+  const text = dialog.locator('.cm-content');
+  await expect(dialog.locator(':focus')).toHaveCount(1);
+  await text.focus();
+
+  const list = page.locator('.cm-tooltip-autocomplete');
+  const pick = async (typed: string, label: string) => {
+    await page.keyboard.type(typed);
+    await expect(list.locator('[aria-selected]')).toHaveText(new RegExp(`^${label}`));
+    // The list takes no key for its first 75 ms, as that is meant for the text.
+    await page.waitForTimeout(200);
+    await page.keyboard.press('Enter');
+    await expect(list).toHaveCount(0);
+  };
+  await pick('Ord', 'Order Total');
+  await page.keyboard.type(' > 64');
+  // Time for a list to open, which would take the next Enter.
+  await page.waitForTimeout(300);
+  await expect(list).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await pick('AND "20', '2024');
+  await page.keyboard.type(' = 8 AND ');
+  await pick('grö', 'größe');
+  await page.keyboard.type(' > 180 ');
+  await expect(text).toHaveText('"Order Total" > 64AND "2024" = 8 AND größe > 180 ');
+
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('status')).toHaveText('1 rows match');
+});

@@ -491,7 +491,7 @@ The bundled `CodeMirrorExpressionEditor` uses the same primitives
 internally for the in-table case. The helper ships the autocomplete
 _source_, not the autocomplete UI — hosts must add `autocompletion()`
 from `@codemirror/autocomplete` themselves
-(`src/sql-editor/extensions.ts:156-158`). Live-schema refresh uses
+(`src/sql-editor/extensions.ts:162-164`). Live-schema refresh uses
 CodeMirror `Compartment.reconfigure()` so undo history, focus, and
 scroll position survive schema swaps.
 See: [SQL editor primitives](./guides/sql-editor-primitives.md) · [API reference](./api-reference.md#sql-editor-primitives) · Source: `src/sql-editor/extensions.ts`, `src/sql-editor/duckdbFunctionDetails.ts`, `src/sql-editor/theme.ts`

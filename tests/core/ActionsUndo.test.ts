@@ -281,7 +281,7 @@ describe('StateActions — Undo/Redo Integration', () => {
     it('undo after width drag restores original width', () => {
       actions.setColumnWidth('id', 80); // set initial width (not via drag)
       // Clear undo from the above call (resetColumnWidth doesn't apply here)
-      // Actually setColumnWidth does NOT have captureForUndo, so no undo point.
+      // Actually setColumnWidth is NOT recorded, so no undo point.
 
       actions.beginColumnWidthChange();
       actions.setColumnWidth('id', 200);
@@ -387,8 +387,8 @@ describe('StateActions — Undo/Redo Integration', () => {
     });
 
     it('a pin inside a gesture cannot clobber the open bracket', () => {
-      // toggleColumnPin clears suppressUndoCapture in a `finally`, which is
-      // why the gesture flag has to be a separate field.
+      // A pin ends its unrecorded work in a `finally`, which is why the
+      // recorder keeps the open gesture apart from it.
       actions.beginColumnLayoutChange();
       actions.toggleColumnPin('name');
       expect(undoManager.undoDepth).toBe(0);

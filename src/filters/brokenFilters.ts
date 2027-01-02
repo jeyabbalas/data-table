@@ -41,6 +41,33 @@ export function filtersOfMissingColumns(
 }
 
 /**
+ * Whether a derived column's new definition changed its type, so that the
+ * filters on it no longer fit, and are dropped.
+ *
+ * DuckDB casts a filter's values to the column's type, so a filter is kept
+ * only when that type, the DuckDB type, is the same, and not merely the
+ * library's: a VARCHAR made JSON casts a value-count filter's `'active'` to
+ * JSON, and every query that filters fails (`Malformed JSON`); a cast to
+ * BIT, BIGNUM or GEOMETRY fails as well. A FLOAT compares `0.30000001`
+ * equal to `0.3`, where a DOUBLE does not; a STRUCT made a LIST, two
+ * `'nested'` types, has another shape. Integers and DECIMALs are the
+ * exception: DuckDB compares a number with an integer of any width, or a
+ * DECIMAL of any precision and scale, by its value (`5::TINYINT = 5.4` is
+ * false, as `5::BIGINT = 5.4` is), and the filters the filter panel and the
+ * charts make on them hold numbers. So an INTEGER made BIGINT keeps its
+ * filters. The panel holds a number with more digits than a JavaScript
+ * number keeps as text, which `numbersThatFit` makes fit the new type.
+ */
+export function derivedTypeChanged(
+  before: ColumnSchema,
+  after: Pick<ColumnSchema, 'type' | 'originalType'>,
+): boolean {
+  if (before.type !== after.type) return true;
+  if (before.type === 'integer' || before.type === 'decimal') return false;
+  return before.originalType !== after.originalType;
+}
+
+/**
  * Split `filters` into those not in `broken`, and those that are, each with
  * why. `kept` is `filters` itself when none is.
  */

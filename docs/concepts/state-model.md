@@ -212,9 +212,10 @@ Notice what's **not** there: `tableName`, `baseTableName`, `schema`,
 response to user actions (data-shape fields) or are transient UI state
 that doesn't belong in history.
 
-Every `StateActions` method calls `captureForUndo()` _before_ its
-mutations, pushing a snapshot onto the undo stack. Undo pops a snapshot,
-pushes the current state onto redo, and re-applies the popped snapshot.
+An action that changes one of these fields pushes a snapshot onto the undo
+stack _before_ it does. `setColumnWidth()` alone does not: a resize is a
+gesture, which is one entry as a whole. Undo pops a snapshot, pushes the
+current state onto redo, and re-applies the popped snapshot.
 
 ## Subscription patterns
 
@@ -285,4 +286,4 @@ calls this after every successful data load.
 - Architecture: [Architecture](./architecture.md) — big-picture context for these signals
 - Events: [Events guide](../guides/events.md) — higher-level subscription API
 - API reference: [TableState](../api-reference.md#state-signals), [StateActions](../api-reference.md#actions-methods)
-- Source: `src/core/State.ts:22-75`, `src/core/Signal.ts`, `src/core/UndoManager.ts`
+- Source: `src/core/State.ts:22-75`, `src/core/Signal.ts`, `src/core/UndoManager.ts`, `src/core/UndoRecorder.ts`

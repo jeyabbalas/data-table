@@ -17,21 +17,19 @@ import type {
 } from '../annotations/navigationTypes';
 import { ALL_SEVERITIES_MASK, severitiesOfMask } from '../annotations/severity';
 import type { AnnotationSeverity } from '../annotations/types';
-import { fetchCellJson, readJsonValue, rowIdLiteral } from '../data/cellValue';
 import { DataLoader, type DataLoaderOptions } from '../data/DataLoader';
 import { attachCacheInvalidation } from '../data/QueryCache';
 import { rejectsSourceOptions } from '../data/sourceOptions';
-import { jsonValueSQL } from '../data/valueSql';
 import type { WorkerBridge } from '../data/WorkerBridge';
 import { DerivedColumnManager, toDerivedColumnError } from '../derived/DerivedColumnManager';
 import type { DerivedColumnDef, DerivedColumnInfo, CompletionContext } from '../derived/types';
-import { buildSelectedRowsQuery } from '../export/ExportQuery';
 import {
   ANNOTATED_FILTER_COLUMN,
   annotatedFilterMask,
   isAnnotationSeverity,
 } from '../filters/annotatedFilters';
 import {
+  derivedTypeChanged,
   filtersOfMissingColumns,
   findBrokenFilters,
   withoutBroken,
@@ -50,10 +48,23 @@ import type { RestoreIssue } from '../persistence/serialization';
 import { sessionDataOf } from '../persistence/sessionData';
 import { deserializeFilter, type SessionStore } from '../persistence/SessionStore';
 import type { SessionSnapshot } from '../persistence/types';
+import {
+  placeAfterSource,
+  withHidden,
+  withOrder,
+  withoutColumns,
+  withoutNeighbors,
+  withPinToggled,
+  withRenamed,
+  withShown,
+  type ColumnArrangement,
+} from './columnArrangement';
 import { normalizeColumnHeaderTooltip, tooltipContentEquals } from './columnHeaderTooltip';
 import { collidingColumnName, columnNameKey } from './columnNames';
+import { readCellValue, readColumnValues } from './columnValues';
+import type { ValueSource } from './columnValues';
 import { startDataChange } from './dataChanges';
-import { dataTypeOf, parseDuckDBType, type DuckDBTypeNode } from './duckdbType';
+import { dataTypeOf, parseDuckDBType } from './duckdbType';
 import {
   ConfigurationError,
   DerivedColumnError,
@@ -64,14 +75,12 @@ import {
 } from './errors';
 import { randomId } from './randomId';
 import { batch } from './Signal';
-import type { TableState, HiddenColumnInfo } from './State';
+import type { TableState } from './State';
 import {
   captureTableState,
   effectiveRowCount,
   resetTableState,
   initializeColumnsFromSchema,
-  mergeMissingColumns,
-  pinnedColumnsFirst,
 } from './State';
 import { sameTableName } from './tableNames';
 import type {
@@ -85,14 +94,9 @@ import type {
   ColumnHeaderTooltipContent,
 } from './types';
 import { ROWID_COLUMN } from './types';
-import {
-  captureSnapshot,
-  applySnapshot,
-  derivedColumnsEqual,
-  rebaseSnapshot,
-  snapshotsEqual,
-} from './UndoManager';
+import { captureSnapshot, applySnapshot, derivedColumnsEqual } from './UndoManager';
 import type { StateSnapshot, UndoManager } from './UndoManager';
+import { UndoRecorder } from './UndoRecorder';
 
 /** Shared empty "after" list for clearFilters' removal notification. */
 const EMPTY_FILTERS: readonly Filter[] = [];
@@ -365,16 +369,10 @@ export class StateActions {
   private loader: DataLoader;
   private lastSelectedIndex: number | null = null;
   private undoManager: UndoManager | undefined;
-  private suppressUndoCapture = false;
-  /**
-   * The undo entries of the edits made while an undo, a redo or a reset waits
-   * for DuckDB, `null` while none does; see {@link landStep}.
-   */
-  private editsMeanwhile: StateSnapshot[] | null = null;
+  /** Says which changes of the state get an undo entry. */
+  private recorder: UndoRecorder;
   /** An undo or redo is waiting for its turn or running; another is dropped. */
   private undoRedoInProgress = false;
-  private layoutGestureSnapshot: StateSnapshot | null = null;
-  private layoutGestureActive = false;
   private onFilterRemoveCallback?: ((column: string) => void) | undefined;
   private onDerivedChangeCallback?:
     | ((payload: {
@@ -445,6 +443,7 @@ export class StateActions {
     this.bridge = bridge;
     this.loader = new DataLoader(bridge);
     this.undoManager = undoManager;
+    this.recorder = new UndoRecorder(state, undoManager, () => this.openLoads > 0);
     attachCacheInvalidation(bridge, state);
   }
 
@@ -756,102 +755,6 @@ export class StateActions {
   // =========================================
 
   /**
-   * Capture state snapshot before a mutation, if undo is enabled. Not in a
-   * column-layout gesture, which is one entry, pushed as it ends.
-   */
-  private captureForUndo(): void {
-    if (!this.undoManager || this.suppressUndoCapture || this.layoutGestureActive) return;
-    this.pushUndoEntry(captureSnapshot(this.state));
-  }
-
-  /**
-   * Push the undo entry of an edit. Not while a load is under way: the entry
-   * would hold the data it replaces, or the empty table before the new data,
-   * and undoing it would blank the grid. While an undo, a redo or a reset
-   * waits for DuckDB, the entry waits for the step to land.
-   */
-  private pushUndoEntry(snapshot: StateSnapshot): void {
-    if (this.openLoads > 0) return;
-    if (this.editsMeanwhile) this.editsMeanwhile.push(snapshot);
-    else this.undoManager?.push(snapshot);
-  }
-
-  /** Run `work`, whose changes to the state push no undo entries. */
-  private withoutUndoCapture<T>(work: () => T): T {
-    const suppressed = this.suppressUndoCapture;
-    this.suppressUndoCapture = true;
-    try {
-      return work();
-    } finally {
-      this.suppressUndoCapture = suppressed;
-    }
-  }
-
-  /**
-   * The state an undo, a redo or a reset starts from. With a column-layout
-   * gesture open, that is the state the gesture opened on: what it has
-   * changed so far is an edit with no undo entry yet, which the step keeps.
-   */
-  private stepStart(): StateSnapshot {
-    const current = captureSnapshot(this.state);
-    const gesture = this.layoutGestureSnapshot;
-    return gesture && derivedColumnsEqual(gesture.derivedColumns, current.derivedColumns)
-      ? gesture
-      : current;
-  }
-
-  /**
-   * Land an undo, a redo or a reset once DuckDB has rebuilt the derived
-   * columns: write its state with `apply`, in one batch with the edits made
-   * since `from`, its {@link stepStart}. Those are made to the new state
-   * instead (see `rebaseSnapshot`), each with its undo entry, after the step:
-   * the next undo takes the last of them back, and not the step. One that
-   * changes nothing there, such as a filter on a derived column the step
-   * removes, leaves no entry.
-   *
-   * @param typesBefore - The schema at `from`.
-   * @param beforeEntries - Run before those entries are pushed.
-   */
-  private landStep(
-    from: StateSnapshot,
-    typesBefore: readonly ColumnSchema[],
-    apply: () => void,
-    beforeEntries?: () => void,
-  ): void {
-    const entries = this.editsMeanwhile ?? [];
-    this.editsMeanwhile = null;
-    // The step has set the derived columns already, and no edit does.
-    const now = { ...captureSnapshot(this.state), derivedColumns: from.derivedColumns };
-    this.withoutUndoCapture(() =>
-      batch(() => {
-        apply();
-        const gesture = this.layoutGestureSnapshot;
-        if (entries.length === 0 && !gesture && snapshotsEqual(now, from)) return;
-        const onto = captureSnapshot(this.state);
-        const types = new Map(this.state.schema.get().map((column) => [column.name, column]));
-        const retyped = new Set<string>();
-        for (const column of typesBefore) {
-          const after = types.get(column.name);
-          if (after && derivedTypeChanged(column, after)) retyped.add(column.name);
-        }
-        const rebase = (edited: StateSnapshot) => {
-          const rebased = rebaseSnapshot(edited, from, onto, retyped);
-          return { ...rebased, filters: numbersThatFit(rebased.filters, this.state.schema.get()) };
-        };
-        if (gesture) this.layoutGestureSnapshot = rebase(gesture);
-        applySnapshot(this.state, rebase(now));
-        entries.splice(0, entries.length, ...entries.map(rebase));
-      }),
-    );
-    beforeEntries?.();
-    if (entries.length === 0) return;
-    const landed = captureSnapshot(this.state);
-    entries.forEach((entry, i) => {
-      if (!snapshotsEqual(entry, entries[i + 1] ?? landed)) this.undoManager?.push(entry);
-    });
-  }
-
-  /**
    * Set a callback invoked once for each column that loses its filter.
    * Use this to clear state that tracks a filter but does not live in the
    * signals — a chart's brush or bar selection, most obviously.
@@ -993,12 +896,12 @@ export class StateActions {
 
       const prevDerived = this.state.derivedColumns.get();
       const prevSchema = this.state.schema.get();
-      const current = this.stepStart();
+      const current = this.recorder.stepStart();
       const snapshot = step === 'undo' ? undoManager.undo(current) : undoManager.redo(current);
       if (!snapshot) return false;
 
       const derivedChanged = !derivedColumnsEqual(prevDerived, snapshot.derivedColumns);
-      this.editsMeanwhile = [];
+      this.recorder.holdEntries();
 
       // Reconcile DuckDB state BEFORE applying snapshot signals.
       // This ensures VIEW exists before visibleColumns/columnOrder reference derived cols.
@@ -1021,7 +924,7 @@ export class StateActions {
       const prevFilters = this.state.filters.get();
       let dropped: DroppedFilter[] = [];
       batch(() => {
-        this.landStep(current, prevSchema, () => {
+        this.recorder.landStep(current, prevSchema, () => {
           applySnapshot(this.state, snapshot);
           if (derivedChanged) {
             const baseTable = this.state.baseTableName.get();
@@ -1039,7 +942,7 @@ export class StateActions {
         dropped = this.dropBroken(broken);
       });
 
-      this.withoutUndoCapture(() =>
+      this.recorder.unrecorded(() =>
         this.notifyRemovedFilters(prevFilters, this.state.filters.get()),
       );
       this.reportSkippedColumns(skipped);
@@ -1048,7 +951,7 @@ export class StateActions {
     } finally {
       // Cleared as the step ends, not a microtask later: a second undo called
       // right after one that restored no derived column goes ahead at once.
-      this.editsMeanwhile = null;
+      this.recorder.releaseEntries();
       this.undoRedoInProgress = false;
       this.endTurn(turn);
     }
@@ -1081,10 +984,7 @@ export class StateActions {
    */
   beginColumnLayoutChange(): void {
     this.throwIfDestroyed('beginColumnLayoutChange');
-    if (this.layoutGestureActive) return;
-    // In a load there is no state to go back to: see `loadDataInTurn`.
-    this.layoutGestureSnapshot = this.openLoads > 0 ? null : captureSnapshot(this.state);
-    this.layoutGestureActive = true;
+    this.recorder.beginGesture();
   }
 
   /**
@@ -1100,12 +1000,7 @@ export class StateActions {
    */
   endColumnLayoutChange(): void {
     this.throwIfDestroyed('endColumnLayoutChange');
-    const snapshot = this.layoutGestureSnapshot;
-    this.layoutGestureSnapshot = null;
-    this.layoutGestureActive = false;
-    if (!this.undoManager || !snapshot) return;
-    if (snapshotsEqual(snapshot, captureSnapshot(this.state))) return;
-    this.pushUndoEntry(snapshot);
+    this.recorder.endGesture();
   }
 
   /**
@@ -1119,11 +1014,7 @@ export class StateActions {
    */
   cancelColumnLayoutChange(): void {
     this.throwIfDestroyed('cancelColumnLayoutChange');
-    const snapshot = this.layoutGestureSnapshot;
-    this.layoutGestureSnapshot = null;
-    this.layoutGestureActive = false;
-    if (!snapshot) return;
-    applySnapshot(this.state, snapshot);
+    this.recorder.cancelGesture();
   }
 
   /**
@@ -1185,9 +1076,9 @@ export class StateActions {
       const initialSnapshot = this.initialSnapshot;
       if (epoch !== this.loadEpoch || !initialSnapshot) return false;
       const prevSchema = this.state.schema.get();
-      const current = this.stepStart();
+      const current = this.recorder.stepStart();
       const hadDerived = current.derivedColumns.length > 0;
-      this.editsMeanwhile = [];
+      this.recorder.holdEntries();
 
       // Destroy derived columns BEFORE batch (async DuckDB operation)
       const manager = this.derivedManager;
@@ -1232,7 +1123,7 @@ export class StateActions {
       };
       let dropped: DroppedFilter[] = [];
       batch(() => {
-        this.landStep(current, prevSchema, apply, () => this.undoManager?.clear());
+        this.recorder.landStep(current, prevSchema, apply, () => this.undoManager?.clear());
         dropped = this.dropBroken(broken);
 
         // Reset filteredRows when the state has no filters
@@ -1241,7 +1132,7 @@ export class StateActions {
         }
       });
 
-      this.withoutUndoCapture(() => {
+      this.recorder.unrecorded(() => {
         this.notifyRemovedFilters(prevFilters, this.state.filters.get());
         if (hadDerived) this.emitDerivedChange('updated');
       });
@@ -1249,7 +1140,7 @@ export class StateActions {
 
       return true;
     } finally {
-      this.editsMeanwhile = null;
+      this.recorder.releaseEntries();
       this.endTurn(turn);
     }
   }
@@ -1346,8 +1237,7 @@ export class StateActions {
       const hadDerived = this.state.derivedColumns.get().length > 0;
       resetTableState(this.state);
       this.lastSelectedIndex = null;
-      this.undoManager?.clear();
-      this.layoutGestureSnapshot = null;
+      this.recorder.clear();
       this.initialSnapshot = null;
       this.onDataClearedCallback?.('clear');
       const manager = this.derivedManager;
@@ -1480,18 +1370,14 @@ export class StateActions {
     // columns' VIEW and helper tables, which are dropped only once a load
     // has landed.
     const restoreState = captureTableState(this.state);
-    const undoStacks = this.undoManager?.getStacks();
+    const restoreUndo = this.recorder.capture();
     // Where a Shift-click range starts: a row of the data this replaces. It
     // goes with the selection, and comes back with it below.
     const anchor = this.lastSelectedIndex;
-    // The state a column-layout gesture opened on is of that data too: the
-    // rest of the gesture has no undo entry, nor anything to go back to.
-    const gesture = this.layoutGestureSnapshot;
     // Reset state for new data
     resetTableState(this.state);
     this.lastSelectedIndex = null;
-    this.layoutGestureSnapshot = null;
-    this.undoManager?.clear();
+    this.recorder.clear();
 
     // Load data - schema is included in the result (no more blocking queries!)
     let result: Awaited<ReturnType<DataLoader['load']>>;
@@ -1506,8 +1392,7 @@ export class StateActions {
         // destroy() drops it either way.
         restoreState();
         this.lastSelectedIndex = anchor;
-        if (this.layoutGestureActive) this.layoutGestureSnapshot = gesture;
-        if (undoStacks) this.undoManager?.loadStacks(undoStacks.undoStack, undoStacks.redoStack);
+        restoreUndo();
       } else {
         if (replaced && replacedInPlace) this.onBaseTableReplacedCallback?.(replaced);
         if (!this.destroyed) this.onDataClearedCallback?.('load');
@@ -1794,7 +1679,7 @@ export class StateActions {
   addFilter(filter: Filter): void {
     this.throwIfDestroyed('addFilter');
     if (filter.type === 'annotated') filter = this.ownAnnotatedFilter(filter);
-    this.captureForUndo();
+    this.recorder.record();
     const current = this.state.filters.get();
     const existingIndex = current.findIndex((f) => f.column === filter.column);
 
@@ -1827,7 +1712,7 @@ export class StateActions {
       type ? !(f.column === column && f.type === type) : f.column !== column,
     );
     if (after.length === before.length) return;
-    this.captureForUndo();
+    this.recorder.record();
     this.state.filters.set(after);
     this.notifyRemovedFilters(before, after);
   }
@@ -1844,7 +1729,7 @@ export class StateActions {
     this.throwIfDestroyed('clearFilters');
     const before = this.state.filters.get();
     if (before.length > 0) {
-      this.captureForUndo();
+      this.recorder.record();
       this.state.filters.set([]);
     }
     this.state.filteredRows.set(this.state.totalRows.get());
@@ -1895,7 +1780,7 @@ export class StateActions {
       const names = new Set(schema.map((column) => columnNameKey(column.name)));
       sorts = sortColumns?.filter((sort) => names.has(columnNameKey(sort.column)));
     }
-    this.captureForUndo();
+    this.recorder.record();
     // Asked for before the filters are set, so that the reads they start wait.
     const testable = loaded.some((filter) => filter.type !== 'annotated');
     if (testable && schema.length > 0 && this.openLoads === 0) {
@@ -1903,7 +1788,7 @@ export class StateActions {
     } else {
       this.reportDroppedFilters(missing);
     }
-    this.withoutUndoCapture(() =>
+    this.recorder.unrecorded(() =>
       batch(() => {
         this.state.filters.set(loaded);
         if (sorts) {
@@ -2120,7 +2005,7 @@ export class StateActions {
       label,
       id,
     };
-    this.captureForUndo();
+    this.recorder.record();
     const current = this.state.filters.get();
     this.state.filters.set([...current, filter]);
     return id;
@@ -2142,7 +2027,7 @@ export class StateActions {
     const current = this.state.filters.get();
     const index = current.findIndex((f) => f.column === syntheticKey);
     if (index < 0) return;
-    this.captureForUndo();
+    this.recorder.record();
     const updated = [...current];
     updated[index] = {
       type: 'raw-sql',
@@ -2244,7 +2129,7 @@ export class StateActions {
    */
   setSort(columns: SortColumn[]): void {
     this.throwIfDestroyed('setSort');
-    this.captureForUndo();
+    this.recorder.record();
     this.state.sortColumns.set(columns);
   }
 
@@ -2255,7 +2140,7 @@ export class StateActions {
    */
   toggleSort(column: string): void {
     this.throwIfDestroyed('toggleSort');
-    this.captureForUndo();
+    this.recorder.record();
     const current = this.state.sortColumns.get();
     const existing = current.find((s) => s.column === column);
 
@@ -2278,7 +2163,7 @@ export class StateActions {
    */
   addToSort(column: string): void {
     this.throwIfDestroyed('addToSort');
-    this.captureForUndo();
+    this.recorder.record();
     const current = this.state.sortColumns.get();
     const existingIndex = current.findIndex((s) => s.column === column);
 
@@ -2305,13 +2190,25 @@ export class StateActions {
    */
   clearSort(): void {
     this.throwIfDestroyed('clearSort');
-    this.captureForUndo();
+    this.recorder.record();
     this.state.sortColumns.set([]);
   }
 
   // =========================================
   // Column Visibility Actions
   // =========================================
+
+  /** What the state keeps of each column now: see `columnArrangement`. */
+  private arrangement(): ColumnArrangement {
+    return {
+      visible: this.state.visibleColumns.get(),
+      order: this.state.columnOrder.get(),
+      pinned: this.state.pinnedColumns.get(),
+      hidden: this.state.hiddenColumnInfo.get(),
+      widths: this.state.columnWidths.get(),
+      tooltips: this.state.columnHeaderTooltips.get(),
+    };
+  }
 
   /**
    * Hide a column, recording its neighbors for intelligent restore
@@ -2341,27 +2238,12 @@ export class StateActions {
   }
 
   private hideAll(columns: readonly string[]): void {
-    const visible = [...this.state.visibleColumns.get()];
-    const hidden = new Map(this.state.hiddenColumnInfo.get());
-    const shown = new Set(visible);
-    for (const column of columns) {
-      // Don't allow hiding the last visible column
-      if (visible.length <= 1) break;
-      if (!shown.delete(column)) continue;
-      const at = visible.indexOf(column);
-      // Record neighbor info before hiding
-      hidden.set(column, {
-        column,
-        leftNeighbor: visible[at - 1] ?? null,
-        rightNeighbor: visible[at + 1] ?? null,
-      });
-      visible.splice(at, 1);
-    }
-    if (visible.length === this.state.visibleColumns.get().length) return;
+    const next = withHidden(this.arrangement(), columns);
+    if (!next) return;
 
-    this.captureForUndo();
-    this.state.hiddenColumnInfo.set(hidden);
-    this.state.visibleColumns.set(visible);
+    this.recorder.record();
+    this.state.hiddenColumnInfo.set(next.hidden);
+    this.state.visibleColumns.set(next.visible);
   }
 
   /**
@@ -2383,63 +2265,15 @@ export class StateActions {
   }
 
   private showAll(columns: readonly string[]): void {
-    let visible = this.state.visibleColumns.get();
-    let order = this.state.columnOrder.get();
-    const hidden = new Map(this.state.hiddenColumnInfo.get());
-    const pinned = this.state.pinnedColumns.get();
+    const next = withShown(this.arrangement(), columns);
+    if (!next) return;
 
-    const asked = new Set(columns);
-    for (const column of visible) asked.delete(column);
-    const known = new Set(order);
-    // The last hidden first: its neighbors are those it was hidden between.
-    const places = new Map([...hidden.keys()].map((column, i) => [column, i]));
-    const toShow = [...asked]
-      .filter((column) => known.has(column))
-      .sort((a, b) => (places.get(b) ?? -1) - (places.get(a) ?? -1));
-    if (toShow.length === 0) return;
-
-    this.captureForUndo();
-
-    for (const column of toShow) {
-      const at = this.restoreIndex(visible, order, column, hidden.get(column), pinned);
-      visible = [...visible.slice(0, at), column, ...visible.slice(at)];
-      order = alignOrderWithVisible(order, visible, column, pinned);
-      hidden.delete(column);
-    }
-
+    this.recorder.record();
     batch(() => {
-      this.state.visibleColumns.set(visible);
-      this.state.columnOrder.set(order);
-      if (hidden.size !== this.state.hiddenColumnInfo.get().size) {
-        this.state.hiddenColumnInfo.set(hidden);
-      }
+      this.state.visibleColumns.set(next.visible);
+      this.state.columnOrder.set(next.order);
+      this.state.hiddenColumnInfo.set(next.hidden);
     });
-  }
-
-  /** Where in `visible` to put the hidden `column`, `info` being what was recorded as it was hidden. */
-  private restoreIndex(
-    visible: string[],
-    order: string[],
-    column: string,
-    info: HiddenColumnInfo | undefined,
-    pinned: readonly string[],
-  ): number {
-    // Pinned columns lead the row, in pin order, and their sticky offsets are
-    // summed on that assumption. The neighbours recorded at hide time know
-    // nothing of a pin made since, so an unpinned column is kept after the
-    // pinned block, and a pinned column goes back to its place in pin order
-    // within it, whatever its neighbours were.
-    const pinnedLead = leadingPinnedCount(visible, pinned);
-    const rank = pinned.indexOf(column);
-    if (rank >= 0) {
-      let index = 0;
-      while (index < pinnedLead && pinned.indexOf(visible[index]!) < rank) index++;
-      return index;
-    }
-    const index = info
-      ? this.computeRestoreIndex(visible, order, info)
-      : this.computeOrderBasedIndex(visible, order, column);
-    return Math.max(index, pinnedLead);
   }
 
   /**
@@ -2447,87 +2281,10 @@ export class StateActions {
    */
   showAllColumns(): void {
     this.throwIfDestroyed('showAllColumns');
-    this.captureForUndo();
+    this.recorder.record();
     const order = this.state.columnOrder.get();
     this.state.visibleColumns.set([...order]);
     this.state.hiddenColumnInfo.set(new Map());
-  }
-
-  /**
-   * Compute restore index using columnOrder-based positioning (fallback)
-   */
-  private computeOrderBasedIndex(visible: string[], order: string[], column: string): number {
-    const orderIndex = order.indexOf(column);
-    let insertIndex = 0;
-    for (let i = 0; i < orderIndex; i++) {
-      // i < orderIndex < order.length, so order[i] is defined.
-      if (visible.includes(order[i]!)) {
-        insertIndex++;
-      }
-    }
-    return insertIndex;
-  }
-
-  /**
-   * Compute restore index using neighbor-aware logic
-   */
-  private computeRestoreIndex(visible: string[], order: string[], info: HiddenColumnInfo): number {
-    const { leftNeighbor, rightNeighbor } = info;
-    const leftIdx = leftNeighbor !== null ? visible.indexOf(leftNeighbor) : -1;
-    const rightIdx = rightNeighbor !== null ? visible.indexOf(rightNeighbor) : -1;
-    const leftVisible = leftIdx !== -1;
-    const rightVisible = rightIdx !== -1;
-
-    if (leftVisible && rightVisible) {
-      // Both neighbors visible
-      if (rightIdx === leftIdx + 1) {
-        // Still adjacent — insert between them
-        return rightIdx;
-      }
-      // Not adjacent — pick neighbor closest in columnOrder
-      const colOrderIdx = order.indexOf(info.column);
-      const leftOrderIdx = order.indexOf(leftNeighbor!);
-      const rightOrderIdx = order.indexOf(rightNeighbor!);
-      const leftDist = Math.abs(colOrderIdx - leftOrderIdx);
-      const rightDist = Math.abs(colOrderIdx - rightOrderIdx);
-      if (leftDist <= rightDist) {
-        return leftIdx + 1; // Insert after left neighbor
-      } else {
-        return rightIdx; // Insert before right neighbor
-      }
-    }
-
-    if (leftVisible) {
-      return leftIdx + 1; // Insert after left neighbor
-    }
-
-    if (rightVisible) {
-      return rightIdx; // Insert before right neighbor
-    }
-
-    // Both neighbors hidden — walk outward from columnOrder position
-    const colOrderIdx = order.indexOf(info.column);
-    for (let dist = 1; dist < order.length; dist++) {
-      // Check right
-      if (colOrderIdx + dist < order.length) {
-        const candidate = order[colOrderIdx + dist]!;
-        const candidateIdx = visible.indexOf(candidate);
-        if (candidateIdx !== -1) {
-          return candidateIdx; // Insert before this visible column
-        }
-      }
-      // Check left
-      if (colOrderIdx - dist >= 0) {
-        const candidate = order[colOrderIdx - dist]!;
-        const candidateIdx = visible.indexOf(candidate);
-        if (candidateIdx !== -1) {
-          return candidateIdx + 1; // Insert after this visible column
-        }
-      }
-    }
-
-    // Ultimate fallback: append at end
-    return visible.length;
   }
 
   /**
@@ -2545,30 +2302,19 @@ export class StateActions {
    */
   setColumnOrder(columns: string[]): void {
     this.throwIfDestroyed('setColumnOrder');
-    this.captureForUndo();
-    const pinned = this.state.pinnedColumns.get();
-    const order = this.state.columnOrder.get();
-    // The header row leaves out a name the table does not have, and the rows
-    // do not: once shown, it would move the cells after it off their headers.
-    const known = new Set(order);
-    const given = [...new Set(columns)].filter((c) => known.has(c));
-    // Hidden columns go back at their relative positions.
-    const newOrder = pinnedColumnsFirst(mergeMissingColumns(given, order), pinned);
-    const pinnedSet = new Set(pinned);
-    const newPinned = [
-      ...newOrder.filter((c) => pinnedSet.has(c)),
-      ...pinned.filter((c) => !newOrder.includes(c)),
-    ];
+    this.recorder.record();
+    const next = withOrder(this.arrangement(), columns);
+    batch(() => this.setOrder(next));
+  }
 
-    // Reorder visible columns to match
-    const visible = new Set(this.state.visibleColumns.get());
-    batch(() => {
-      // Pinned first, as toggleColumnPin does: its subscribers read the
-      // header positions before the new order re-renders them.
-      if (newPinned.some((c, i) => c !== pinned[i])) this.state.pinnedColumns.set(newPinned);
-      this.state.columnOrder.set(newOrder);
-      this.state.visibleColumns.set(newOrder.filter((c) => visible.has(c)));
-    });
+  /**
+   * Write a new order, in a batch. Pinned first: its subscribers read the
+   * header positions before the new order re-renders them.
+   */
+  private setOrder(next: Pick<ColumnArrangement, 'visible' | 'order' | 'pinned'>): void {
+    this.state.pinnedColumns.set(next.pinned);
+    this.state.columnOrder.set(next.order);
+    this.state.visibleColumns.set(next.visible);
   }
 
   /**
@@ -2581,52 +2327,27 @@ export class StateActions {
   toggleColumnPin(column: string): void {
     this.throwIfDestroyed('toggleColumnPin');
     const pinned = this.state.pinnedColumns.get();
-    const order = this.state.columnOrder.get();
-    const isPinned = pinned.includes(column);
 
     // A name the table does not have would otherwise be pinned and spliced
     // into `columnOrder` as a phantom column, shifting the `aria-colindex` of
     // every column after it. One that is pinned all the same (a stale entry)
     // is only unpinned.
-    if (!order.includes(column)) {
-      if (!isPinned) return;
-      this.captureForUndo();
+    if (!this.state.columnOrder.get().includes(column)) {
+      if (!pinned.includes(column)) return;
+      this.recorder.record();
       this.state.pinnedColumns.set(pinned.filter((c) => c !== column));
       return;
     }
 
-    this.captureForUndo();
+    this.recorder.record();
 
-    // Suppress undo capture for the internal setColumnOrder call. Batched so
-    // subscribers see the pinned set and the order that goes with it
-    // together: notified one write at a time, the `pinnedColumns`
+    // Batched so subscribers see the pinned set and the order that goes with
+    // it together: notified one write at a time, the `pinnedColumns`
     // subscribers ran while the newly pinned column still sat outside the
-    // pinned block.
-    this.withoutUndoCapture(() =>
-      batch(() => {
-        if (isPinned) {
-          // Unpinning: remove from pinned, move to first unpinned position
-          const newPinned = pinned.filter((c) => c !== column);
-          this.state.pinnedColumns.set(newPinned);
-
-          // Reorder: place column immediately after the remaining pinned columns
-          const newOrder = order.filter((c) => c !== column);
-          const insertIndex = newPinned.length; // right after the last pinned column
-          newOrder.splice(insertIndex, 0, column);
-          this.setColumnOrder(newOrder);
-        } else {
-          // Pinning: add to pinned, move to end of pinned group
-          const newPinned = [...pinned, column];
-          this.state.pinnedColumns.set(newPinned);
-
-          // Reorder: place column after the previously-pinned columns (at end of pinned group)
-          const newOrder = order.filter((c) => c !== column);
-          const insertIndex = pinned.length; // after existing pinned columns
-          newOrder.splice(insertIndex, 0, column);
-          this.setColumnOrder(newOrder);
-        }
-      }),
-    );
+    // pinned block. What they change in reaction is part of the pin, with no
+    // undo entry of its own.
+    const next = withPinToggled(this.arrangement(), column);
+    this.recorder.unrecorded(() => batch(() => this.setOrder(next)));
   }
 
   /**
@@ -2644,7 +2365,7 @@ export class StateActions {
    */
   resetColumnWidth(column: string): void {
     this.throwIfDestroyed('resetColumnWidth');
-    this.captureForUndo();
+    this.recorder.record();
     const widths = new Map(this.state.columnWidths.get());
     widths.delete(column);
     this.state.columnWidths.set(widths);
@@ -2734,31 +2455,13 @@ export class StateActions {
     batch(() => {
       this.state.filters.set(this.state.filters.get().filter((f) => !names.has(f.column)));
       this.state.sortColumns.set(this.state.sortColumns.get().filter((s) => !names.has(s.column)));
-      this.state.visibleColumns.set(this.state.visibleColumns.get().filter((c) => !names.has(c)));
-      this.state.columnOrder.set(this.state.columnOrder.get().filter((c) => !names.has(c)));
-      this.state.pinnedColumns.set(this.state.pinnedColumns.get().filter((c) => !names.has(c)));
-      const widths = new Map(this.state.columnWidths.get());
-      const hidden = new Map(this.state.hiddenColumnInfo.get());
-      for (const name of names) {
-        widths.delete(name);
-        hidden.delete(name);
-      }
-      // Nullify neighbor refs pointing to removed columns
-      for (const [key, info] of hidden) {
-        if (names.has(info.leftNeighbor ?? '') || names.has(info.rightNeighbor ?? '')) {
-          hidden.set(key, {
-            ...info,
-            leftNeighbor: names.has(info.leftNeighbor ?? '') ? null : info.leftNeighbor,
-            rightNeighbor: names.has(info.rightNeighbor ?? '') ? null : info.rightNeighbor,
-          });
-        }
-      }
-      this.state.columnWidths.set(widths);
-      this.state.hiddenColumnInfo.set(hidden);
-      const tooltips = new Map(this.state.columnHeaderTooltips.get());
-      let tooltipRemoved = false;
-      for (const name of names) tooltipRemoved = tooltips.delete(name) || tooltipRemoved;
-      if (tooltipRemoved) this.state.columnHeaderTooltips.set(tooltips);
+      const next = withoutColumns(this.arrangement(), names);
+      this.state.visibleColumns.set(next.visible);
+      this.state.columnOrder.set(next.order);
+      this.state.pinnedColumns.set(next.pinned);
+      this.state.columnWidths.set(next.widths);
+      this.state.hiddenColumnInfo.set(withoutNeighbors(next.hidden, names));
+      this.state.columnHeaderTooltips.set(next.tooltips);
     });
   }
 
@@ -2828,7 +2531,7 @@ export class StateActions {
 
     // What a listener changes in reaction is part of the step, with no undo
     // entry of its own, which would leave nothing to redo.
-    this.withoutUndoCapture(() => {
+    this.recorder.unrecorded(() => {
       // Update schema: old derived entries out, restored ones in
       this.state.schema.set([
         ...this.state.schema.get().filter((c) => !c.isDerived),
@@ -2904,7 +2607,7 @@ export class StateActions {
    * their columns, where nothing else calls it.
    */
   private tellDroppedFilters(dropped: DroppedFilter[]): void {
-    this.withoutUndoCapture(() =>
+    this.recorder.unrecorded(() =>
       this.notifyRemovedFilters(
         dropped.map(({ filter }) => filter),
         this.state.filters.get(),
@@ -2920,18 +2623,6 @@ export class StateActions {
         code: 'DERIVED_COLUMN_NOT_RESTORED',
         details: { column, reason: message, code },
       });
-    }
-  }
-
-  /**
-   * Push the state a derived-column change is about to update, once its
-   * DuckDB work has succeeded. Captured then rather than when the change was
-   * asked for: an edit made meanwhile, such as a filter added while a vector
-   * add ran, has an undo entry of its own, and undoing the change keeps it.
-   */
-  private pushDerivedUndo(): void {
-    if (this.undoManager && !this.suppressUndoCapture) {
-      this.undoManager.push(captureSnapshot(this.state));
     }
   }
 
@@ -3007,7 +2698,7 @@ export class StateActions {
       // Push to undo stack AFTER DuckDB success, BEFORE state mutation: the
       // one entry for the whole add, whose undo takes the column out of the
       // order and the visible columns too.
-      this.pushDerivedUndo();
+      this.recorder.recordDerivedChange();
 
       // Placed by the order as it is now, after the await: a column hidden,
       // moved or pinned meanwhile counts.
@@ -3166,7 +2857,7 @@ export class StateActions {
     }
     const entry = this.state.schema.get().find((c) => c.name === column);
     if (!entry) return { success: false, error: `Column "${column}" not found` };
-    const node = typeNodeOf(entry);
+    const node = parseDuckDBType(entry.originalType ?? '');
     if (node.kind !== 'json' && entry.type !== 'nested' && dataTypeOf(node) !== 'nested') {
       return {
         success: false,
@@ -3283,7 +2974,7 @@ export class StateActions {
       if (epoch !== this.loadEpoch) return { success: false, error: SUPERSEDED };
 
       // Push to undo stack AFTER DuckDB success, BEFORE state mutation
-      this.pushDerivedUndo();
+      this.recorder.recordDerivedChange();
 
       const newSchemaEntry: ColumnSchema = {
         name: def.name,
@@ -3311,51 +3002,13 @@ export class StateActions {
 
         if (isRename) {
           // Update all state references
-          this.state.visibleColumns.set(
-            this.state.visibleColumns.get().map((c) => (c === oldName ? def.name : c)),
-          );
-          this.state.columnOrder.set(
-            this.state.columnOrder.get().map((c) => (c === oldName ? def.name : c)),
-          );
-
-          // columnWidths
-          const widths = new Map(this.state.columnWidths.get());
-          if (widths.has(oldName)) {
-            widths.set(def.name, widths.get(oldName)!);
-            widths.delete(oldName);
-          }
-          this.state.columnWidths.set(widths);
-
-          // columnHeaderTooltips
-          const tooltips = new Map(this.state.columnHeaderTooltips.get());
-          if (tooltips.has(oldName)) {
-            tooltips.set(def.name, tooltips.get(oldName)!);
-            tooltips.delete(oldName);
-            this.state.columnHeaderTooltips.set(tooltips);
-          }
-
-          // pinnedColumns
-          this.state.pinnedColumns.set(
-            this.state.pinnedColumns.get().map((c) => (c === oldName ? def.name : c)),
-          );
-
-          // hiddenColumnInfo — update entry and neighbor references
-          const hiddenInfo = new Map(this.state.hiddenColumnInfo.get());
-          if (hiddenInfo.has(oldName)) {
-            const hInfo = hiddenInfo.get(oldName)!;
-            hiddenInfo.delete(oldName);
-            hiddenInfo.set(def.name, { ...hInfo, column: def.name });
-          }
-          for (const [key, hInfo] of hiddenInfo) {
-            if (hInfo.leftNeighbor === oldName || hInfo.rightNeighbor === oldName) {
-              hiddenInfo.set(key, {
-                ...hInfo,
-                leftNeighbor: hInfo.leftNeighbor === oldName ? def.name : hInfo.leftNeighbor,
-                rightNeighbor: hInfo.rightNeighbor === oldName ? def.name : hInfo.rightNeighbor,
-              });
-            }
-          }
-          this.state.hiddenColumnInfo.set(hiddenInfo);
+          const next = withRenamed(this.arrangement(), oldName, def.name);
+          this.state.visibleColumns.set(next.visible);
+          this.state.columnOrder.set(next.order);
+          this.state.columnWidths.set(next.widths);
+          this.state.columnHeaderTooltips.set(next.tooltips);
+          this.state.pinnedColumns.set(next.pinned);
+          this.state.hiddenColumnInfo.set(next.hidden);
 
           // sortColumns
           this.state.sortColumns.set(
@@ -3510,7 +3163,7 @@ export class StateActions {
     if (epoch !== this.loadEpoch) return { success: false, error: supersededError(name) };
 
     // Push to undo stack AFTER DuckDB success, BEFORE state mutation.
-    this.pushDerivedUndo();
+    this.recorder.recordDerivedChange();
 
     const newSchemaEntry: ColumnSchema = {
       name: newDef.name,
@@ -3611,7 +3264,7 @@ export class StateActions {
     if (epoch !== this.loadEpoch) throw supersededError(name);
 
     // Push to undo stack AFTER DuckDB success, BEFORE state mutation
-    this.pushDerivedUndo();
+    this.recorder.recordDerivedChange();
     let dropped: DroppedFilter[] = [];
 
     batch(() => {
@@ -3621,30 +3274,14 @@ export class StateActions {
       // Remove from schema
       this.state.schema.set(currentSchema.filter((c) => c.name !== name));
 
-      // Remove from visibleColumns
-      this.state.visibleColumns.set(this.state.visibleColumns.get().filter((c) => c !== name));
-
-      // Remove from columnOrder
-      this.state.columnOrder.set(this.state.columnOrder.get().filter((c) => c !== name));
-
-      // Remove from columnWidths
-      const widths = new Map(this.state.columnWidths.get());
-      widths.delete(name);
-      this.state.columnWidths.set(widths);
-
-      // Remove from columnHeaderTooltips
-      const tooltips = new Map(this.state.columnHeaderTooltips.get());
-      if (tooltips.delete(name)) {
-        this.state.columnHeaderTooltips.set(tooltips);
-      }
-
-      // Remove from pinnedColumns
-      this.state.pinnedColumns.set(this.state.pinnedColumns.get().filter((c) => c !== name));
-
-      // Remove from hiddenColumnInfo
-      const hiddenInfo = new Map(this.state.hiddenColumnInfo.get());
-      hiddenInfo.delete(name);
-      this.state.hiddenColumnInfo.set(hiddenInfo);
+      // Remove from the columns' order, pins, widths, tooltips and hidden columns
+      const next = withoutColumns(this.arrangement(), new Set([name]));
+      this.state.visibleColumns.set(next.visible);
+      this.state.columnOrder.set(next.order);
+      this.state.columnWidths.set(next.widths);
+      this.state.columnHeaderTooltips.set(next.tooltips);
+      this.state.pinnedColumns.set(next.pinned);
+      this.state.hiddenColumnInfo.set(next.hidden);
 
       // Remove filters for this column
       const filters = this.state.filters.get();
@@ -3755,137 +3392,11 @@ export class StateActions {
    *   error, or the JSON text it wrote for a nested value cannot be read to
    *   its end: a part of a value is never returned as the whole.
    */
-  async getColumnValues(
+  getColumnValues(
     name: string,
     opts: GetColumnValuesOptions = {},
   ): Promise<unknown[] | Int32Array | Float64Array | BigInt64Array> {
-    this.throwIfDestroyed('getColumnValues');
-    const schema = this.state.schema.get();
-    const entry = schema.find((c) => c.name === name);
-    if (!entry) {
-      throw new QueryError(`Column "${name}" not found`, {
-        code: 'COLUMN_NOT_FOUND',
-        details: { column: name },
-      });
-    }
-
-    const { limit, offset, scope = 'all', signal } = opts;
-    if (limit !== undefined && (!Number.isInteger(limit) || limit < 0)) {
-      throw new QueryError(`Invalid limit: ${limit} (must be a non-negative integer)`, {
-        code: 'INVALID_PAGINATION',
-        details: { limit },
-      });
-    }
-    if (offset !== undefined && (!Number.isInteger(offset) || offset < 0)) {
-      throw new QueryError(`Invalid offset: ${offset} (must be a non-negative integer)`, {
-        code: 'INVALID_PAGINATION',
-        details: { offset },
-      });
-    }
-
-    // The rows an annotated filter keeps are read from the table of
-    // annotated rows, which can trail the store by a moment. Not for the
-    // selected rows: they are positions in the view as it shows them, and
-    // bringing that table up to date would put other rows there.
-    if (scope === 'filtered') {
-      try {
-        await this.ensureFiltersFresh(signal);
-      } finally {
-        this.throwIfDestroyed('getColumnValues');
-      }
-    }
-
-    const tbl = this.state.tableName.get();
-    if (!tbl) {
-      throw new QueryError('No table loaded', { code: 'NO_TABLE' });
-    }
-
-    const pagination =
-      (limit !== undefined ? ` LIMIT ${limit}` : '') +
-      (offset !== undefined ? ` OFFSET ${offset}` : '');
-
-    const read = valueReadOf(entry);
-    const quotedCol = quoteIdentifier(name);
-    let sql: string;
-    let valKey: string;
-
-    if (scope === 'selected') {
-      const selected = this.state.selectedRows.get();
-      if (selected.size === 0) {
-        return emptyTypedResult(entry);
-      }
-      const indices = Array.from(selected);
-      for (const idx of indices) {
-        if (!Number.isInteger(idx) || idx < 0) {
-          throw new QueryError(
-            `Invalid rowId in selectedRows: ${idx} (must be a non-negative integer)`,
-            { code: 'INVALID_ROWID', details: { rowId: idx } },
-          );
-        }
-      }
-      // The column is selected as it is, and read below; the schema says
-      // only how to sort: a VARIANT sort column is numbered by its sort key,
-      // as the export of a selection numbers it.
-      const baseSql = buildSelectedRowsQuery(
-        tbl,
-        [name],
-        this.state.filters.get(),
-        this.state.sortColumns.get(),
-        indices,
-        undefined,
-        schema,
-      );
-      if (read === 'raw') {
-        sql = pagination ? `SELECT * FROM (${baseSql})${pagination}` : baseSql;
-        valKey = name;
-      } else {
-        // The subquery numbers the rows by the values as they are and
-        // returns the selected ones in view order; the outer SELECT reads
-        // the value as text, keeping that order, as the pagination wrapper
-        // above keeps it.
-        sql = `SELECT ${valueReadSQL(read, entry, quotedCol)} AS val FROM (${baseSql})${pagination}`;
-        valKey = 'val';
-      }
-    } else {
-      const quotedTbl = quoteIdentifier(tbl);
-      const filtersFragment =
-        scope === 'filtered' ? filtersToWhereClause(this.state.filters.get()) : '';
-      const where = filtersFragment ? ` WHERE ${filtersFragment}` : '';
-      // Skip ORDER BY when scope='all' has no filter and no sort: the loaders
-      // inject __rowid__ in scan order, so the natural scan order already
-      // matches and an explicit ORDER BY would be a redundant N log N pass.
-      // Not with derived columns: the view that holds them gives its rows in
-      // the order of its last ordered window, or as its join with a vector's
-      // helper table left them, out of order from some 300,000 rows on.
-      const needsExplicitOrder =
-        scope !== 'all' ||
-        where !== '' ||
-        this.state.sortColumns.get().length > 0 ||
-        this.state.derivedColumns.get().length > 0;
-      const value = valueReadSQL(read, entry, quotedCol);
-      if (needsExplicitOrder && pagination) {
-        // The page's rows are picked by rowid first, and the value read for
-        // those rows only. In one SELECT, DuckDB reads the value of every
-        // row, `to_json` of a nested one included, before ORDER BY … LIMIT
-        // keeps the page: 2.3 s for a page of 1,000 FLOAT[768] values out of
-        // 60,000, against 55 ms. Without ORDER BY, it reads only the rows
-        // the LIMIT keeps.
-        const rowid = `${quotedTbl}.${quoteIdentifier(ROWID_COLUMN)}`;
-        const page = `SELECT ${rowid} FROM ${quotedTbl}${where} ORDER BY ${rowid}${pagination}`;
-        sql = `SELECT ${value} AS val FROM ${quotedTbl} WHERE ${rowid} IN (${page}) ORDER BY ${rowid}`;
-      } else {
-        const orderBy = needsExplicitOrder ? ` ORDER BY ${quoteIdentifier(ROWID_COLUMN)}` : '';
-        sql = `SELECT ${value} AS val FROM ${quotedTbl}${where}${orderBy}${pagination}`;
-      }
-      valKey = 'val';
-    }
-
-    // Past the query cache: a million numbers are some 44 MB of row objects
-    // there, five times the array returned, held until the next filter, sort
-    // or derived-column change, and a nested column's JSON text far more.
-    const rows = await this.bridge.query<Record<string, unknown>>(sql, signal, { cache: false });
-    this.throwIfDestroyed('getColumnValues');
-    return materializeColumn(rows, valKey, entry);
+    return readColumnValues(this.valueSource('getColumnValues'), name, opts);
   }
 
   /**
@@ -3961,46 +3472,22 @@ export class StateActions {
    * @throws `DestroyedError` if the table was destroyed before or during the
    *   call.
    */
-  async getCellValue(
+  getCellValue(
     rowId: number | bigint,
     column: string,
     options: GetCellValueOptions = {},
   ): Promise<unknown> {
-    this.throwIfDestroyed('getCellValue');
-    const entry = this.state.schema.get().find((c) => c.name === column);
-    if (!entry) {
-      throw new QueryError(`Column "${column}" not found`, {
-        code: 'COLUMN_NOT_FOUND',
-        details: { column },
-      });
-    }
-    const id = rowIdLiteral(rowId);
-    const tbl = this.state.tableName.get();
-    if (!tbl) {
-      throw new QueryError('No table loaded', { code: 'NO_TABLE' });
-    }
+    return readCellValue(this.valueSource('getCellValue'), rowId, column, options);
+  }
 
-    const { signal } = options;
-    const read = valueReadOf(entry);
-    if (read === 'json') {
-      const cell = await fetchCellJson(this.bridge, tbl, entry, rowId, { signal });
-      this.throwIfDestroyed('getCellValue');
-      if (cell === undefined) throw rowNotFound(rowId);
-      if (cell.text === null) return null;
-      return readJsonValue(cell.text, typeNodeOf(entry), 'value');
-    }
-
-    const sql =
-      `SELECT ${valueReadSQL(read, entry, quoteIdentifier(column))} AS val` +
-      ` FROM ${quoteIdentifier(tbl)} WHERE ${quoteIdentifier(ROWID_COLUMN)} = ${id}`;
-    const rows = await this.bridge.query<Record<string, unknown>>(sql, signal, {
-      priority: 'elevated',
-      cache: false,
-    });
-    this.throwIfDestroyed('getCellValue');
-    const row = rows[0];
-    if (row === undefined) throw rowNotFound(rowId);
-    return materializeColumn([row], 'val', entry)[0];
+  /** What {@link getColumnValues} and {@link getCellValue} read from. */
+  private valueSource(method: string): ValueSource {
+    return {
+      state: this.state,
+      bridge: this.bridge,
+      throwIfDestroyed: () => this.throwIfDestroyed(method),
+      ensureFiltersFresh: (signal) => this.ensureFiltersFresh(signal),
+    };
   }
 
   /**
@@ -4329,60 +3816,6 @@ export class StateActions {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Column-order helpers (supporting showColumn and addNestedFieldColumn).
-// ---------------------------------------------------------------------------
-
-/** How many of `visible`'s leading columns are pinned. */
-function leadingPinnedCount(visible: readonly string[], pinned: readonly string[]): number {
-  const pinnedSet = new Set(pinned);
-  let count = 0;
-  while (count < visible.length && pinnedSet.has(visible[count]!)) count++;
-  return count;
-}
-
-/**
- * `order` (`columnOrder`) and `visible` (`visibleColumns`) with a new column
- * `name` placed after the column `source`: right after it, past the run of
- * columns right after it that `readsSource` (the derived columns that read
- * it), so that extracts of a column stay in the order they were made,
- * `point, point_x, point_y`. The run is taken in `order`, hidden columns
- * included; any other column, hidden or not, ends it.
- *
- * A pinned source's column goes after the pinned block instead, and past
- * the run there: `columnOrder` keeps every pinned column first, and the new
- * column is not pinned. So does an unpinned source found inside the block,
- * which only an out-of-step state has.
- *
- * In `visible`, the column goes right after the last column before it in the
- * new order that is shown (first when none is), which keeps `visible` in
- * `order`'s order and a hidden source's column where the source would show.
- * A source missing from `order` puts the column last in both, as
- * `addDerivedColumn` does.
- */
-function placeAfterSource(
-  name: string,
-  source: string,
-  order: readonly string[],
-  visible: readonly string[],
-  pinned: readonly string[],
-  readsSource: (column: string) => boolean,
-): { columnOrder: string[]; visibleColumns: string[] } {
-  const at = order.indexOf(source);
-  if (at < 0) return { columnOrder: [...order, name], visibleColumns: [...visible, name] };
-  let insertAt = Math.max(at + 1, leadingPinnedCount(order, pinned));
-  while (insertAt < order.length && readsSource(order[insertAt]!)) insertAt++;
-
-  const shown = new Set(visible);
-  let before = insertAt - 1;
-  while (before >= 0 && !shown.has(order[before]!)) before--;
-  const visibleAt = before < 0 ? 0 : visible.indexOf(order[before]!) + 1;
-  return {
-    columnOrder: [...order.slice(0, insertAt), name, ...order.slice(insertAt)],
-    visibleColumns: [...visible.slice(0, visibleAt), name, ...visible.slice(visibleAt)],
-  };
-}
-
 /**
  * The quoted name an expression opens with, past the function calls and
  * parentheses before it (`len(`, `TRY_CAST(json_extract_string(`, `(`), in
@@ -4410,52 +3843,6 @@ function leadingColumnKey(expression: string): string | null {
 }
 
 /**
- * `order` with `column` moved, only if it has to be, so that `visible` stays
- * a subsequence of it.
- *
- * `aria-colindex` numbers columns by their place in `columnOrder` and has to
- * ascend along a row, so a column shown between two neighbours must sit
- * between them in `columnOrder` too. The restore position `showColumn` picks
- * is where the column was when it was hidden, which a later reorder or pin
- * may have moved in `columnOrder`. Returns `order` itself when nothing moves.
- *
- * A moved column goes straight before its new right neighbour. Only a column
- * shown last goes after its left neighbour, and then past any pinned columns
- * that follow it: `columnOrder` keeps every pinned column, hidden ones too,
- * ahead of the rest, which `toggleColumnPin` and `showAllColumns` rely on.
- */
-function alignOrderWithVisible(
-  order: string[],
-  visible: readonly string[],
-  column: string,
-  pinned: readonly string[],
-): string[] {
-  const at = visible.indexOf(column);
-  const prev = at > 0 ? visible[at - 1] : undefined;
-  const next = at >= 0 && at < visible.length - 1 ? visible[at + 1] : undefined;
-  const position = order.indexOf(column);
-  const prevPosition = prev === undefined ? -1 : order.indexOf(prev);
-  const nextPosition = next === undefined ? order.length : order.indexOf(next);
-  // A neighbour missing from `order` means the state was already out of
-  // step; moving `column` would not repair it.
-  if (position < 0 || (prev !== undefined && prevPosition < 0) || nextPosition < 0) return order;
-  if (prevPosition < position && position < nextPosition) return order;
-
-  const moved = order.filter((c) => c !== column);
-  let insertAt: number;
-  if (next !== undefined) {
-    insertAt = moved.indexOf(next);
-  } else {
-    insertAt = moved.indexOf(prev!) + 1;
-    if (!pinned.includes(column)) {
-      while (insertAt < moved.length && pinned.includes(moved[insertAt]!)) insertAt++;
-    }
-  }
-  moved.splice(insertAt, 0, column);
-  return moved;
-}
-
-/**
  * Why a derived column cannot take `name` beside the columns named `others`,
  * or `null` when it can. Names are compared as DuckDB compares them,
  * ignoring the case of ASCII letters (see `columnNames`): the VIEW of the
@@ -4472,33 +3859,6 @@ function newColumnNameError(name: string, others: readonly string[]): string | n
   return taken === name
     ? `Column name "${name}" already exists`
     : `Column name "${name}" already exists as "${taken}" (column names ignore letter case)`;
-}
-
-/**
- * Whether a derived column's new definition changed its type, so that the
- * filters on it no longer fit, and are dropped.
- *
- * DuckDB casts a filter's values to the column's type, so a filter is kept
- * only when that type, the DuckDB type, is the same, and not merely the
- * library's: a VARCHAR made JSON casts a value-count filter's `'active'` to
- * JSON, and every query that filters fails (`Malformed JSON`); a cast to
- * BIT, BIGNUM or GEOMETRY fails as well. A FLOAT compares `0.30000001`
- * equal to `0.3`, where a DOUBLE does not; a STRUCT made a LIST, two
- * `'nested'` types, has another shape. Integers and DECIMALs are the
- * exception: DuckDB compares a number with an integer of any width, or a
- * DECIMAL of any precision and scale, by its value (`5::TINYINT = 5.4` is
- * false, as `5::BIGINT = 5.4` is), and the filters the filter panel and the
- * charts make on them hold numbers. So an INTEGER made BIGINT keeps its
- * filters. The panel holds a number with more digits than a JavaScript
- * number keeps as text, which `numbersThatFit` makes fit the new type.
- */
-function derivedTypeChanged(
-  before: ColumnSchema,
-  after: Pick<ColumnSchema, 'type' | 'originalType'>,
-): boolean {
-  if (before.type !== after.type) return true;
-  if (before.type === 'integer' || before.type === 'decimal') return false;
-  return before.originalType !== after.originalType;
 }
 
 /**
@@ -4525,259 +3885,3 @@ function retypedReaders(
 // ---------------------------------------------------------------------------
 // Column-value reads (supporting getColumnValues and getCellValue).
 // ---------------------------------------------------------------------------
-
-/**
- * How getColumnValues and getCellValue select a column so that every value
- * arrives exact. Arrow, and the worker's conversion of what it returns, get
- * some types wrong; those are selected in a form that crosses intact.
- *
- * - `'raw'`: as the query returns it.
- * - `'json'`: a nested value, as exact JSON text (`jsonValueSQL`), which
- *   `readJsonValue` turns into JS values. Arrow's own nested values are
- *   wrong for DECIMAL, HUGEINT and INTERVAL inside them, and a VARIANT
- *   cannot cross Arrow at all.
- * - `'text'`: DuckDB's text, kept as text: see {@link TEXT_READ_NAMES}.
- * - `'integer-text'`: DuckDB's text, parsed as a bigint. The worker posts a
- *   BIGINT or UBIGINT as the nearest number, which past 2^53 is another
- *   integer, and a HUGEINT or UHUGEINT arrives as a double, with the wrong
- *   sign at the edges: a UHUGEINT past 2^127 negative (its maximum as -1),
- *   the HUGEINT minimum positive.
- * - `'decimal-text'`: DuckDB's text, parsed as the nearest double.
- * - `'double'`: `CAST(c AS DOUBLE)`: see {@link EXACT_DOUBLE_DIGITS}.
- */
-type ValueRead = 'raw' | 'json' | 'text' | 'integer-text' | 'decimal-text' | 'double';
-
-/**
- * Scalar types whose values Arrow returns in a form that does not hold them
- * (duckdb-wasm 1.33, apache-arrow 17), by the upper-case name
- * `parseDuckDBType` gives them: an INTERVAL as an `Int32Array` of two
- * meaningless numbers; a BIT and a BIGNUM as their storage bytes; a
- * GEOMETRY as WKB bytes, where the grid, the exports and a geometry inside
- * a nested value all give its text, `POINT (1 2)`; a TIME WITH TIME ZONE as
- * microseconds since midnight, its offset lost; a TIME_NS as nanoseconds,
- * where a `'time'` column's number is microseconds; and an ENUM as `null`
- * through the worker's cancellable query path (`conn.send`), which every
- * `bridge.query` takes. DuckDB's text for each is exact. A BLOB arrives
- * intact, as a `Uint8Array`, and stays one.
- */
-const TEXT_READ_NAMES: ReadonlySet<string> = new Set([
-  'INTERVAL',
-  'BIT',
-  'BITSTRING',
-  'BIT VARYING',
-  'BIGNUM',
-  'VARINT',
-  'GEOMETRY',
-  'TIME WITH TIME ZONE',
-  'TIMETZ',
-  'TIME_NS',
-  'ENUM',
-]);
-
-/** Integer types whose values can lie beyond ±(2^53−1): they materialize as bigints. */
-const WIDE_INTEGER_NAMES: ReadonlySet<string> = new Set([
-  'BIGINT',
-  'INT8',
-  'LONG',
-  'UBIGINT',
-  'HUGEINT',
-  'UHUGEINT',
-]);
-
-/**
- * The most digits a DECIMAL may have for `CAST(c AS DOUBLE)` to be the
- * double nearest its value: DuckDB divides the unscaled integer by a power
- * of ten, which rounds once while that integer is below 2^53. A wider
- * DECIMAL is read as text, which `Number` rounds once. Arrow's own DECIMAL
- * numbers, with duckdb-wasm's `castDecimalToDouble`, miss the nearest double
- * for 13 to 31 % of values (scales 2 to 10 measured): 1.2345 reads as
- * 1.2345000000000002.
- */
-const EXACT_DOUBLE_DIGITS = 15;
-
-const INT32_MIN = -2147483648;
-const INT32_MAX = 2147483647;
-const INT64_MIN = -9223372036854775808n;
-const INT64_MAX = 9223372036854775807n;
-const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
-
-/** The parsed DuckDB type of `column`. */
-function typeNodeOf(column: ColumnSchema): DuckDBTypeNode {
-  // `originalType` is required by the type, but a schema built by hand in
-  // JavaScript may leave it out.
-  return parseDuckDBType(column.originalType ?? '');
-}
-
-/** How getColumnValues and getCellValue read `column`: see {@link ValueRead}. */
-function valueReadOf(column: ColumnSchema): ValueRead {
-  const node = typeNodeOf(column);
-  if (column.type === 'nested' || dataTypeOf(node) === 'nested') return 'json';
-  // The loaders number rows from 0, far below 2^53: as numbers, the rowids
-  // are exact, and cheaper to read than text.
-  if (column.name === ROWID_COLUMN) return 'raw';
-  if (node.kind !== 'scalar') {
-    // A JSON column is text already. A type the parser could not read
-    // follows the library's type for it.
-    return node.kind === 'unknown' && column.type === 'interval' ? 'text' : 'raw';
-  }
-  if (TEXT_READ_NAMES.has(node.name)) return 'text';
-  if (WIDE_INTEGER_NAMES.has(node.name)) return 'integer-text';
-  if (node.dataType === 'decimal') {
-    // `DECIMAL` alone is DECIMAL(18,3).
-    const precision = node.args.length === 0 ? 18 : Number(node.args[0]);
-    return precision <= EXACT_DOUBLE_DIGITS ? 'double' : 'decimal-text';
-  }
-  return 'raw';
-}
-
-/** SQL for the value of `column` (`quotedCol`) as `read` says, without an alias. */
-function valueReadSQL(read: ValueRead, column: ColumnSchema, quotedCol: string): string {
-  switch (read) {
-    case 'raw':
-      return quotedCol;
-    case 'json':
-      return jsonValueSQL(column, quotedCol);
-    case 'double':
-      return `CAST(${quotedCol} AS DOUBLE)`;
-    default:
-      return `CAST(${quotedCol} AS VARCHAR)`;
-  }
-}
-
-/** The typed array a column's values go into when every one fits: see getColumnValues. */
-type TypedArrayKind = 'int32' | 'bigint64' | 'float64' | null;
-
-function typedArrayKindOf(column: ColumnSchema, read: ValueRead): TypedArrayKind {
-  if (read === 'json') return null;
-  if (column.type === 'integer') {
-    const node = typeNodeOf(column);
-    return node.kind === 'scalar' && WIDE_INTEGER_NAMES.has(node.name) ? 'bigint64' : 'int32';
-  }
-  if (column.type === 'float' || column.type === 'decimal') return 'float64';
-  return null;
-}
-
-function emptyTypedResult(
-  column: ColumnSchema,
-): unknown[] | Int32Array | Float64Array | BigInt64Array {
-  switch (typedArrayKindOf(column, valueReadOf(column))) {
-    case 'int32':
-      return new Int32Array(0);
-    case 'bigint64':
-      return new BigInt64Array(0);
-    case 'float64':
-      return new Float64Array(0);
-    default:
-      return [];
-  }
-}
-
-/** An integer value as a bigint: from DuckDB's text, a number or a bigint. */
-function toBigInt(value: unknown): bigint | undefined {
-  if (typeof value === 'bigint') return value;
-  if (typeof value === 'number') return Number.isInteger(value) ? BigInt(value) : undefined;
-  if (typeof value === 'string' && value !== '') {
-    try {
-      return BigInt(value);
-    } catch {
-      return undefined;
-    }
-  }
-  return undefined;
-}
-
-/**
- * The values of `key` in `rows` in the typed array `kind` names, or `null`
- * when a value is NULL or does not fit it.
- */
-function typedValues(
-  rows: Record<string, unknown>[],
-  key: string,
-  kind: Exclude<TypedArrayKind, null>,
-): Int32Array | Float64Array | BigInt64Array | null {
-  const len = rows.length;
-  // i < len, so rows[i] is defined; assertions encode the invariant.
-  switch (kind) {
-    case 'int32': {
-      const arr = new Int32Array(len);
-      for (let i = 0; i < len; i++) {
-        const value = rows[i]![key];
-        if (value === null || value === undefined) return null;
-        const n = Number(value);
-        if (!Number.isInteger(n) || n < INT32_MIN || n > INT32_MAX) return null;
-        arr[i] = n;
-      }
-      return arr;
-    }
-    case 'bigint64': {
-      const arr = new BigInt64Array(len);
-      for (let i = 0; i < len; i++) {
-        const value = toBigInt(rows[i]![key]);
-        if (value === undefined || value < INT64_MIN || value > INT64_MAX) return null;
-        arr[i] = value;
-      }
-      return arr;
-    }
-    case 'float64': {
-      const arr = new Float64Array(len);
-      for (let i = 0; i < len; i++) {
-        const value = rows[i]![key];
-        if (value === null || value === undefined) return null;
-        arr[i] = Number(value);
-      }
-      return arr;
-    }
-  }
-}
-
-/**
- * One value read as `read` says, for the `unknown[]` getColumnValues falls
- * back to: NULL as `null`; an integer read as text as a number when exact
- * and a bigint beyond ±(2^53−1); a nested value's JSON text as JS values
- * (`type` is its parsed type).
- */
-function readValue(value: unknown, read: ValueRead, type: DuckDBTypeNode | undefined): unknown {
-  if (value === null || value === undefined) return null;
-  switch (read) {
-    case 'json':
-      return typeof value === 'string' ? readJsonValue(value, type, 'value') : value;
-    case 'integer-text': {
-      const n = toBigInt(value);
-      if (n === undefined) return value;
-      return n >= -MAX_SAFE_BIGINT && n <= MAX_SAFE_BIGINT ? Number(n) : n;
-    }
-    case 'decimal-text':
-      return Number(value);
-    default:
-      return value;
-  }
-}
-
-/**
- * The values of `key` in `rows`, read from the form {@link valueReadOf}
- * selected them in: in the typed array {@link typedArrayKindOf} names when
- * every value fits it, else in an `unknown[]` (see getColumnValues).
- */
-function materializeColumn(
-  rows: Record<string, unknown>[],
-  key: string,
-  column: ColumnSchema,
-): unknown[] | Int32Array | Float64Array | BigInt64Array {
-  const read = valueReadOf(column);
-  const kind = typedArrayKindOf(column, read);
-  if (kind !== null) {
-    const typed = typedValues(rows, key, kind);
-    if (typed !== null) return typed;
-  }
-  // Parsed once for the whole column.
-  const type = read === 'json' ? typeNodeOf(column) : undefined;
-  return rows.map((row) => readValue(row[key], read, type));
-}
-
-/** The error for a rowid no row of the table has. */
-function rowNotFound(rowId: number | bigint): QueryError {
-  return new QueryError(`No row has rowId ${String(rowId)}`, {
-    code: 'INVALID_ROWID',
-    details: { rowId },
-  });
-}

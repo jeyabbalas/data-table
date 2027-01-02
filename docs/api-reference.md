@@ -788,7 +788,7 @@ interface GetColumnValuesOptions {
 }
 ```
 
-Returns the named column's values in `__rowid__` order for `scope: 'all'` and `'filtered'`, and in the sorted, filtered view's order for `scope: 'selected'`. Every value is exact (`src/core/Actions.ts`, `getColumnValues`). The return type narrows by data type:
+Returns the named column's values in `__rowid__` order for `scope: 'all'` and `'filtered'`, and in the sorted, filtered view's order for `scope: 'selected'`. Every value is exact (`src/core/columnValues.ts`). The return type narrows by data type:
 
 | Column                                                                      | Returned as                                                                                                                                                                                                                       |
 | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

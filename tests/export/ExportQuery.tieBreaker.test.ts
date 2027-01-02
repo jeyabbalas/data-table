@@ -22,7 +22,7 @@
  * deterministic. A Parquet export leaves the `ORDER BY` out where the rows
  * are stored in that order: `ParquetExport.order.duckdb.test.ts` reads its
  * files back. Mirrors the idiom used in `Actions.getColumnValues`
- * (Actions.ts:1769) and the loader's table-recreation paths.
+ * (core/columnValues.ts) and the loader's table-recreation paths.
  *
  * Every sort key is qualified with the table (`"t"."name"`): CSV and JSON
  * exports read nested columns as JSON text under their own names, and an

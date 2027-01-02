@@ -120,11 +120,20 @@ themselves.
 Direct signal writes are discouraged — the public API routes through
 [`StateActions`](../../src/core/Actions.ts). Why:
 
-1. **Undo snapshots.** Each method starts by calling `captureForUndo()` so every mutation pushes a snapshot onto the history stack.
+1. **Undo snapshots.** An action has the state recorded before it changes it, so that an undo can bring it back (see [Undo/redo](#undoredo-undomanager)).
 2. **Cross-coordinated writes.** Some actions touch multiple signals; doing them outside a `batch` would fire multiple events.
 3. **Derived-column reconciliation.** Async actions like `addDerivedColumn` need to talk to DuckDB and update the VIEW before the state changes become visible.
 
 The guideline: **read through `state`, write through `actions`**.
+
+Three parts of `StateActions` are files of their own. Two of them change
+nothing: [`columnValues.ts`](../../src/core/columnValues.ts) reads the values
+that `getColumnValues()` and `getCellValue()` return, and
+[`columnArrangement.ts`](../../src/core/columnArrangement.ts) works out which
+columns are visible, in what order and which of them pinned once one is hidden,
+shown, moved, pinned, renamed or removed. The third,
+[`UndoRecorder`](../../src/core/UndoRecorder.ts), says which changes get an undo
+entry.
 
 ## Worker bridge: `WorkerBridge`
 
@@ -571,9 +580,12 @@ See the [session persistence guide](../guides/session-persistence.md).
 and `redo`). `captureSnapshot(state)` grabs every persistable field into a
 plain object; `applySnapshot(state, snap)` writes them back in one batch.
 
-Every `StateActions` method calls `captureForUndo()` at its top to push
-the pre-mutation state. `actions.undo()` pops the undo stack, pushes the
-current state onto the redo stack, and applies the popped snapshot.
+[`UndoRecorder`](../../src/core/UndoRecorder.ts) decides what goes on them. An
+action calls its `record()` before an edit, to push the state as it was. A
+column-layout gesture, such as a resize, is one entry however many changes it
+makes, and what listeners change in reaction to a pin, a preset or an undo has
+no entry of its own. `actions.undo()` pops the undo stack, pushes the current
+state onto the redo stack, and applies the popped snapshot.
 
 Derived-column changes add a wrinkle: the VIEW must be rebuilt before the
 snapshot's `visibleColumns` apply. `undo()` and `redo()` are `async`
@@ -735,7 +747,7 @@ User drags a histogram brush:
    - Every visualization's `updateFilters(newFilters)` → re-runs its fetch query with the new WHERE, after any such change has settled → re-renders
    - `AutoSave` → debounce → save snapshot to IDB
    - `filterChange` event, once that count has set `filteredRows` (not waiting for the charts) → notifies the facade → runs host-app handlers
-   - `UndoManager` (via `captureForUndo()` _before_ the set) → records undoable snapshot
+   - `UndoManager` (via `UndoRecorder.record()` _before_ the set) → records undoable snapshot
 
 Every step is either a signal notification (main thread, synchronous) or a
 DuckDB query (worker thread, Promise). No global state, no hidden

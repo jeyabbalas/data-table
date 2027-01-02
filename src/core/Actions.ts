@@ -29,6 +29,7 @@ import {
   isAnnotationSeverity,
 } from '../filters/annotatedFilters';
 import {
+  derivedTypeChanged,
   filtersOfMissingColumns,
   findBrokenFilters,
   withoutBroken,
@@ -93,14 +94,9 @@ import type {
   ColumnHeaderTooltipContent,
 } from './types';
 import { ROWID_COLUMN } from './types';
-import {
-  captureSnapshot,
-  applySnapshot,
-  derivedColumnsEqual,
-  rebaseSnapshot,
-  snapshotsEqual,
-} from './UndoManager';
+import { captureSnapshot, applySnapshot, derivedColumnsEqual } from './UndoManager';
 import type { StateSnapshot, UndoManager } from './UndoManager';
+import { UndoRecorder } from './UndoRecorder';
 
 /** Shared empty "after" list for clearFilters' removal notification. */
 const EMPTY_FILTERS: readonly Filter[] = [];
@@ -373,16 +369,10 @@ export class StateActions {
   private loader: DataLoader;
   private lastSelectedIndex: number | null = null;
   private undoManager: UndoManager | undefined;
-  private suppressUndoCapture = false;
-  /**
-   * The undo entries of the edits made while an undo, a redo or a reset waits
-   * for DuckDB, `null` while none does; see {@link landStep}.
-   */
-  private editsMeanwhile: StateSnapshot[] | null = null;
+  /** Says which changes of the state get an undo entry. */
+  private recorder: UndoRecorder;
   /** An undo or redo is waiting for its turn or running; another is dropped. */
   private undoRedoInProgress = false;
-  private layoutGestureSnapshot: StateSnapshot | null = null;
-  private layoutGestureActive = false;
   private onFilterRemoveCallback?: ((column: string) => void) | undefined;
   private onDerivedChangeCallback?:
     | ((payload: {
@@ -453,6 +443,7 @@ export class StateActions {
     this.bridge = bridge;
     this.loader = new DataLoader(bridge);
     this.undoManager = undoManager;
+    this.recorder = new UndoRecorder(state, undoManager, () => this.openLoads > 0);
     attachCacheInvalidation(bridge, state);
   }
 
@@ -764,102 +755,6 @@ export class StateActions {
   // =========================================
 
   /**
-   * Capture state snapshot before a mutation, if undo is enabled. Not in a
-   * column-layout gesture, which is one entry, pushed as it ends.
-   */
-  private captureForUndo(): void {
-    if (!this.undoManager || this.suppressUndoCapture || this.layoutGestureActive) return;
-    this.pushUndoEntry(captureSnapshot(this.state));
-  }
-
-  /**
-   * Push the undo entry of an edit. Not while a load is under way: the entry
-   * would hold the data it replaces, or the empty table before the new data,
-   * and undoing it would blank the grid. While an undo, a redo or a reset
-   * waits for DuckDB, the entry waits for the step to land.
-   */
-  private pushUndoEntry(snapshot: StateSnapshot): void {
-    if (this.openLoads > 0) return;
-    if (this.editsMeanwhile) this.editsMeanwhile.push(snapshot);
-    else this.undoManager?.push(snapshot);
-  }
-
-  /** Run `work`, whose changes to the state push no undo entries. */
-  private withoutUndoCapture<T>(work: () => T): T {
-    const suppressed = this.suppressUndoCapture;
-    this.suppressUndoCapture = true;
-    try {
-      return work();
-    } finally {
-      this.suppressUndoCapture = suppressed;
-    }
-  }
-
-  /**
-   * The state an undo, a redo or a reset starts from. With a column-layout
-   * gesture open, that is the state the gesture opened on: what it has
-   * changed so far is an edit with no undo entry yet, which the step keeps.
-   */
-  private stepStart(): StateSnapshot {
-    const current = captureSnapshot(this.state);
-    const gesture = this.layoutGestureSnapshot;
-    return gesture && derivedColumnsEqual(gesture.derivedColumns, current.derivedColumns)
-      ? gesture
-      : current;
-  }
-
-  /**
-   * Land an undo, a redo or a reset once DuckDB has rebuilt the derived
-   * columns: write its state with `apply`, in one batch with the edits made
-   * since `from`, its {@link stepStart}. Those are made to the new state
-   * instead (see `rebaseSnapshot`), each with its undo entry, after the step:
-   * the next undo takes the last of them back, and not the step. One that
-   * changes nothing there, such as a filter on a derived column the step
-   * removes, leaves no entry.
-   *
-   * @param typesBefore - The schema at `from`.
-   * @param beforeEntries - Run before those entries are pushed.
-   */
-  private landStep(
-    from: StateSnapshot,
-    typesBefore: readonly ColumnSchema[],
-    apply: () => void,
-    beforeEntries?: () => void,
-  ): void {
-    const entries = this.editsMeanwhile ?? [];
-    this.editsMeanwhile = null;
-    // The step has set the derived columns already, and no edit does.
-    const now = { ...captureSnapshot(this.state), derivedColumns: from.derivedColumns };
-    this.withoutUndoCapture(() =>
-      batch(() => {
-        apply();
-        const gesture = this.layoutGestureSnapshot;
-        if (entries.length === 0 && !gesture && snapshotsEqual(now, from)) return;
-        const onto = captureSnapshot(this.state);
-        const types = new Map(this.state.schema.get().map((column) => [column.name, column]));
-        const retyped = new Set<string>();
-        for (const column of typesBefore) {
-          const after = types.get(column.name);
-          if (after && derivedTypeChanged(column, after)) retyped.add(column.name);
-        }
-        const rebase = (edited: StateSnapshot) => {
-          const rebased = rebaseSnapshot(edited, from, onto, retyped);
-          return { ...rebased, filters: numbersThatFit(rebased.filters, this.state.schema.get()) };
-        };
-        if (gesture) this.layoutGestureSnapshot = rebase(gesture);
-        applySnapshot(this.state, rebase(now));
-        entries.splice(0, entries.length, ...entries.map(rebase));
-      }),
-    );
-    beforeEntries?.();
-    if (entries.length === 0) return;
-    const landed = captureSnapshot(this.state);
-    entries.forEach((entry, i) => {
-      if (!snapshotsEqual(entry, entries[i + 1] ?? landed)) this.undoManager?.push(entry);
-    });
-  }
-
-  /**
    * Set a callback invoked once for each column that loses its filter.
    * Use this to clear state that tracks a filter but does not live in the
    * signals — a chart's brush or bar selection, most obviously.
@@ -1001,12 +896,12 @@ export class StateActions {
 
       const prevDerived = this.state.derivedColumns.get();
       const prevSchema = this.state.schema.get();
-      const current = this.stepStart();
+      const current = this.recorder.stepStart();
       const snapshot = step === 'undo' ? undoManager.undo(current) : undoManager.redo(current);
       if (!snapshot) return false;
 
       const derivedChanged = !derivedColumnsEqual(prevDerived, snapshot.derivedColumns);
-      this.editsMeanwhile = [];
+      this.recorder.holdEntries();
 
       // Reconcile DuckDB state BEFORE applying snapshot signals.
       // This ensures VIEW exists before visibleColumns/columnOrder reference derived cols.
@@ -1029,7 +924,7 @@ export class StateActions {
       const prevFilters = this.state.filters.get();
       let dropped: DroppedFilter[] = [];
       batch(() => {
-        this.landStep(current, prevSchema, () => {
+        this.recorder.landStep(current, prevSchema, () => {
           applySnapshot(this.state, snapshot);
           if (derivedChanged) {
             const baseTable = this.state.baseTableName.get();
@@ -1047,7 +942,7 @@ export class StateActions {
         dropped = this.dropBroken(broken);
       });
 
-      this.withoutUndoCapture(() =>
+      this.recorder.unrecorded(() =>
         this.notifyRemovedFilters(prevFilters, this.state.filters.get()),
       );
       this.reportSkippedColumns(skipped);
@@ -1056,7 +951,7 @@ export class StateActions {
     } finally {
       // Cleared as the step ends, not a microtask later: a second undo called
       // right after one that restored no derived column goes ahead at once.
-      this.editsMeanwhile = null;
+      this.recorder.releaseEntries();
       this.undoRedoInProgress = false;
       this.endTurn(turn);
     }
@@ -1089,10 +984,7 @@ export class StateActions {
    */
   beginColumnLayoutChange(): void {
     this.throwIfDestroyed('beginColumnLayoutChange');
-    if (this.layoutGestureActive) return;
-    // In a load there is no state to go back to: see `loadDataInTurn`.
-    this.layoutGestureSnapshot = this.openLoads > 0 ? null : captureSnapshot(this.state);
-    this.layoutGestureActive = true;
+    this.recorder.beginGesture();
   }
 
   /**
@@ -1108,12 +1000,7 @@ export class StateActions {
    */
   endColumnLayoutChange(): void {
     this.throwIfDestroyed('endColumnLayoutChange');
-    const snapshot = this.layoutGestureSnapshot;
-    this.layoutGestureSnapshot = null;
-    this.layoutGestureActive = false;
-    if (!this.undoManager || !snapshot) return;
-    if (snapshotsEqual(snapshot, captureSnapshot(this.state))) return;
-    this.pushUndoEntry(snapshot);
+    this.recorder.endGesture();
   }
 
   /**
@@ -1127,11 +1014,7 @@ export class StateActions {
    */
   cancelColumnLayoutChange(): void {
     this.throwIfDestroyed('cancelColumnLayoutChange');
-    const snapshot = this.layoutGestureSnapshot;
-    this.layoutGestureSnapshot = null;
-    this.layoutGestureActive = false;
-    if (!snapshot) return;
-    applySnapshot(this.state, snapshot);
+    this.recorder.cancelGesture();
   }
 
   /**
@@ -1193,9 +1076,9 @@ export class StateActions {
       const initialSnapshot = this.initialSnapshot;
       if (epoch !== this.loadEpoch || !initialSnapshot) return false;
       const prevSchema = this.state.schema.get();
-      const current = this.stepStart();
+      const current = this.recorder.stepStart();
       const hadDerived = current.derivedColumns.length > 0;
-      this.editsMeanwhile = [];
+      this.recorder.holdEntries();
 
       // Destroy derived columns BEFORE batch (async DuckDB operation)
       const manager = this.derivedManager;
@@ -1240,7 +1123,7 @@ export class StateActions {
       };
       let dropped: DroppedFilter[] = [];
       batch(() => {
-        this.landStep(current, prevSchema, apply, () => this.undoManager?.clear());
+        this.recorder.landStep(current, prevSchema, apply, () => this.undoManager?.clear());
         dropped = this.dropBroken(broken);
 
         // Reset filteredRows when the state has no filters
@@ -1249,7 +1132,7 @@ export class StateActions {
         }
       });
 
-      this.withoutUndoCapture(() => {
+      this.recorder.unrecorded(() => {
         this.notifyRemovedFilters(prevFilters, this.state.filters.get());
         if (hadDerived) this.emitDerivedChange('updated');
       });
@@ -1257,7 +1140,7 @@ export class StateActions {
 
       return true;
     } finally {
-      this.editsMeanwhile = null;
+      this.recorder.releaseEntries();
       this.endTurn(turn);
     }
   }
@@ -1354,8 +1237,7 @@ export class StateActions {
       const hadDerived = this.state.derivedColumns.get().length > 0;
       resetTableState(this.state);
       this.lastSelectedIndex = null;
-      this.undoManager?.clear();
-      this.layoutGestureSnapshot = null;
+      this.recorder.clear();
       this.initialSnapshot = null;
       this.onDataClearedCallback?.('clear');
       const manager = this.derivedManager;
@@ -1488,18 +1370,14 @@ export class StateActions {
     // columns' VIEW and helper tables, which are dropped only once a load
     // has landed.
     const restoreState = captureTableState(this.state);
-    const undoStacks = this.undoManager?.getStacks();
+    const restoreUndo = this.recorder.capture();
     // Where a Shift-click range starts: a row of the data this replaces. It
     // goes with the selection, and comes back with it below.
     const anchor = this.lastSelectedIndex;
-    // The state a column-layout gesture opened on is of that data too: the
-    // rest of the gesture has no undo entry, nor anything to go back to.
-    const gesture = this.layoutGestureSnapshot;
     // Reset state for new data
     resetTableState(this.state);
     this.lastSelectedIndex = null;
-    this.layoutGestureSnapshot = null;
-    this.undoManager?.clear();
+    this.recorder.clear();
 
     // Load data - schema is included in the result (no more blocking queries!)
     let result: Awaited<ReturnType<DataLoader['load']>>;
@@ -1514,8 +1392,7 @@ export class StateActions {
         // destroy() drops it either way.
         restoreState();
         this.lastSelectedIndex = anchor;
-        if (this.layoutGestureActive) this.layoutGestureSnapshot = gesture;
-        if (undoStacks) this.undoManager?.loadStacks(undoStacks.undoStack, undoStacks.redoStack);
+        restoreUndo();
       } else {
         if (replaced && replacedInPlace) this.onBaseTableReplacedCallback?.(replaced);
         if (!this.destroyed) this.onDataClearedCallback?.('load');
@@ -1802,7 +1679,7 @@ export class StateActions {
   addFilter(filter: Filter): void {
     this.throwIfDestroyed('addFilter');
     if (filter.type === 'annotated') filter = this.ownAnnotatedFilter(filter);
-    this.captureForUndo();
+    this.recorder.record();
     const current = this.state.filters.get();
     const existingIndex = current.findIndex((f) => f.column === filter.column);
 
@@ -1835,7 +1712,7 @@ export class StateActions {
       type ? !(f.column === column && f.type === type) : f.column !== column,
     );
     if (after.length === before.length) return;
-    this.captureForUndo();
+    this.recorder.record();
     this.state.filters.set(after);
     this.notifyRemovedFilters(before, after);
   }
@@ -1852,7 +1729,7 @@ export class StateActions {
     this.throwIfDestroyed('clearFilters');
     const before = this.state.filters.get();
     if (before.length > 0) {
-      this.captureForUndo();
+      this.recorder.record();
       this.state.filters.set([]);
     }
     this.state.filteredRows.set(this.state.totalRows.get());
@@ -1903,7 +1780,7 @@ export class StateActions {
       const names = new Set(schema.map((column) => columnNameKey(column.name)));
       sorts = sortColumns?.filter((sort) => names.has(columnNameKey(sort.column)));
     }
-    this.captureForUndo();
+    this.recorder.record();
     // Asked for before the filters are set, so that the reads they start wait.
     const testable = loaded.some((filter) => filter.type !== 'annotated');
     if (testable && schema.length > 0 && this.openLoads === 0) {
@@ -1911,7 +1788,7 @@ export class StateActions {
     } else {
       this.reportDroppedFilters(missing);
     }
-    this.withoutUndoCapture(() =>
+    this.recorder.unrecorded(() =>
       batch(() => {
         this.state.filters.set(loaded);
         if (sorts) {
@@ -2128,7 +2005,7 @@ export class StateActions {
       label,
       id,
     };
-    this.captureForUndo();
+    this.recorder.record();
     const current = this.state.filters.get();
     this.state.filters.set([...current, filter]);
     return id;
@@ -2150,7 +2027,7 @@ export class StateActions {
     const current = this.state.filters.get();
     const index = current.findIndex((f) => f.column === syntheticKey);
     if (index < 0) return;
-    this.captureForUndo();
+    this.recorder.record();
     const updated = [...current];
     updated[index] = {
       type: 'raw-sql',
@@ -2252,7 +2129,7 @@ export class StateActions {
    */
   setSort(columns: SortColumn[]): void {
     this.throwIfDestroyed('setSort');
-    this.captureForUndo();
+    this.recorder.record();
     this.state.sortColumns.set(columns);
   }
 
@@ -2263,7 +2140,7 @@ export class StateActions {
    */
   toggleSort(column: string): void {
     this.throwIfDestroyed('toggleSort');
-    this.captureForUndo();
+    this.recorder.record();
     const current = this.state.sortColumns.get();
     const existing = current.find((s) => s.column === column);
 
@@ -2286,7 +2163,7 @@ export class StateActions {
    */
   addToSort(column: string): void {
     this.throwIfDestroyed('addToSort');
-    this.captureForUndo();
+    this.recorder.record();
     const current = this.state.sortColumns.get();
     const existingIndex = current.findIndex((s) => s.column === column);
 
@@ -2313,7 +2190,7 @@ export class StateActions {
    */
   clearSort(): void {
     this.throwIfDestroyed('clearSort');
-    this.captureForUndo();
+    this.recorder.record();
     this.state.sortColumns.set([]);
   }
 
@@ -2364,7 +2241,7 @@ export class StateActions {
     const next = withHidden(this.arrangement(), columns);
     if (!next) return;
 
-    this.captureForUndo();
+    this.recorder.record();
     this.state.hiddenColumnInfo.set(next.hidden);
     this.state.visibleColumns.set(next.visible);
   }
@@ -2391,7 +2268,7 @@ export class StateActions {
     const next = withShown(this.arrangement(), columns);
     if (!next) return;
 
-    this.captureForUndo();
+    this.recorder.record();
     batch(() => {
       this.state.visibleColumns.set(next.visible);
       this.state.columnOrder.set(next.order);
@@ -2404,7 +2281,7 @@ export class StateActions {
    */
   showAllColumns(): void {
     this.throwIfDestroyed('showAllColumns');
-    this.captureForUndo();
+    this.recorder.record();
     const order = this.state.columnOrder.get();
     this.state.visibleColumns.set([...order]);
     this.state.hiddenColumnInfo.set(new Map());
@@ -2425,7 +2302,7 @@ export class StateActions {
    */
   setColumnOrder(columns: string[]): void {
     this.throwIfDestroyed('setColumnOrder');
-    this.captureForUndo();
+    this.recorder.record();
     const next = withOrder(this.arrangement(), columns);
     batch(() => this.setOrder(next));
   }
@@ -2457,12 +2334,12 @@ export class StateActions {
     // is only unpinned.
     if (!this.state.columnOrder.get().includes(column)) {
       if (!pinned.includes(column)) return;
-      this.captureForUndo();
+      this.recorder.record();
       this.state.pinnedColumns.set(pinned.filter((c) => c !== column));
       return;
     }
 
-    this.captureForUndo();
+    this.recorder.record();
 
     // Batched so subscribers see the pinned set and the order that goes with
     // it together: notified one write at a time, the `pinnedColumns`
@@ -2470,7 +2347,7 @@ export class StateActions {
     // pinned block. What they change in reaction is part of the pin, with no
     // undo entry of its own.
     const next = withPinToggled(this.arrangement(), column);
-    this.withoutUndoCapture(() => batch(() => this.setOrder(next)));
+    this.recorder.unrecorded(() => batch(() => this.setOrder(next)));
   }
 
   /**
@@ -2488,7 +2365,7 @@ export class StateActions {
    */
   resetColumnWidth(column: string): void {
     this.throwIfDestroyed('resetColumnWidth');
-    this.captureForUndo();
+    this.recorder.record();
     const widths = new Map(this.state.columnWidths.get());
     widths.delete(column);
     this.state.columnWidths.set(widths);
@@ -2654,7 +2531,7 @@ export class StateActions {
 
     // What a listener changes in reaction is part of the step, with no undo
     // entry of its own, which would leave nothing to redo.
-    this.withoutUndoCapture(() => {
+    this.recorder.unrecorded(() => {
       // Update schema: old derived entries out, restored ones in
       this.state.schema.set([
         ...this.state.schema.get().filter((c) => !c.isDerived),
@@ -2730,7 +2607,7 @@ export class StateActions {
    * their columns, where nothing else calls it.
    */
   private tellDroppedFilters(dropped: DroppedFilter[]): void {
-    this.withoutUndoCapture(() =>
+    this.recorder.unrecorded(() =>
       this.notifyRemovedFilters(
         dropped.map(({ filter }) => filter),
         this.state.filters.get(),
@@ -2746,18 +2623,6 @@ export class StateActions {
         code: 'DERIVED_COLUMN_NOT_RESTORED',
         details: { column, reason: message, code },
       });
-    }
-  }
-
-  /**
-   * Push the state a derived-column change is about to update, once its
-   * DuckDB work has succeeded. Captured then rather than when the change was
-   * asked for: an edit made meanwhile, such as a filter added while a vector
-   * add ran, has an undo entry of its own, and undoing the change keeps it.
-   */
-  private pushDerivedUndo(): void {
-    if (this.undoManager && !this.suppressUndoCapture) {
-      this.undoManager.push(captureSnapshot(this.state));
     }
   }
 
@@ -2833,7 +2698,7 @@ export class StateActions {
       // Push to undo stack AFTER DuckDB success, BEFORE state mutation: the
       // one entry for the whole add, whose undo takes the column out of the
       // order and the visible columns too.
-      this.pushDerivedUndo();
+      this.recorder.recordDerivedChange();
 
       // Placed by the order as it is now, after the await: a column hidden,
       // moved or pinned meanwhile counts.
@@ -3109,7 +2974,7 @@ export class StateActions {
       if (epoch !== this.loadEpoch) return { success: false, error: SUPERSEDED };
 
       // Push to undo stack AFTER DuckDB success, BEFORE state mutation
-      this.pushDerivedUndo();
+      this.recorder.recordDerivedChange();
 
       const newSchemaEntry: ColumnSchema = {
         name: def.name,
@@ -3298,7 +3163,7 @@ export class StateActions {
     if (epoch !== this.loadEpoch) return { success: false, error: supersededError(name) };
 
     // Push to undo stack AFTER DuckDB success, BEFORE state mutation.
-    this.pushDerivedUndo();
+    this.recorder.recordDerivedChange();
 
     const newSchemaEntry: ColumnSchema = {
       name: newDef.name,
@@ -3399,7 +3264,7 @@ export class StateActions {
     if (epoch !== this.loadEpoch) throw supersededError(name);
 
     // Push to undo stack AFTER DuckDB success, BEFORE state mutation
-    this.pushDerivedUndo();
+    this.recorder.recordDerivedChange();
     let dropped: DroppedFilter[] = [];
 
     batch(() => {
@@ -3994,33 +3859,6 @@ function newColumnNameError(name: string, others: readonly string[]): string | n
   return taken === name
     ? `Column name "${name}" already exists`
     : `Column name "${name}" already exists as "${taken}" (column names ignore letter case)`;
-}
-
-/**
- * Whether a derived column's new definition changed its type, so that the
- * filters on it no longer fit, and are dropped.
- *
- * DuckDB casts a filter's values to the column's type, so a filter is kept
- * only when that type, the DuckDB type, is the same, and not merely the
- * library's: a VARCHAR made JSON casts a value-count filter's `'active'` to
- * JSON, and every query that filters fails (`Malformed JSON`); a cast to
- * BIT, BIGNUM or GEOMETRY fails as well. A FLOAT compares `0.30000001`
- * equal to `0.3`, where a DOUBLE does not; a STRUCT made a LIST, two
- * `'nested'` types, has another shape. Integers and DECIMALs are the
- * exception: DuckDB compares a number with an integer of any width, or a
- * DECIMAL of any precision and scale, by its value (`5::TINYINT = 5.4` is
- * false, as `5::BIGINT = 5.4` is), and the filters the filter panel and the
- * charts make on them hold numbers. So an INTEGER made BIGINT keeps its
- * filters. The panel holds a number with more digits than a JavaScript
- * number keeps as text, which `numbersThatFit` makes fit the new type.
- */
-function derivedTypeChanged(
-  before: ColumnSchema,
-  after: Pick<ColumnSchema, 'type' | 'originalType'>,
-): boolean {
-  if (before.type !== after.type) return true;
-  if (before.type === 'integer' || before.type === 'decimal') return false;
-  return before.originalType !== after.originalType;
 }
 
 /**

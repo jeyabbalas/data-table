@@ -249,6 +249,16 @@ describe.each(KINDS)('the %s chart', (kind) => {
     expect(charted.bridge.sent).toHaveLength(sent);
   });
 
+  it('reads it once when a filter changes before the first bars are there', async () => {
+    let release!: () => void;
+    const charted = build([FIRST_50], (held) => (release = held.hold()));
+    const update = charted.chart.updateFilters([FIRST_120]);
+    release();
+    await update;
+    expect(charted.bridge.unfiltered).toBe(1);
+    expect([charted.values, charted.behind]).toEqual([108, 180]);
+  });
+
   it('starts anew when asked to fetch: no brush, and no bar selected', async () => {
     const charted = await draw();
     charted.chart.setSelectionState({ selectedBin: 1, selectedNull: false });

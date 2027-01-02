@@ -9,7 +9,6 @@
  */
 
 import { isTimeWithTimeZone } from '../../core/duckdbType';
-import { DataTableError, QueryError } from '../../core/errors';
 import type { ColumnSchema, Filter } from '../../core/types';
 import type { RangeFilter } from '../../filters/FilterTypes';
 import type { TimeColumnStats } from '../../statistics/ColumnStatsTypes';
@@ -22,6 +21,7 @@ import {
 } from './DateFormatters';
 import { barsInRange } from './rangeBars';
 import { SharedHistogramBase, FONTS, PADDING, LAYOUT } from './SharedHistogramBase';
+import type { Foreground, TypeStats } from './SharedHistogramBase';
 import {
   fetchTimeHistogramData,
   secondsToTimeString,
@@ -32,8 +32,8 @@ import {
 } from './TimeHistogramData';
 import type { TimeHistogramData } from './TimeHistogramData';
 
-/** The smallest and largest time of some rows, or nulls when there is none. */
-type ValueRange = Pick<TimeHistogramData, 'minSeconds' | 'maxSeconds'>;
+/** The stats of some rows: their smallest and largest time, or nulls when there is none. */
+type TimeStats = Awaited<ReturnType<typeof fetchTimeStats>>;
 
 // =========================================
 // TimeHistogram Class
@@ -45,13 +45,6 @@ type ValueRange = Pick<TimeHistogramData, 'minSeconds' | 'maxSeconds'>;
  * crossfilter contract as {@link Histogram}.
  */
 export class TimeHistogram extends SharedHistogramBase<TimeHistogramData> {
-  /** Cached initial (unfiltered) data for ghost background */
-  private initialData: TimeHistogramData | null = null;
-  /** The bridge's `dataVersion` as `initialData` was asked for */
-  private initialDataVersion: number | undefined;
-  /** In-flight promise for initial data fetch (prevents duplicate concurrent fetches) */
-  private initialDataPromise: Promise<void> | null = null;
-
   constructor(container: HTMLElement, column: ColumnSchema, options: VisualizationOptions) {
     super(container, column, options);
   }
@@ -60,214 +53,51 @@ export class TimeHistogram extends SharedHistogramBase<TimeHistogramData> {
   // Data Fetching
   // =========================================
 
-  /**
-   * Ensure initialData is cached (unfiltered fetch).
-   * Deduplicates concurrent calls.
-   */
-  private async ensureInitialData(seq: number): Promise<boolean> {
-    if (this.initialData) return true;
-
-    if (!this.initialDataPromise) {
-      const maxBins = this.options.maxBins ?? 15;
-      const { tableName, bridge } = this.options;
-      const version = bridge.dataVersion;
-      const { name: col, originalType } = this.column;
-
-      this.initialDataPromise = fetchTimeHistogramData(
-        tableName,
-        col,
-        [],
-        bridge,
-        maxBins,
-        originalType,
-      )
-        .then((data) => {
-          this.initialData = data;
-          this.initialDataVersion = version;
-        })
-        .finally(() => {
-          this.initialDataPromise = null;
-        });
-    }
-
-    await this.initialDataPromise;
-    if (seq !== this.fetchSequence || this.destroyed) return false;
-
-    return true;
+  /** @internal */
+  protected fetchBars(filters: Filter[]): Promise<TimeHistogramData> {
+    const { tableName, bridge, maxBins } = this.options;
+    const { name: col, originalType } = this.column;
+    return fetchTimeHistogramData(tableName, col, filters, bridge, maxBins ?? 15, originalType);
   }
 
-  /**
-   * Fetch foreground data aligned to the cached initialData bin structure.
-   *
-   * `rows` is the range of the rows that pass the filters, for the stats:
-   * `data` keeps the unfiltered range, which the axis is drawn from.
-   */
-  private async fetchAlignedForeground(
+  /** @internal */
+  protected async fetchAlignedForeground(
+    unfiltered: TimeHistogramData,
     filters: Filter[],
-    seq: number,
-  ): Promise<{ data: TimeHistogramData; rows?: ValueRange } | null> {
-    const initial = this.initialData!;
+  ): Promise<Foreground<TimeHistogramData>> {
     const { tableName, bridge } = this.options;
     const { name: col, originalType } = this.column;
+    const { bins: bars, minSeconds, maxSeconds, isNumericBinning } = unfiltered;
 
-    if (initial.bins.length === 0) {
-      const maxBins = this.options.maxBins ?? 15;
-      return {
-        data: await fetchTimeHistogramData(tableName, col, filters, bridge, maxBins, originalType),
-      };
-    }
+    const [bins, rows] = await Promise.all([
+      isNumericBinning && minSeconds !== null && maxSeconds !== null
+        ? fetchTimeNumericBins(
+            tableName,
+            col,
+            bars.length,
+            minSeconds,
+            maxSeconds,
+            filters,
+            bridge,
+            originalType,
+          )
+        : fetchTimeHistogramBins(tableName, col, bars, filters, bridge, originalType),
+      fetchTimeStats(tableName, col, filters, bridge, originalType),
+    ]);
 
-    if (initial.isNumericBinning && initial.minSeconds !== null && initial.maxSeconds !== null) {
-      const [fgBins, fgStats] = await Promise.all([
-        fetchTimeNumericBins(
-          tableName,
-          col,
-          initial.bins.length,
-          initial.minSeconds,
-          initial.maxSeconds,
-          filters,
-          bridge,
-          originalType,
-        ),
-        fetchTimeStats(tableName, col, filters, bridge, originalType),
-      ]);
-      if (seq !== this.fetchSequence || this.destroyed) return null;
-
-      return {
-        data: {
-          bins: fgBins,
-          nullCount: fgStats.nullCount,
-          minSeconds: initial.minSeconds,
-          maxSeconds: initial.maxSeconds,
-          total: fgStats.count + fgStats.nullCount,
-          interval: initial.interval,
-          isSingleValue: initial.isSingleValue,
-          isNumericBinning: true,
-        },
-        rows: fgStats,
-      };
-    } else {
-      const [fgBins, fgStats] = await Promise.all([
-        fetchTimeHistogramBins(tableName, col, initial.bins, filters, bridge, originalType),
-        fetchTimeStats(tableName, col, filters, bridge, originalType),
-      ]);
-      if (seq !== this.fetchSequence || this.destroyed) return null;
-
-      return {
-        data: {
-          bins: fgBins,
-          nullCount: fgStats.nullCount,
-          minSeconds: initial.minSeconds,
-          maxSeconds: initial.maxSeconds,
-          total: fgStats.count + fgStats.nullCount,
-          interval: initial.interval,
-          step: initial.step,
-          isSingleValue: initial.isSingleValue,
-          isNumericBinning: false,
-        },
-        rows: fgStats,
-      };
-    }
-  }
-
-  /**
-   * Fetch time histogram data from DuckDB.
-   *
-   * Two-branch crossfilter pattern:
-   * A) No filters: simple fetch, cache as initialData
-   * B) Any filter active: ghost = initialData, foreground = allFilters
-   */
-  async fetchData(): Promise<void> {
-    if (this.destroyed) return;
-
-    const seq = ++this.fetchSequence;
-
-    if (!this.isFilterUpdate) {
-      this.resetBrush();
-      this.selectedBin = null;
-      this.selectedNull = false;
-    }
-
-    try {
-      const allFilters = this.options.filters;
-      const hasAnyFilter = allFilters.length > 0;
-      let rows: ValueRange | undefined;
-
-      if (hasAnyFilter) {
-        // Any filter active → show ghost (initialData) behind filtered foreground
-        if (!(await this.ensureInitialData(seq))) return;
-
-        const foreground = await this.fetchAlignedForeground(allFilters, seq);
-        if (!foreground) return;
-
-        this.backgroundData = this.initialData;
-        this.data = foreground.data;
-        rows = foreground.rows;
-      } else {
-        // Branch A: no filters → draw the unfiltered data held from before
-        // them, or simple fetch, cache initial
-        const maxBins = this.options.maxBins ?? 15;
-        const version = this.options.bridge.dataVersion;
-        const fetched = await (this.heldData(this.initialData, this.initialDataVersion) ??
-          fetchTimeHistogramData(
-            this.options.tableName,
-            this.column.name,
-            allFilters,
-            this.options.bridge,
-            maxBins,
-            this.column.originalType,
-          ));
-        if (seq !== this.fetchSequence || this.destroyed) return;
-        this.data = fetched;
-        this.backgroundData = null;
-        this.initialData = this.data;
-        this.initialDataVersion = version;
-      }
-
-      // Emit column stats for default stats display
-      this.emitDefaultStats(rows);
-
-      // Draw this column's filter, however it was made, and its text
-      this.settleSelection();
-
-      this.render();
-    } catch (error) {
-      if (seq !== this.fetchSequence || this.destroyed) return;
-      const typed =
-        error instanceof DataTableError
-          ? error
-          : new QueryError(error instanceof Error ? error.message : String(error), {
-              code: 'QUERY_RUNTIME',
-              cause: error,
-            });
-      this.options.onError?.(typed, {
-        columnName: this.column.name,
-        stage: 'fetch',
-      });
-      this.showFetchFailed();
-    }
-  }
-
-  /**
-   * Emit computed column stats via onDefaultStatsChange callback, with the
-   * range of the rows that pass the filters, `rows`, which `data` lacks when
-   * its bars are aligned to the unfiltered ones.
-   */
-  private emitDefaultStats(rows?: ValueRange): void {
-    if (!this.data || !this.options.onDefaultStatsChange) return;
-
-    const bgTotal = this.backgroundData?.total ?? null;
-    const { minSeconds, maxSeconds } = rows ?? this.data;
-    const stats: TimeColumnStats = {
-      kind: 'time',
-      totalRows: bgTotal ?? this.data.total,
-      nonNullCount: this.data.total - this.data.nullCount,
-      nullCount: this.data.nullCount,
-      filteredTotalRows: bgTotal !== null ? this.data.total : null,
-      minSeconds,
-      maxSeconds,
+    const { count, nullCount } = rows;
+    return {
+      data: { ...unfiltered, bins, nullCount, total: count + nullCount },
+      stats: this.typeStats(rows),
     };
-    this.options.onDefaultStatsChange(stats);
+  }
+
+  /** @internal */
+  protected typeStats({
+    minSeconds,
+    maxSeconds,
+  }: TimeHistogramData | TimeStats): TypeStats<TimeColumnStats> {
+    return { kind: 'time', minSeconds, maxSeconds };
   }
 
   // =========================================
@@ -423,41 +253,9 @@ export class TimeHistogram extends SharedHistogramBase<TimeHistogramData> {
   // Filter → Visual State Sync (Time-aware)
   // =========================================
 
-  protected override syncVisualStateFromFilter(): void {
-    const ownFilter = this.ownFilter();
-    const data = this.backgroundData ?? this.data;
-
-    if (!ownFilter || !data || data.bins.length === 0) {
-      if (this.brushState.committed) {
-        this.clearBrushStateOnly();
-      }
-      this.selectedBin = null;
-      this.selectedNull = false;
-      return;
-    }
-
-    switch (ownFilter.type) {
-      case 'range':
-        this.drawBrushOver(this.barsOfRange(ownFilter, data));
-        break;
-      case 'null':
-        this.clearBrushStateOnly();
-        this.selectedBin = null;
-        this.selectedNull = true;
-        break;
-      case 'not-null':
-        this.selectedNull = false;
-        this.selectedBin = null;
-        if (data.bins.length > 0) {
-          this.setBrushFromBinRange(0, data.bins.length - 1);
-        }
-        break;
-      default:
-        if (this.brushState.committed) this.clearBrushStateOnly();
-        this.selectedBin = null;
-        this.selectedNull = false;
-        break;
-    }
+  /** @internal */
+  protected barsOfFilter(filter: Filter, data: TimeHistogramData): [number, number] | null {
+    return filter.type === 'range' ? this.barsOfRange(filter, data) : null;
   }
 
   /**

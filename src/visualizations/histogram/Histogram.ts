@@ -30,7 +30,6 @@
  */
 
 import { parseDuckDBType } from '../../core/duckdbType';
-import { DataTableError, QueryError } from '../../core/errors';
 import type { ColumnSchema, Filter } from '../../core/types';
 import type { RangeFilter, SetFilter } from '../../filters/FilterTypes';
 import { compareNumbers } from '../../filters/typedNumbers';
@@ -45,6 +44,7 @@ import {
 import type { ColumnStats, HistogramBin, HistogramData } from './HistogramData';
 import { barsInRange } from './rangeBars';
 import { SharedHistogramBase, FONTS, PADDING, LAYOUT } from './SharedHistogramBase';
+import type { Foreground, TypeStats } from './SharedHistogramBase';
 
 // =========================================
 // Utility Functions (numeric-specific)
@@ -159,9 +159,6 @@ function holdsOneValue(first: HistogramBin, last: HistogramBin): boolean {
   return binBounds(first)[0] === binBounds(last)[1];
 }
 
-/** The smallest and largest value of some rows, or nulls when there is none. */
-type ValueRange = Pick<ColumnStats, 'min' | 'max'>;
-
 // =========================================
 // Histogram Class
 // =========================================
@@ -173,13 +170,6 @@ type ValueRange = Pick<ColumnStats, 'min' | 'max'>;
  * emit a `RangeFilter`; click an empty bin to reset.
  */
 export class Histogram extends SharedHistogramBase<HistogramData> {
-  /** Cached initial (unfiltered) data for ghost background */
-  private initialData: HistogramData | null = null;
-  /** The bridge's `dataVersion` as `initialData` was asked for */
-  private initialDataVersion: number | undefined;
-  /** In-flight promise for initial data fetch (prevents duplicate concurrent fetches) */
-  private initialDataPromise: Promise<void> | null = null;
-
   constructor(container: HTMLElement, column: ColumnSchema, options: VisualizationOptions) {
     super(container, column, options);
   }
@@ -205,238 +195,80 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
     return type.kind === 'scalar' && type.args[1] === '0';
   }
 
-  /**
-   * Ensure initialData is cached (unfiltered fetch).
-   * Returns immediately if already cached. Deduplicates concurrent calls.
-   */
-  private async ensureInitialData(seq: number): Promise<boolean> {
-    if (this.initialData) return true;
-
-    if (!this.initialDataPromise) {
-      const maxBins = this.options.maxBins ?? 15;
-      const { tableName, bridge } = this.options;
-      const version = bridge.dataVersion;
-      const col = this.column.name;
-
-      this.initialDataPromise = fetchHistogramData(
-        tableName,
-        col,
-        maxBins,
-        [],
-        bridge,
-        this.checkFinite,
-        this.wholeNumbers,
-      )
-        .then((data) => {
-          this.initialData = data;
-          this.initialDataVersion = version;
-        })
-        .finally(() => {
-          this.initialDataPromise = null;
-        });
-    }
-
-    await this.initialDataPromise;
-    if (seq !== this.fetchSequence || this.destroyed) return false;
-
-    return true;
+  /** @internal */
+  protected fetchBars(filters: Filter[]): Promise<HistogramData> {
+    const { tableName, bridge, maxBins } = this.options;
+    return fetchHistogramData(
+      tableName,
+      this.column.name,
+      maxBins ?? 15,
+      filters,
+      bridge,
+      this.checkFinite,
+      this.wholeNumbers,
+    );
   }
 
-  /**
-   * Fetch foreground data aligned to the cached initialData bin structure.
-   * Uses the same bin edges/discrete values as initial so bars line up.
-   *
-   * `rows` is the range of the rows that pass the filters, for the stats:
-   * `data` keeps the unfiltered range, which the axis is drawn from.
-   */
-  private async fetchAlignedForeground(
+  /** @internal */
+  protected async fetchAlignedForeground(
+    unfiltered: HistogramData,
     filters: Filter[],
-    seq: number,
-  ): Promise<{ data: HistogramData; rows?: ValueRange } | null> {
-    const initial = this.initialData!;
+  ): Promise<Foreground<HistogramData>> {
     const { tableName, bridge } = this.options;
-    const col = this.column.name;
-    const checkFinite = this.checkFinite;
+    const { name: col } = this.column;
+    const { checkFinite } = this;
+    const { bins: bars, min, max, isDiscrete } = unfiltered;
 
-    // Handle edge cases: no bins in initial data
-    if (initial.bins.length === 0) {
-      const maxBins = this.options.maxBins ?? 15;
-      return {
-        data: await fetchHistogramData(
-          tableName,
-          col,
-          maxBins,
-          filters,
-          bridge,
-          checkFinite,
-          this.wholeNumbers,
-        ),
-      };
-    }
+    const [bins, rows] = await Promise.all([
+      isDiscrete
+        ? fetchDiscreteBins(
+            tableName,
+            col,
+            bars.map((bar) => binBounds(bar)[0]),
+            filters,
+            bridge,
+            checkFinite,
+          )
+        : fetchHistogramBins(
+            tableName,
+            col,
+            min,
+            max,
+            bars.length,
+            filters,
+            bridge,
+            checkFinite,
+            bars,
+          ),
+      fetchColumnStats(tableName, col, filters, bridge, checkFinite),
+    ]);
 
-    if (initial.isDiscrete) {
-      const discreteVals = initial.bins.map((b) => binBounds(b)[0]);
-      const [fgDiscreteBins, fgStats] = await Promise.all([
-        fetchDiscreteBins(tableName, col, discreteVals, filters, bridge, checkFinite),
-        fetchColumnStats(tableName, col, filters, bridge, checkFinite),
-      ]);
-      if (seq !== this.fetchSequence || this.destroyed) return null;
-
-      return {
-        data: {
-          bins: fgDiscreteBins,
-          nullCount: fgStats.nullCount,
-          min: initial.min,
-          max: initial.max,
-          total: fgStats.count + fgStats.nullCount,
-          isSingleValue: initial.isSingleValue,
-          isDiscrete: true,
-          median: fgStats.median,
-          distinctCount: fgStats.distinctCount,
-          nonFiniteCount: fgStats.nonFiniteCount,
-        },
-        rows: fgStats,
-      };
-    } else {
-      const [fgBins, fgStats] = await Promise.all([
-        fetchHistogramBins(
-          tableName,
-          col,
-          initial.min,
-          initial.max,
-          initial.bins.length,
-          filters,
-          bridge,
-          checkFinite,
-          initial.bins,
-        ),
-        fetchColumnStats(tableName, col, filters, bridge, checkFinite),
-      ]);
-      if (seq !== this.fetchSequence || this.destroyed) return null;
-
-      return {
-        data: {
-          bins: fgBins,
-          nullCount: fgStats.nullCount,
-          min: initial.min,
-          max: initial.max,
-          total: fgStats.count + fgStats.nullCount,
-          isSingleValue: initial.isSingleValue,
-          isDiscrete: false,
-          isWholeNumbers: initial.isWholeNumbers,
-          median: fgStats.median,
-          distinctCount: fgStats.distinctCount,
-          nonFiniteCount: fgStats.nonFiniteCount,
-        },
-        rows: fgStats,
-      };
-    }
+    const { count, nullCount, median, distinctCount, nonFiniteCount } = rows;
+    return {
+      data: {
+        ...unfiltered,
+        bins,
+        nullCount,
+        total: count + nullCount,
+        median,
+        distinctCount,
+        nonFiniteCount,
+      },
+      stats: this.typeStats(rows),
+    };
   }
 
-  /**
-   * Fetch histogram data from DuckDB.
-   *
-   * Two-branch crossfilter pattern:
-   * A) No filters: simple fetch, cache as initialData
-   * B) Any filter active: ghost = initialData, foreground = allFilters
-   */
-  async fetchData(): Promise<void> {
-    if (this.destroyed) return;
-
-    const seq = ++this.fetchSequence;
-
-    // Only reset brush/selection on initial load, not on filter updates
-    if (!this.isFilterUpdate) {
-      this.resetBrush();
-      this.selectedBin = null;
-      this.selectedNull = false;
-    }
-
-    try {
-      const allFilters = this.options.filters;
-      const hasAnyFilter = allFilters.length > 0;
-      let rows: ValueRange | undefined;
-
-      if (hasAnyFilter) {
-        // Any filter active → show ghost (initialData) behind filtered foreground
-        if (!(await this.ensureInitialData(seq))) return;
-
-        const foreground = await this.fetchAlignedForeground(allFilters, seq);
-        if (!foreground) return;
-
-        this.backgroundData = this.initialData;
-        this.data = foreground.data;
-        rows = foreground.rows;
-      } else {
-        // Branch A: no filters → draw the unfiltered data held from before
-        // them, or simple fetch, cache initial
-        const maxBins = this.options.maxBins ?? 15;
-        const version = this.options.bridge.dataVersion;
-        const fetched = await (this.heldData(this.initialData, this.initialDataVersion) ??
-          fetchHistogramData(
-            this.options.tableName,
-            this.column.name,
-            maxBins,
-            allFilters,
-            this.options.bridge,
-            this.checkFinite,
-            this.wholeNumbers,
-          ));
-        if (seq !== this.fetchSequence || this.destroyed) return;
-        this.data = fetched;
-        this.backgroundData = null;
-        this.initialData = this.data;
-        this.initialDataVersion = version;
-      }
-
-      // Emit column stats for default stats display
-      this.emitDefaultStats(rows);
-
-      // Draw this column's filter, however it was made, and its text
-      this.settleSelection();
-
-      this.render();
-    } catch (error) {
-      if (seq !== this.fetchSequence || this.destroyed) return; // Stale or torn down — drop
-      const typed =
-        error instanceof DataTableError
-          ? error
-          : new QueryError(error instanceof Error ? error.message : String(error), {
-              code: 'QUERY_RUNTIME',
-              cause: error,
-            });
-      this.options.onError?.(typed, {
-        columnName: this.column.name,
-        stage: 'fetch',
-      });
-      this.showFetchFailed();
-    }
-  }
-
-  /**
-   * Emit computed column stats via onDefaultStatsChange callback.
-   * Uses backgroundData (unfiltered) for totalRows when available, and the
-   * range of the rows that pass the filters, `rows`, which `data` lacks when
-   * its bars are aligned to the unfiltered ones.
-   */
-  private emitDefaultStats(rows?: ValueRange): void {
-    if (!this.data || !this.options.onDefaultStatsChange) return;
-
-    const bgTotal = this.backgroundData?.total ?? null;
-    const { min, max } = rows ?? this.data;
-    const stats: NumericColumnStats = {
+  /** @internal */
+  protected typeStats(rows: HistogramData | ColumnStats): TypeStats<NumericColumnStats> {
+    const { min, max, median, distinctCount, nonFiniteCount = 0 } = rows;
+    return {
       kind: 'numeric',
-      totalRows: bgTotal ?? this.data.total,
-      nonNullCount: this.data.total - this.data.nullCount,
-      nullCount: this.data.nullCount,
-      filteredTotalRows: bgTotal !== null ? this.data.total : null,
       min: min === null || isNaN(min) ? null : min,
       max: max === null || isNaN(max) ? null : max,
-      median: this.data.median,
-      distinctCount: this.data.distinctCount,
-      nonFiniteCount: this.data.nonFiniteCount ?? 0,
+      median,
+      distinctCount,
+      nonFiniteCount,
     };
-    this.options.onDefaultStatsChange(stats);
   }
 
   // =========================================
@@ -571,51 +403,22 @@ export class Histogram extends SharedHistogramBase<HistogramData> {
   // Filter → Visual State Sync (Numeric)
   // =========================================
 
-  protected override syncVisualStateFromFilter(): void {
-    const ownFilter = this.ownFilter();
-    const data = this.backgroundData ?? this.data;
-
-    if (!ownFilter || !data || data.bins.length === 0) {
-      if (this.brushState.committed) {
-        this.clearBrushStateOnly();
-      }
-      this.selectedBin = null;
-      this.selectedNull = false;
-      return;
-    }
-
-    switch (ownFilter.type) {
+  /** @internal */
+  protected barsOfFilter(filter: Filter, data: HistogramData): [number, number] | null {
+    switch (filter.type) {
       case 'range':
-        this.drawBrushOver(barsOfRange(ownFilter, data));
-        break;
+        return barsOfRange(filter, data);
       case 'point': {
         // A value that is no finite number is on no bar, so none stays selected.
-        const value = numberOnAxis(ownFilter.value);
+        const value = numberOnAxis(filter.value);
         const only = { min: value, max: value, maxInclusive: true };
-        this.drawBrushOver(Number.isFinite(Number(value)) ? barsOfRange(only, data) : null);
-        break;
+        return Number.isFinite(Number(value)) ? barsOfRange(only, data) : null;
       }
       case 'set':
         // Discrete histograms emit set filters for multi-bin brush selections
-        this.drawBrushOver(barsOfSet(ownFilter, data));
-        break;
-      case 'null':
-        this.clearBrushStateOnly();
-        this.selectedBin = null;
-        this.selectedNull = true;
-        break;
-      case 'not-null':
-        this.selectedNull = false;
-        this.selectedBin = null;
-        if (data.bins.length > 0) {
-          this.setBrushFromBinRange(0, data.bins.length - 1);
-        }
-        break;
+        return barsOfSet(filter, data);
       default:
-        if (this.brushState.committed) this.clearBrushStateOnly();
-        this.selectedBin = null;
-        this.selectedNull = false;
-        break;
+        return null;
     }
   }
 }

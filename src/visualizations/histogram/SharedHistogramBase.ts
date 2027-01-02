@@ -1,16 +1,22 @@
 /**
  * SharedHistogramBase - Abstract base class for all histogram visualizations
  *
- * Extracts the ~80% of code shared identically across Histogram, DateHistogram,
- * and TimeHistogram. Subclasses implement only:
- * - fetchData() — type-specific data loading
+ * Holds what Histogram, DateHistogram, TimeHistogram and IntervalHistogram
+ * have in common: fetching the bars with and without filters, drawing them,
+ * and the brush and the selection. Subclasses implement only:
+ * - fetchBars(filters) — type-specific bars, laid out for the rows that pass
+ * - fetchAlignedForeground(unfiltered, filters) — those rows in the unfiltered bars
+ * - typeStats(rows) — type-specific part of the stats
+ * - barsOfFilter(filter, data) — the bars a filter of the column selects
  * - drawAxisLabels() — type-specific label formatting
  * - emitBrushFilter() — type-specific filter emission
  * - formatBinRange(binIndex) — type-specific bin range string
  * - formatBrushRange(startIdx, endIdx) — type-specific brush range string
  */
 
+import { DataTableError, QueryError } from '../../core/errors';
 import type { ColumnSchema, Filter } from '../../core/types';
+import type { BaseColumnStats, ColumnStatsData } from '../../statistics/ColumnStatsTypes';
 import { BaseVisualization } from '../BaseVisualization';
 import type { VisualizationOptions } from '../BaseVisualization';
 import { resolveColor, resolveScope } from '../palette';
@@ -127,6 +133,21 @@ export interface BaseHistogramData {
   isSingleValue: boolean;
 }
 
+/** The rows that pass the filters, in the bars of all rows. */
+export interface Foreground<TData> {
+  data: TData;
+  /**
+   * The stats of the rows that pass. Those of `data` would be wrong: its range
+   * is that of all rows, which the axis is drawn from.
+   */
+  stats: TypeStats;
+}
+
+/** The stats of one column type without the row counts, which every type has. */
+export type TypeStats<T extends ColumnStatsData = ColumnStatsData> = T extends ColumnStatsData
+  ? Omit<T, keyof BaseColumnStats>
+  : never;
+
 // =========================================
 // SharedHistogramBase Class
 // =========================================
@@ -137,6 +158,13 @@ export abstract class SharedHistogramBase<
   // Data
   protected data: TData | null = null;
   protected backgroundData: TData | null = null;
+
+  // The latest unfiltered data, drawn behind the filtered bars
+  private initialData: TData | null = null;
+  // The bridge's `dataVersion` as `initialData` was asked for
+  private initialDataVersion: number | undefined;
+  // In-flight fetch of `initialData`, which overlapping fetches share
+  private initialDataPromise: Promise<void> | null = null;
 
   /**
    * Whether the latest fetch to settle failed. Read only while there is no
@@ -235,8 +263,44 @@ export abstract class SharedHistogramBase<
   // Abstract Methods - Subclasses Must Implement
   // =========================================
 
-  /** Fetch type-specific data from DuckDB */
-  abstract override fetchData(): Promise<void>;
+  /**
+   * Fetch the bars of the rows that pass `filters`, laid out for those rows.
+   *
+   * @param unfiltered - The unfiltered data, when it has no bars: what it says
+   *   of the column can spare the query a test
+   * @internal
+   */
+  protected abstract fetchBars(filters: Filter[], unfiltered?: TData): Promise<TData>;
+
+  /**
+   * Count the rows that pass `filters` in the bars of `unfiltered`, so that
+   * the two line up, and fetch their stats.
+   *
+   * @internal
+   */
+  protected abstract fetchAlignedForeground(
+    unfiltered: TData,
+    filters: Filter[],
+  ): Promise<Foreground<TData>>;
+
+  /**
+   * What the stats say of the values of some rows, such as their range.
+   *
+   * @internal
+   */
+  protected abstract typeStats(rows: TData): TypeStats;
+
+  /**
+   * The bars that show `filter`, one on this column's values: the first and
+   * the last of a run to brush, or a single bar to select. Null when it keeps
+   * the rows of none, or when no run of bars says what it keeps.
+   *
+   * @internal
+   */
+  protected abstract barsOfFilter(
+    filter: Filter,
+    data: TData,
+  ): readonly [first: number, last: number] | number | null;
 
   /** Draw type-specific axis labels */
   protected abstract drawAxisLabels(): void;
@@ -249,6 +313,141 @@ export abstract class SharedHistogramBase<
 
   /** Format a brush range string spanning startIdx to endIdx */
   protected abstract formatBrushRange(startIdx: number, endIdx: number): string;
+
+  // =========================================
+  // Data Fetching
+  // =========================================
+
+  /**
+   * Fetch the bars from DuckDB, and draw them.
+   *
+   * Two-branch crossfilter pattern:
+   * A) No filters: simple fetch, cache as initialData
+   * B) Any filter active: ghost = initialData, foreground = the rows that pass
+   */
+  async fetchData(): Promise<void> {
+    if (this.destroyed) return;
+
+    const seq = ++this.fetchSequence;
+
+    // Only reset brush/selection on initial load, not on filter updates
+    if (!this.isFilterUpdate) {
+      this.resetBrush();
+      this.selectedBin = null;
+      this.selectedNull = false;
+    }
+
+    try {
+      const { filters } = this.options;
+      let stats: TypeStats;
+
+      if (filters.length > 0) {
+        // Any filter active → show ghost (initialData) behind filtered foreground
+        if (!(await this.ensureInitialData(seq))) return;
+
+        const foreground = await this.fetchForeground(filters, seq);
+        if (!foreground) return;
+
+        this.backgroundData = this.initialData;
+        this.data = foreground.data;
+        stats = foreground.stats;
+      } else {
+        // Branch A: no filters → draw the unfiltered data held from before
+        // them, or simple fetch, cache initial
+        const version = this.options.bridge.dataVersion;
+        const fetched = await (this.heldData(this.initialData, this.initialDataVersion) ??
+          this.fetchBars(filters));
+        if (seq !== this.fetchSequence || this.destroyed) return;
+        this.data = fetched;
+        this.backgroundData = null;
+        this.initialData = fetched;
+        this.initialDataVersion = version;
+        stats = this.typeStats(fetched);
+      }
+
+      // Emit column stats for default stats display
+      this.emitDefaultStats(stats);
+
+      // Draw this column's filter, however it was made, and its text
+      this.settleSelection();
+
+      this.render();
+    } catch (error) {
+      if (seq !== this.fetchSequence || this.destroyed) return; // Stale or torn down — drop
+      const typed =
+        error instanceof DataTableError
+          ? error
+          : new QueryError(error instanceof Error ? error.message : String(error), {
+              code: 'QUERY_RUNTIME',
+              cause: error,
+            });
+      this.options.onError?.(typed, {
+        columnName: this.column.name,
+        stage: 'fetch',
+      });
+      this.showFetchFailed();
+    }
+  }
+
+  /**
+   * Ensure initialData is cached (unfiltered fetch).
+   * Returns immediately if already cached. Deduplicates concurrent calls.
+   * False when a newer fetch has started meanwhile.
+   */
+  private async ensureInitialData(seq: number): Promise<boolean> {
+    if (this.initialData) return true;
+
+    if (!this.initialDataPromise) {
+      const version = this.options.bridge.dataVersion;
+
+      this.initialDataPromise = this.fetchBars([])
+        .then((data) => {
+          this.initialData = data;
+          this.initialDataVersion = version;
+        })
+        .finally(() => {
+          this.initialDataPromise = null;
+        });
+    }
+
+    await this.initialDataPromise;
+    return seq === this.fetchSequence && !this.destroyed;
+  }
+
+  /**
+   * Fetch the rows that pass `filters` in the unfiltered bars. Null when a
+   * newer fetch has started meanwhile.
+   */
+  private async fetchForeground(filters: Filter[], seq: number): Promise<Foreground<TData> | null> {
+    const unfiltered = this.initialData!;
+
+    // Handle edge cases: no bins in initial data
+    if (unfiltered.bins.length === 0) {
+      const data = await this.fetchBars(filters, unfiltered);
+      return { data, stats: this.typeStats(data) };
+    }
+
+    const foreground = await this.fetchAlignedForeground(unfiltered, filters);
+    return seq === this.fetchSequence && !this.destroyed ? foreground : null;
+  }
+
+  /**
+   * Emit computed column stats via onDefaultStatsChange callback: of the rows
+   * that pass the filters, out of all the rows there are.
+   */
+  private emitDefaultStats(stats: TypeStats): void {
+    if (!this.data || !this.options.onDefaultStatsChange) return;
+
+    const { total, nullCount } = this.data;
+    const bgTotal = this.backgroundData?.total ?? null;
+    this.options.onDefaultStatsChange({
+      totalRows: bgTotal ?? total,
+      nonNullCount: total - nullCount,
+      nullCount,
+      filteredTotalRows: bgTotal !== null ? total : null,
+      ...stats,
+    });
+  }
 
   // =========================================
   // Rendering
@@ -1641,8 +1840,7 @@ export abstract class SharedHistogramBase<
 
   /**
    * Show this column's filter on the bars that just arrived: as the brush or
-   * the selected bar, and as the detail text. Subclasses call this from
-   * `fetchData`.
+   * the selected bar, and as the detail text.
    *
    * A slide goes on where the pointer has it, and so does a new brush. The
    * result can be of any column's filter, and drawing this column's own would
@@ -1839,25 +2037,14 @@ export abstract class SharedHistogramBase<
    *
    * This is idempotent: when a brush creates a filter and the filter propagates
    * back, re-syncing produces the same brush state.
-   *
-   * Subclasses (DateHistogram, TimeHistogram) override to handle their
-   * specific bin boundary types.
-   */
-  /**
-   * Base implementation handles null/default cases.
-   * Subclasses override for range/point with type-specific bin boundaries.
    */
   protected syncVisualStateFromFilter(): void {
     const ownFilter = this.ownFilter();
     const data = this.backgroundData ?? this.data;
 
     if (!ownFilter || !data || data.bins.length === 0) {
-      // No filter for this column — clear visual state
-      if (this.brushState.committed) {
-        this.clearBrushStateOnly();
-      }
-      this.selectedBin = null;
-      this.selectedNull = false;
+      // No filter for this column, or no bars — clear visual state
+      this.drawBrushOver(null);
       return;
     }
 
@@ -1868,21 +2055,13 @@ export abstract class SharedHistogramBase<
         this.selectedNull = true;
         break;
       case 'not-null':
-        this.selectedNull = false;
-        this.selectedBin = null;
-        if (data.bins.length > 0) {
-          this.setBrushFromBinRange(0, data.bins.length - 1);
-        }
+        this.drawBrushOver([0, data.bins.length - 1]);
         break;
-      default:
-        // Base class cannot handle range/point — subclasses override for those.
-        // For not-set, set, pattern — no direct histogram mapping.
-        if (this.brushState.committed) {
-          this.clearBrushStateOnly();
-        }
-        this.selectedBin = null;
-        this.selectedNull = false;
-        break;
+      default: {
+        const bars = this.barsOfFilter(ownFilter, data);
+        this.drawBrushOver(typeof bars === 'number' ? null : bars);
+        if (typeof bars === 'number') this.selectedBin = bars;
+      }
     }
   }
 

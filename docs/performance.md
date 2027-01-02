@@ -1248,23 +1248,23 @@ budgets are in [Annotations at a million](#annotations-at-a-million). Each scrol
 shared and lazy chunks) against their caps, and fails when one passes it. Two
 chunks under 0.5 kB have no budget. The sizes below are the baseline
 `.size-limit.cjs` records, measured on 1 January 2027; each cap is
-1.8–7.1 % above its size. The stylesheet was 23.64 kB until the build left
+1.8–8.2 % above its size. The stylesheet was 23.64 kB until the build left
 its comments out, on 30 December 2026. At 0.9.0 (`main` at `6b784f43`, on
 7 October 2026) the root entry was 11.05 kB, the stylesheet 22.87 kB and the
 shared chunk 100.88 kB.
 
 | Budget                                 | Size      | Cap     |
 | -------------------------------------- | --------- | ------- |
-| Root entry · ESM                       | 12.18 kB  | 12.8 kB |
-| `/advanced` entry · ESM                | 2.10 kB   | 2.25 kB |
-| Stylesheet                             | 9.22 kB   | 9.45 kB |
+| Root entry · ESM                       | 12.19 kB  | 12.8 kB |
+| `/advanced` entry · ESM                | 2.08 kB   | 2.25 kB |
+| Stylesheet                             | 9.26 kB   | 9.45 kB |
 | Worker script (`assets/worker-*.js`)   | 55.64 kB  | 58 kB   |
-| Shared `VisualizationRegistry-*` chunk | 130.38 kB | 135 kB  |
-| Lazy `SQLFilterModal` chunk            | 2.55 kB   | 2.6 kB  |
-| Lazy `DerivedColumnModal` chunk        | 3.84 kB   | 3.95 kB |
-| Lazy `DerivedColumnEditPanel` chunk    | 3.19 kB   | 3.3 kB  |
+| Shared `VisualizationRegistry-*` chunk | 132.40 kB | 135 kB  |
+| Lazy `SQLFilterModal` chunk            | 2.36 kB   | 2.5 kB  |
+| Lazy `DerivedColumnModal` chunk        | 3.71 kB   | 3.9 kB  |
+| Lazy `DerivedColumnEditPanel` chunk    | 3.08 kB   | 3.25 kB |
 | Lazy `FilterPresetPanel` chunk         | 2.97 kB   | 3.1 kB  |
-| Lazy CodeMirror editor chunk           | 5.26 kB   | 5.5 kB  |
+| Lazy CodeMirror editor chunk           | 6.67 kB   | 7.0 kB  |
 | Lazy `extractExpression` chunk         | 2.79 kB   | 2.95 kB |
 | Lazy `ValueInspector` chunk            | 8.42 kB   | 8.9 kB  |
 | Lazy `ExtractColumnPanel` chunk        | 4.97 kB   | 5.3 kB  |

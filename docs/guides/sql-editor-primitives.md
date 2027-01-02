@@ -79,7 +79,7 @@ const view = new EditorView({
 That's the full surface for the literal-schema path. Press Ctrl+Space (the
 Control key on a Mac too, where Option+I also works; Cmd+Space is not bound)
 and the dropdown lists the three columns (with their DuckDB types as
-`detail`) and 176 DuckDB functions (each with a category chip and a
+`detail`) and 205 DuckDB functions (each with a category chip and a
 one-line description in the side panel).
 
 ## Two paths at a glance
@@ -237,7 +237,7 @@ const extensions = createSqlExtensions({
 ## Customizing the function list
 
 By default `createSqlExtensions` populates function autocomplete from the
-176-entry `DUCKDB_FUNCTION_DETAILS` array. The `options.functions` field
+205-entry `DUCKDB_FUNCTION_DETAILS` array. The `options.functions` field
 overrides that list with three distinct behaviors, in this precedence
 order ([`src/sql-editor/extensions.ts:140-142`](../../src/sql-editor/extensions.ts)):
 

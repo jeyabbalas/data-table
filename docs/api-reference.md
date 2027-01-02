@@ -1665,7 +1665,7 @@ type DuckDBFunctionCategory =
   | 'window'
   | 'utility';
 
-const DUCKDB_FUNCTION_DETAILS: readonly DuckDBFunctionInfo[]; // 176 entries
+const DUCKDB_FUNCTION_DETAILS: readonly DuckDBFunctionInfo[]; // 205 entries
 const DUCKDB_FUNCTIONS: readonly string[]; // names-only, derived
 ```
 

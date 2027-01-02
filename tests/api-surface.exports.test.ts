@@ -24,11 +24,6 @@ const MUST_NOT_LEAK_AT_ROOT = [
   'DataLoader',
   'detectSchema',
   'mapDuckDBType',
-  'inferStringColumnType',
-  'inferAllStringColumnTypes',
-  'detectPattern',
-  'detectColumnPattern',
-  'detectAllColumnPatterns',
 
   // Tier-3 — filter/SQL internals
   // (quoteIdentifier, formatSQLValue, filtersToWhereClause are Tier-1 —

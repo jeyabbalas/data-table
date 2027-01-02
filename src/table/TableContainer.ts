@@ -46,12 +46,9 @@ import type { ColumnSchema, Filter, SortColumn } from '../core/types';
 import type { WorkerBridge } from '../data/WorkerBridge';
 import type { ColorScheme } from '../DataTable';
 import { AddColumnButton } from '../derived/AddColumnButton';
-import type { DerivedColumnEditPanel } from '../derived/DerivedColumnEditPanel';
-import type { DerivedColumnModal } from '../derived/DerivedColumnModal';
 import type { ExpressionEditorFactory } from '../derived/ExpressionEditorTypes';
 import { FilterBar } from '../filters/FilterBar';
 import { FilterPanel } from '../filters/FilterPanel';
-import type { FilterPresetPanel } from '../filters/FilterPresetPanel';
 import type { FilterPresetManager } from '../filters/FilterPresets';
 import type { SQLFilterModal } from '../filters/SQLFilterModal';
 import { columnTypeLabel } from '../nested/typeOutline';
@@ -65,6 +62,7 @@ import { ColumnWindowController } from './ColumnWindowController';
 import type { ExtractColumnPanel } from './ExtractColumnPanel';
 import { HiddenColumnsGutter } from './HiddenColumnsGutter';
 import { HEADER_ROW_INDEX, KeyboardNavigator } from './KeyboardNavigator';
+import { type GridCell, PanelManager, type PanelName, type PanelRequest } from './PanelManager';
 import { RowsFailureNotice } from './RowsFailureNotice';
 import { TableBody } from './TableBody';
 import type { ValueInspector } from './ValueInspector';
@@ -236,9 +234,6 @@ const NO_ANNOTATED_ROWS: AnnotatedRowsSource = {
     Promise.reject(new QueryError('No annotations to search', { code: 'NO_TABLE' })),
 };
 
-/** A cell of the grid: a row's position in the view, and a column. */
-type GridCell = { readonly row: number; readonly column: string };
-
 /** Where the view was in a table being replaced; see `TableContainer.replacedView`. */
 interface ReplacedView {
   readonly tableName: string;
@@ -319,16 +314,6 @@ function keepsRows(was: ViewParts, now: ViewParts): boolean {
   );
 }
 
-/** The panels and modals the table opens, one at a time, named as their fields are. */
-type PanelName =
-  | 'filterPanel'
-  | 'derivedEditPanel'
-  | 'derivedModal'
-  | 'sqlFilterModal'
-  | 'presetPanel'
-  | 'valueInspector'
-  | 'extractPanel';
-
 /** What `TableContainer.extractColumn` resolves to. */
 type ExtractResult = { success: boolean; name?: string; error?: string };
 
@@ -339,21 +324,6 @@ interface RunningExtract {
   asker: 'valueInspector' | 'extractPanel' | null;
   /** The panel that asked has closed since, by the user's doing. */
   abandoned: boolean;
-}
-
-/**
- * The panel asked for last (see `TableContainer.makeWayFor`). A panel whose
- * chunk is still loading opens only while its request is still this one.
- */
-interface PanelRequest {
-  readonly panel: PanelName;
-  /**
-   * The value inspector's: the cell asked for, which follows its row through
-   * an in-place refresh of the annotated rows.
-   */
-  cell?: GridCell | undefined;
-  /** The value inspector's: whether focus was in the table when it was asked for. */
-  readonly focusInTable?: boolean | undefined;
 }
 
 /**
@@ -415,34 +385,17 @@ export class TableContainer {
   private currentBodyInit: Promise<void> = Promise.resolve();
   private columnReorder: ColumnReorder | null = null;
   private filterBar: FilterBar | null = null;
-  private filterPanel: FilterPanel | null = null;
-  private derivedEditPanel: DerivedColumnEditPanel | null = null;
-  private derivedModal: DerivedColumnModal | null = null;
-  private sqlFilterModal: SQLFilterModal | null = null;
-  private presetPanel: FilterPresetPanel | null = null;
-  // The value inspector, a lazy chunk: built on the first open, and rebuilt
-  // after a render, which tears it down with the other panels.
-  private valueInspector: ValueInspector | null = null;
+  // The panels and dialogs the table opens: which one is open, and what
+  // closes it. How each is built, and on what it opens, is in its opener.
+  private panels: PanelManager;
+  // The chunks of the value inspector and of the header's extract panel, kept
+  // unless the load failed: every later open is then a microtask away.
   private valueInspectorModule: Promise<{ ValueInspector: typeof ValueInspector }> | null = null;
-  // A cell F2 asked to inspect while its row was loading: the inspector
-  // opens on it once the row renders, unless the user has gone elsewhere
-  // (see openPendingInspect).
-  private pendingInspect: { row: number; column: string } | null = null;
-  // The panel asked for last, while it may still be waiting on its chunk.
-  // A newer request replaces it; the cursor leaving the inspector's cell,
-  // and a new filter, sort, selection or table, drop the inspector's.
-  private panelRequest: PanelRequest | null = null;
+  private extractPanelModule: Promise<{ ExtractColumnPanel: typeof ExtractColumnPanel }> | null =
+    null;
   // The "extract field → column" adds still running, by what they add: an
   // identical request gets the same one.
   private extracts = new Map<string, RunningExtract>();
-  // Set while the table itself closes the panels, not the user: a render
-  // tearing them down, or the relation changing under them, as adding a
-  // derived column renames it to its VIEW (see closeForTable).
-  private closingForTable = false;
-  // The header's extract panel, a lazy chunk too, built and torn down the same way.
-  private extractPanel: ExtractColumnPanel | null = null;
-  private extractPanelModule: Promise<{ ExtractColumnPanel: typeof ExtractColumnPanel }> | null =
-    null;
   private addColumnButton: AddColumnButton | null = null;
   private wrapperElement: HTMLElement | null = null;
   private hiddenColumnsGutter: HiddenColumnsGutter | null = null;
@@ -758,6 +711,14 @@ export class TableContainer {
         })
       : null;
 
+    this.panels = new PanelManager({
+      state: this.state,
+      rootElement: this.element,
+      holdColumn: (column) => this.columnWindow.hold(column),
+      isFollowingRow: () => this.followingRow,
+      onLoadFailed: (panel, cause) => this.panelLoadFailed(panel, cause),
+    });
+
     // Set up resize observer
     this.resizeObserver = this.setupResizeObserver();
 
@@ -1066,20 +1027,7 @@ export class TableContainer {
     // On its row; at a gap, on the row after it, once that renders.
     this.noteCursorRow(placed, gap === null ? refresh.rowId : null);
 
-    const from = refresh.origin ?? cursor;
-    const at = (cell: GridCell | null | undefined): boolean =>
-      cell != null && cell.row === from.row && cell.column === from.column;
-    const to = gap === null ? row : null;
-    if (at(this.pendingInspect)) {
-      this.pendingInspect = to === null ? null : { row: to, column: from.column };
-    }
-    const request = this.panelRequest;
-    if (request?.panel === 'valueInspector' && at(request.cell)) {
-      if (to === null) this.panelRequest = null;
-      else request.cell = { row: to, column: from.column };
-    }
-    const shown = this.valueInspector?.getShown();
-    if (to !== null && shown && shown.row === from.row) this.valueInspector!.moveTo(to);
+    this.panels.followRow(refresh.origin ?? cursor, gap === null ? row : null);
   }
 
   /**
@@ -1718,13 +1666,7 @@ export class TableContainer {
     // Subscribe to schema changes to update header structure
     const unsubSchema = this.state.schema.subscribe(() => {
       if (!this.destroyed) {
-        // Close modals that live on document.body — render() won't reach them
-        if (this.derivedModal) {
-          this.derivedModal.close();
-        }
-        if (this.sqlFilterModal?.getIsOpen()) {
-          this.sqlFilterModal.close();
-        }
+        this.panels.closeDialogs();
         this.render();
       }
     });
@@ -1861,37 +1803,8 @@ export class TableContainer {
     });
     this.unsubscribes.push(unsubLiveSort);
 
-    // The value inspector shows one value of one row, titled with the row's
-    // position. A new filter, sort or relation moves or replaces that row,
-    // and the cursor or the selection moving elsewhere is the user going on
-    // to another cell (a press on the inspected cell itself is not an
-    // outside click, so this is what closes the panel for a click on it).
-    // Each also drops an open still waiting: the chunk loading, or F2's row.
-    const closeInspector = (): void => {
-      this.pendingInspect = null;
-      if (this.panelRequest?.panel === 'valueInspector') this.panelRequest = null;
-      if (!this.destroyed) this.valueInspector?.close();
-    };
-    this.unsubscribes.push(
-      this.state.filters.subscribe(closeInspector),
-      this.state.sortColumns.subscribe(closeInspector),
-      this.state.tableName.subscribe(() => this.closeForTable(closeInspector)),
-      this.state.selectedRows.subscribe(closeInspector),
-      this.state.focusedCell.subscribe((cell) => {
-        // The table's own move, following the cursor's row through an
-        // in-place refresh: what waits on the cell, or shows it, follows the
-        // row too (see placeCursor).
-        if (this.followingRow) return;
-        const elsewhere = (at: { row: number; column: string }): boolean =>
-          cell?.row !== at.row || cell.column !== at.column;
-        const pending = this.pendingInspect;
-        if (pending && elsewhere(pending)) this.pendingInspect = null;
-        const asked = this.panelRequest?.cell;
-        if (asked && elsewhere(asked)) this.panelRequest = null;
-        const shown = this.valueInspector?.getShown();
-        if (shown && elsewhere(shown)) closeInspector();
-      }),
-    );
+    // The value inspector closes when the view or the cursor moves on.
+    this.panels.subscribeToState();
 
     // Clamp focused cell when row count shrinks. A header cursor
     // (row === HEADER_ROW_INDEX) is exempt — the header row exists
@@ -2201,38 +2114,9 @@ export class TableContainer {
     this.applyGridSemantics(schema.length > 0 && !!tableName);
     this.updateGridCounts();
 
-    // Destroy filter panel (will be recreated lazily on next filter click)
-    if (this.filterPanel) {
-      this.filterPanel.destroy();
-      this.filterPanel = null;
-    }
-
-    // Destroy preset panel (will be recreated lazily on next presets click)
-    if (this.presetPanel) {
-      this.presetPanel.destroy();
-      this.presetPanel = null;
-    }
-
-    // Destroy derived edit panel (will be recreated lazily on next f(x) click)
-    if (this.derivedEditPanel) {
-      this.derivedEditPanel.destroy();
-      this.derivedEditPanel = null;
-    }
-
-    // Destroy the value inspector (recreated on the next open). Focus goes
-    // back to the grid.
-    this.closeForTable(() => {
-      this.valueInspector?.destroy();
-      this.valueInspector = null;
-    });
-    this.pendingInspect = null;
-
-    // Destroy the extract panel (recreated on the next extract click). Focus
-    // goes back to its button; `extractColumn` takes it on from there.
-    this.closeForTable(() => {
-      this.extractPanel?.destroy();
-      this.extractPanel = null;
-    });
+    // The panels in the table go with the buttons and cells they stand at;
+    // the next opening builds them anew.
+    this.panels.destroyInTable();
 
     if (schema.length === 0 || !tableName) {
       // No data loaded - show placeholder
@@ -2576,47 +2460,6 @@ export class TableContainer {
   }
 
   /**
-   * An `onOpenChange` for a panel anchored on a header button: hold the
-   * column the panel is open for, and let it go when it closes. Closing gives
-   * focus back to the button that opened the panel, which has to be there.
-   */
-  private holdWhileOpen(): (column: string | null) => void {
-    let release: (() => void) | null = null;
-    return (column) => {
-      release?.();
-      release = column === null ? null : this.columnWindow.hold(column);
-    };
-  }
-
-  /**
-   * Make way for `panel`, one panel at a time: close every other panel and
-   * modal, and drop what was waiting to open, an inspector F2 asked for on
-   * a row still loading and a panel whose chunk is still loading. Every
-   * opener calls it first. Returns the opener's request: one whose chunk
-   * has to load first opens only if it is still the request asked for
-   * last.
-   */
-  private makeWayFor(
-    panel: PanelName,
-    inspect?: Pick<PanelRequest, 'cell' | 'focusInTable'>,
-  ): PanelRequest {
-    this.pendingInspect = null;
-    const request: PanelRequest = { panel, ...inspect };
-    this.panelRequest = request;
-    const panels: [PanelName, { close(): void } | null][] = [
-      ['filterPanel', this.filterPanel],
-      ['derivedEditPanel', this.derivedEditPanel],
-      ['derivedModal', this.derivedModal],
-      ['sqlFilterModal', this.sqlFilterModal],
-      ['presetPanel', this.presetPanel],
-      ['valueInspector', this.valueInspector],
-      ['extractPanel', this.extractPanel],
-    ];
-    for (const [name, other] of panels) if (name !== panel) other?.close();
-    return request;
-  }
-
-  /**
    * A panel's chunk did not download: say so in the live region, and hand
    * the error to the `onError` option, which `createDataTable` emits as the
    * table's `error` event. F2 or the click asked for the panel and nothing
@@ -2633,52 +2476,28 @@ export class TableContainer {
   }
 
   /**
-   * Load the chunk of the panel `request` asked for. `null` when the panel
-   * must not open: the table is gone, another panel was asked for while the
-   * chunk loaded, or it did not load, which is said and reported (see
-   * {@link panelLoadFailed}) unless the user had already gone on.
-   *
-   * A load that failed (the network, a CSP, a deploy that removed the chunk)
-   * is not kept, so the next open asks for the chunk again. That fetches it
-   * again only where the browser lets it: Chrome keeps a failed module fetch
-   * for the life of the page, and answers every later import of it with the
-   * same error until a reload.
-   */
-  private async loadPanel<T>(request: PanelRequest, load: () => Promise<T>): Promise<T | null> {
-    let loaded: T | null = null;
-    let failure: { cause: unknown } | null = null;
-    try {
-      loaded = await load();
-    } catch (cause) {
-      failure = { cause };
-    }
-    if (this.destroyed || this.panelRequest !== request) return null;
-    this.panelRequest = null;
-    if (failure) this.panelLoadFailed(request.panel, failure.cause);
-    return loaded;
-  }
-
-  /**
    * Handle filter button click from a column header.
    * Creates the FilterPanel lazily and toggles it for the clicked column.
    */
   private handleFilterClick(column: string, anchorElement: HTMLElement): void {
     if (!this.actions) return;
-    this.makeWayFor('filterPanel');
+    this.panels.makeWayFor('filterPanel');
 
     // Create panel lazily on first click
-    if (!this.filterPanel) {
-      this.filterPanel = new FilterPanel(this.state, this.actions, {
-        classPrefix: this.resolvedOptions.classPrefix,
-        instanceId: this.resolvedOptions.instanceId,
-        colorSchemeSource: this.element,
-        messages: this.messages,
-        onOpenChange: this.holdWhileOpen(),
-      });
-      this.element.appendChild(this.filterPanel.getElement());
-    }
+    const panel =
+      this.panels.get('filterPanel') ??
+      this.panels.add(
+        'filterPanel',
+        new FilterPanel(this.state, this.actions, {
+          classPrefix: this.resolvedOptions.classPrefix,
+          instanceId: this.resolvedOptions.instanceId,
+          colorSchemeSource: this.element,
+          messages: this.messages,
+          onOpenChange: this.panels.holdWhileOpen(),
+        }),
+      );
 
-    this.filterPanel.toggle(column, anchorElement);
+    panel.toggle(column, anchorElement);
   }
 
   /**
@@ -2694,26 +2513,29 @@ export class TableContainer {
     anchorElement: HTMLElement,
   ): Promise<void> {
     if (!this.actions) return;
-    const request = this.makeWayFor('derivedEditPanel');
+    const request = this.panels.makeWayFor('derivedEditPanel');
 
-    if (!this.derivedEditPanel) {
-      const loaded = await this.loadPanel(
+    let panel = this.panels.get('derivedEditPanel');
+    if (!panel) {
+      const loaded = await this.panels.load(
         request,
         () => import('../derived/DerivedColumnEditPanel'),
       );
       if (!loaded || !anchorElement.isConnected) return;
-      this.derivedEditPanel = new loaded.DerivedColumnEditPanel(this.state, this.actions, {
-        classPrefix: this.resolvedOptions.classPrefix,
-        instanceId: this.resolvedOptions.instanceId,
-        editorFactory: this.resolvedOptions.editorFactory,
-        colorSchemeSource: this.element,
-        messages: this.messages,
-        onOpenChange: this.holdWhileOpen(),
-      });
-      this.element.appendChild(this.derivedEditPanel.getElement());
+      panel = this.panels.add(
+        'derivedEditPanel',
+        new loaded.DerivedColumnEditPanel(this.state, this.actions, {
+          classPrefix: this.resolvedOptions.classPrefix,
+          instanceId: this.resolvedOptions.instanceId,
+          editorFactory: this.resolvedOptions.editorFactory,
+          colorSchemeSource: this.element,
+          messages: this.messages,
+          onOpenChange: this.panels.holdWhileOpen(),
+        }),
+      );
     }
 
-    this.derivedEditPanel.toggle(columnName, anchorElement);
+    panel.toggle(columnName, anchorElement);
   }
 
   /**
@@ -2723,51 +2545,57 @@ export class TableContainer {
    */
   private async handleAddColumnClick(): Promise<void> {
     if (!this.actions) return;
-    const request = this.makeWayFor('derivedModal');
+    const request = this.panels.makeWayFor('derivedModal');
 
-    if (!this.derivedModal) {
-      const loaded = await this.loadPanel(request, () => import('../derived/DerivedColumnModal'));
+    let modal = this.panels.get('derivedModal');
+    if (!modal) {
+      const loaded = await this.panels.load(request, () => import('../derived/DerivedColumnModal'));
       if (!loaded) return;
-      this.derivedModal = new loaded.DerivedColumnModal(this.state, this.actions, {
-        classPrefix: this.resolvedOptions.classPrefix,
-        instanceId: this.resolvedOptions.instanceId,
-        editorFactory: this.resolvedOptions.editorFactory,
-        onCreated: () => this.columnWindow.scrollToEnd(),
-        colorSchemeSource: this.element,
-        messages: this.messages,
-      });
+      modal = this.panels.add(
+        'derivedModal',
+        new loaded.DerivedColumnModal(this.state, this.actions, {
+          classPrefix: this.resolvedOptions.classPrefix,
+          instanceId: this.resolvedOptions.instanceId,
+          editorFactory: this.resolvedOptions.editorFactory,
+          onCreated: () => this.columnWindow.scrollToEnd(),
+          colorSchemeSource: this.element,
+          messages: this.messages,
+        }),
+      );
     }
 
     // Mount in the configured portal target (defaults to <body>). Fixed-
     // position modals need a root that isn't inside a transformed/filtered
     // ancestor so they can cover the viewport without stacking-context surprises.
-    this.mountOverPage(this.derivedModal.getElement());
-    this.derivedModal.open();
+    this.mountOverPage(modal.getElement());
+    modal.open();
   }
 
   /**
    * Dynamic-import + lazy-construct the SQL filter modal. Shared by
    * `openSQLFilterModal` (create mode) and `openSQLFilterModalForEdit` so
    * both call sites hit a single chunk boundary. `null` when the modal must
-   * not open (see `loadPanel`).
+   * not open (see {@link PanelManager.load}).
    */
   private async ensureSqlFilterModal(request: PanelRequest): Promise<SQLFilterModal | null> {
     if (!this.actions) return null;
-    if (this.sqlFilterModal) {
-      this.mountOverPage(this.sqlFilterModal.getElement());
-      return this.sqlFilterModal;
+    let modal = this.panels.get('sqlFilterModal');
+    if (!modal) {
+      const loaded = await this.panels.load(request, () => import('../filters/SQLFilterModal'));
+      if (!loaded) return null;
+      modal = this.panels.add(
+        'sqlFilterModal',
+        new loaded.SQLFilterModal(this.state, this.actions, {
+          classPrefix: this.resolvedOptions.classPrefix,
+          instanceId: this.resolvedOptions.instanceId,
+          editorFactory: this.resolvedOptions.editorFactory,
+          colorSchemeSource: this.element,
+          messages: this.messages,
+        }),
+      );
     }
-    const loaded = await this.loadPanel(request, () => import('../filters/SQLFilterModal'));
-    if (!loaded) return null;
-    this.sqlFilterModal = new loaded.SQLFilterModal(this.state, this.actions, {
-      classPrefix: this.resolvedOptions.classPrefix,
-      instanceId: this.resolvedOptions.instanceId,
-      editorFactory: this.resolvedOptions.editorFactory,
-      colorSchemeSource: this.element,
-      messages: this.messages,
-    });
-    this.mountOverPage(this.sqlFilterModal.getElement());
-    return this.sqlFilterModal;
+    this.mountOverPage(modal.getElement());
+    return modal;
   }
 
   /**
@@ -2775,7 +2603,7 @@ export class TableContainer {
    */
   private async openSQLFilterModal(): Promise<void> {
     if (!this.actions) return;
-    const request = this.makeWayFor('sqlFilterModal');
+    const request = this.panels.makeWayFor('sqlFilterModal');
 
     const modal = await this.ensureSqlFilterModal(request);
     if (this.destroyed || !modal) return;
@@ -2787,7 +2615,7 @@ export class TableContainer {
    */
   private async openSQLFilterModalForEdit(filterId: string): Promise<void> {
     if (!this.actions) return;
-    const request = this.makeWayFor('sqlFilterModal');
+    const request = this.panels.makeWayFor('sqlFilterModal');
 
     const modal = await this.ensureSqlFilterModal(request);
     if (this.destroyed || !modal) return;
@@ -2807,24 +2635,22 @@ export class TableContainer {
    */
   private async handlePresetsClick(): Promise<void> {
     if (!this.actions || !this.resolvedOptions.presetManager) return;
-    const request = this.makeWayFor('presetPanel');
+    const request = this.panels.makeWayFor('presetPanel');
 
-    if (!this.presetPanel) {
-      const loaded = await this.loadPanel(request, () => import('../filters/FilterPresetPanel'));
+    let panel = this.panels.get('presetPanel');
+    if (!panel) {
+      const loaded = await this.panels.load(request, () => import('../filters/FilterPresetPanel'));
       if (!loaded) return;
-      this.presetPanel = new loaded.FilterPresetPanel(
-        this.resolvedOptions.presetManager,
-        this.state,
-        this.actions,
-        {
+      panel = this.panels.add(
+        'presetPanel',
+        new loaded.FilterPresetPanel(this.resolvedOptions.presetManager, this.state, this.actions, {
           classPrefix: this.resolvedOptions.classPrefix,
           instanceId: this.resolvedOptions.instanceId,
           colorSchemeSource: this.element,
           messages: this.messages,
           allowRawSQL: this.resolvedOptions.allowRawSQLPresets,
-        },
+        }),
       );
-      this.element.appendChild(this.presetPanel.getElement());
     }
 
     // Find the presets button as anchor for positioning
@@ -2833,7 +2659,7 @@ export class TableContainer {
       .querySelector(`.${this.resolvedOptions.classPrefix}-filter-presets-btn`) as HTMLElement;
 
     if (presetsBtn) {
-      this.presetPanel.toggle(presetsBtn);
+      panel.toggle(presetsBtn);
     }
   }
 
@@ -2869,7 +2695,7 @@ export class TableContainer {
   openValueInspector(cell: { row: number; column: string }): boolean {
     if (this.destroyed || !this.bridge || !this.actions) return false;
     if (!this.tableBody?.getInspectTarget(cell.row, cell.column)) return false;
-    const request = this.makeWayFor('valueInspector', {
+    const request = this.panels.makeWayFor('valueInspector', {
       cell: { row: cell.row, column: cell.column },
       focusInTable: this.focusInTable(),
     });
@@ -2889,7 +2715,7 @@ export class TableContainer {
     if (this.destroyed || this.tableBody?.inspectState(cell.row, cell.column) !== 'loading') {
       return false;
     }
-    this.pendingInspect = { row: cell.row, column: cell.column };
+    this.panels.pendingInspect = { row: cell.row, column: cell.column };
     return true;
   }
 
@@ -2903,14 +2729,14 @@ export class TableContainer {
    * the panel must not open on it whenever it comes back into view.
    */
   private openPendingInspect(): void {
-    const pending = this.pendingInspect;
+    const pending = this.panels.pendingInspect;
     const body = this.tableBody;
     if (!pending || !body || this.destroyed) return;
     const { start, end } = body.getVisibleRange();
     const rendered = pending.row >= start && pending.row < end;
     const state = rendered ? body.inspectState(pending.row, pending.column) : 'none';
     if (state === 'loading') return;
-    this.pendingInspect = null;
+    this.panels.pendingInspect = null;
     const cursor = this.state.focusedCell.get();
     const active = this.activeElementInRoot();
     if (
@@ -2922,6 +2748,11 @@ export class TableContainer {
     ) {
       this.openValueInspector(pending);
     }
+  }
+
+  /** The value inspector, open or closed, while it is built. */
+  private get valueInspector(): ValueInspector | null {
+    return this.panels.get('valueInspector');
   }
 
   /** Whether DOM focus is in the table: its root, or a panel mounted there. */
@@ -2937,7 +2768,7 @@ export class TableContainer {
    */
   private async showValueInspector(request: PanelRequest): Promise<void> {
     // Kept, unless it failed: every later open is then a microtask away.
-    const loaded = await this.loadPanel(
+    const loaded = await this.panels.load(
       request,
       () =>
         (this.valueInspectorModule ??= import('./ValueInspector').catch((err: unknown) => {
@@ -2956,46 +2787,49 @@ export class TableContainer {
     const column = this.state.schema.get().find((c) => c.name === cell.column);
     const tableName = this.state.tableName.get();
     if (!target || !column || !tableName) return;
-    if (!this.valueInspector) {
+    let inspector = this.valueInspector;
+    if (!inspector) {
       const v = this.messages.values;
-      this.valueInspector = new loaded.ValueInspector({
-        bridge,
-        classPrefix: this.resolvedOptions.classPrefix,
-        messages: this.messages,
-        colorSchemeSource: this.element,
-        // Not the cell: a pooled cell can hold another row by the time the
-        // panel closes. The grid keeps the cursor.
-        returnFocus: this.gridElement,
-        onOpenChange: this.extractingPanelOpenChange('valueInspector'),
-        instanceId: this.resolvedOptions.instanceId,
-        // "Add as column": the column goes in after its source, and the
-        // cursor to the same row in it.
-        extract:
-          this.resolvedOptions.extractColumns !== false
-            ? {
-                onExtract: (request) =>
-                  this.addExtract(
-                    {
-                      column: request.column,
-                      path: request.path,
-                      extract: request.extract,
-                      jsonLeaf: request.jsonLeaf,
-                      row: request.row,
-                    },
-                    'valueInspector',
-                  ),
-                labels: {
-                  value: v.addAsColumn,
-                  length: v.addLengthAsColumn,
-                  size: v.addSizeAsColumn,
-                  tag: v.addTagAsColumn,
-                },
-              }
-            : undefined,
-      });
-      this.element.appendChild(this.valueInspector.getElement());
+      inspector = this.panels.add(
+        'valueInspector',
+        new loaded.ValueInspector({
+          bridge,
+          classPrefix: this.resolvedOptions.classPrefix,
+          messages: this.messages,
+          colorSchemeSource: this.element,
+          // Not the cell: a pooled cell can hold another row by the time the
+          // panel closes. The grid keeps the cursor.
+          returnFocus: this.gridElement,
+          onOpenChange: this.panels.holdWhileOpen(() => this.abandonExtracts('valueInspector')),
+          instanceId: this.resolvedOptions.instanceId,
+          // "Add as column": the column goes in after its source, and the
+          // cursor to the same row in it.
+          extract:
+            this.resolvedOptions.extractColumns !== false
+              ? {
+                  onExtract: (request) =>
+                    this.addExtract(
+                      {
+                        column: request.column,
+                        path: request.path,
+                        extract: request.extract,
+                        jsonLeaf: request.jsonLeaf,
+                        row: request.row,
+                      },
+                      'valueInspector',
+                    ),
+                  labels: {
+                    value: v.addAsColumn,
+                    length: v.addLengthAsColumn,
+                    size: v.addSizeAsColumn,
+                    tag: v.addTagAsColumn,
+                  },
+                }
+              : undefined,
+        }),
+      );
     }
-    this.valueInspector.open({
+    inspector.open({
       tableName,
       column,
       rowId: target.rowId,
@@ -3013,10 +2847,11 @@ export class TableContainer {
    */
   private async handleExtractClick(column: string, anchorElement: HTMLElement): Promise<void> {
     if (!this.actions) return;
-    const request = this.makeWayFor('extractPanel');
+    const request = this.panels.makeWayFor('extractPanel');
 
-    if (!this.extractPanel) {
-      const loaded = await this.loadPanel(
+    let panel = this.panels.get('extractPanel');
+    if (!panel) {
+      const loaded = await this.panels.load(
         request,
         () =>
           (this.extractPanelModule ??= import('./ExtractColumnPanel').catch((err: unknown) => {
@@ -3026,18 +2861,20 @@ export class TableContainer {
       );
       // The header can have been rebuilt while the chunk loaded.
       if (!loaded || !anchorElement.isConnected) return;
-      this.extractPanel = new loaded.ExtractColumnPanel(this.state, {
-        classPrefix: this.resolvedOptions.classPrefix,
-        instanceId: this.resolvedOptions.instanceId,
-        messages: this.messages,
-        colorSchemeSource: this.element,
-        onSubmit: (request) => this.addExtract(request, 'extractPanel'),
-        onOpenChange: this.extractingPanelOpenChange('extractPanel'),
-      });
-      this.element.appendChild(this.extractPanel.getElement());
+      panel = this.panels.add(
+        'extractPanel',
+        new loaded.ExtractColumnPanel(this.state, {
+          classPrefix: this.resolvedOptions.classPrefix,
+          instanceId: this.resolvedOptions.instanceId,
+          messages: this.messages,
+          colorSchemeSource: this.element,
+          onSubmit: (request) => this.addExtract(request, 'extractPanel'),
+          onOpenChange: this.panels.holdWhileOpen(() => this.abandonExtracts('extractPanel')),
+        }),
+      );
     }
 
-    this.extractPanel.toggle(column, anchorElement);
+    panel.toggle(column, anchorElement);
   }
 
   /**
@@ -3129,7 +2966,7 @@ export class TableContainer {
       if (this.destroyed) return result;
       const name = result.name;
       if (!result.success || name === undefined) {
-        if (!this.extractPanel?.getIsOpen() && !this.valueInspector?.getIsOpen()) {
+        if (!this.panels.get('extractPanel')?.getIsOpen() && !this.valueInspector?.getIsOpen()) {
           this.announce(this.messages.values.extractFailed(result.error ?? ''));
         }
         return result;
@@ -3168,33 +3005,15 @@ export class TableContainer {
   }
 
   /**
-   * The `onOpenChange` of a panel that adds columns: hold its column while
-   * it is open (see {@link holdWhileOpen}), and once the user closes it, by
-   * a button, Escape, a press outside, another panel or the cursor moving
-   * on, let go of the adds it asked for: they land without moving the
-   * cursor, the view or focus. Not when the table closes it (see
-   * {@link closeForTable}): the add that re-renders the table, renaming the
-   * relation to its VIEW, is the one the panel waits on.
+   * The user closed a panel that adds columns, by a button, Escape, a press
+   * outside, another panel or the cursor moving on: let go of the adds it
+   * asked for, which land without moving the cursor, the view or focus. Not
+   * when the table closed it (see {@link PanelManager.holdWhileOpen}): the
+   * add that re-renders the table, renaming the relation to its VIEW, is the
+   * one the panel waits on.
    */
-  private extractingPanelOpenChange(
-    asker: 'valueInspector' | 'extractPanel',
-  ): (column: string | null) => void {
-    const hold = this.holdWhileOpen();
-    return (column) => {
-      hold(column);
-      if (column !== null || this.closingForTable) return;
-      for (const add of this.extracts.values()) if (add.asker === asker) add.abandoned = true;
-    };
-  }
-
-  /** Run `close`, which closes panels for the table's own reasons rather than the user's. */
-  private closeForTable(close: () => void): void {
-    this.closingForTable = true;
-    try {
-      close();
-    } finally {
-      this.closingForTable = false;
-    }
+  private abandonExtracts(asker: 'valueInspector' | 'extractPanel'): void {
+    for (const add of this.extracts.values()) if (add.asker === asker) add.abandoned = true;
   }
 
   // =========================================
@@ -3271,9 +3090,7 @@ export class TableContainer {
           revealColumn: (column) => void this.columnWindow.revealColumn(column),
           closeOverlays: () => {
             this.resolvedOptions.annotationPopover?.hide();
-            this.pendingInspect = null;
-            if (this.panelRequest?.panel === 'valueInspector') this.panelRequest = null;
-            this.valueInspector?.close();
+            this.panels.closeInspector();
           },
           announce: (message) => this.announce(message),
         }));
@@ -3542,7 +3359,7 @@ export class TableContainer {
    * Get the filter panel instance
    */
   getFilterPanel(): FilterPanel | null {
-    return this.filterPanel;
+    return this.panels.get('filterPanel');
   }
 
   /**
@@ -3584,53 +3401,15 @@ export class TableContainer {
       this.filterBar = null;
     }
 
-    // Destroy filter panel
-    if (this.filterPanel) {
-      this.filterPanel.destroy();
-      this.filterPanel = null;
-    }
-
-    // Destroy preset panel
-    if (this.presetPanel) {
-      this.presetPanel.destroy();
-      this.presetPanel = null;
-    }
-
-    // Destroy derived column edit panel
-    if (this.derivedEditPanel) {
-      this.derivedEditPanel.destroy();
-      this.derivedEditPanel = null;
-    }
-
-    // Destroy the value inspector, which aborts its read
-    if (this.valueInspector) {
-      this.valueInspector.destroy();
-      this.valueInspector = null;
-    }
-
-    // Destroy the extract panel
-    if (this.extractPanel) {
-      this.extractPanel.destroy();
-      this.extractPanel = null;
-    }
-
     // Destroy add column button
     if (this.addColumnButton) {
       this.addColumnButton.destroy();
       this.addColumnButton = null;
     }
 
-    // Destroy derived column modal
-    if (this.derivedModal) {
-      this.derivedModal.destroy();
-      this.derivedModal = null;
-    }
-
-    // Destroy SQL filter modal
-    if (this.sqlFilterModal) {
-      this.sqlFilterModal.destroy();
-      this.sqlFilterModal = null;
-    }
+    // Destroy the panels and dialogs. After the buttons that open them, which
+    // are gone from the page by then and take no focus back.
+    this.panels.destroy();
 
     // Destroy hidden columns gutter
     if (this.hiddenColumnsGutter) {

@@ -249,7 +249,7 @@ export function effectiveRowCount(state: TableState): number {
  *
  * @example
  * ```typescript
- * const schema = await detectSchema(tableName, bridge);
+ * const { schema } = await bridge.loadData(csvText, { format: 'csv' });
  * initializeColumnsFromSchema(state, schema);
  * ```
  */

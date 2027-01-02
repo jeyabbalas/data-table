@@ -7,11 +7,12 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { PerfMonitor } from '@/core/PerfMonitor';
 import { QueryCache } from '@/data/QueryCache';
 import { createSignal } from '@/core/Signal';
 import { filterToSQL, filtersToWhereClause } from '@/filters/FilterSQL';
 import type { Filter } from '@/filters/FilterTypes';
+
+import { PerfMonitor } from '../helpers/PerfMonitor';
 
 describe('Performance Benchmarks', () => {
   describe('PerfMonitor utility', () => {

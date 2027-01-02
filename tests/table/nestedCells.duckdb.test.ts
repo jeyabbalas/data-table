@@ -28,13 +28,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { dataTypeOf, parseDuckDBType } from '@/core/duckdbType';
 import { toStandardJson } from '@/core/jsonTree';
 import type { ColumnSchema, SortColumn } from '@/core/types';
-import { detectSchema } from '@/data/SchemaDetector';
 import type { WorkerBridge } from '@/data/WorkerBridge';
 import { TEXT_CAP, jsonValueSQL } from '@/data/valueSql';
 import { quoteIdentifier } from '@/filters/FilterSQL';
 import type { Filter } from '@/filters/FilterTypes';
 import { buildRowColumnsQuery, buildRowQuery } from '@/table/rowQuery';
 
+import { detectSchema } from '../helpers/detectSchema';
 import { createNodeDuckDB, type NodeDuckDBHarness } from '../helpers/duckdbNode';
 import { expectedCellTexts } from '../helpers/nestedExpectations';
 import { MANIFEST, SHOWCASE, loadNestedFixture } from '../helpers/nestedFixture';

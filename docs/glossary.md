@@ -195,7 +195,7 @@ autocomplete. `DuckDBFunctionInfo` is `{ name; category; description }`;
 'numeric' | 'string' | 'date/time' | 'casting' | 'conditional' | 'list' |
 'struct' | 'window' | 'utility'`) and `description` becomes the
 side-panel `info` tooltip. The exported `DUCKDB_FUNCTION_DETAILS` array
-is `Object.freeze`-d at both array and entry level (176 entries); pass it
+is `Object.freeze`-d at both array and entry level (205 entries); pass it
 or a filtered subset through `createSqlExtensions(ctx, { functions:
 subset })` to scope the dropdown, pass a `string[]` for names-only
 completions, or pass `[]` to disable function autocomplete entirely. The
@@ -484,14 +484,14 @@ composers, derived-column wizards, query-template forms.
 autocomplete _source_, and (optionally) the library's theme;
 `buildCompletionContext(columns, options?)` normalizes any column-like
 array into the [`CompletionContext`](#completioncontext) shape. Function
-autocomplete defaults to the curated 176-entry `DUCKDB_FUNCTION_DETAILS`
+autocomplete defaults to the curated 205-entry `DUCKDB_FUNCTION_DETAILS`
 list (see [DuckDBFunctionInfo](#duckdbfunctioninfo--duckdbfunctioncategory))
 — `options.functions` overrides; `[]` disables (does _not_ fall through).
 The bundled `CodeMirrorExpressionEditor` uses the same primitives
 internally for the in-table case. The helper ships the autocomplete
 _source_, not the autocomplete UI — hosts must add `autocompletion()`
 from `@codemirror/autocomplete` themselves
-(`src/sql-editor/extensions.ts:156-158`). Live-schema refresh uses
+(`src/sql-editor/extensions.ts:162-164`). Live-schema refresh uses
 CodeMirror `Compartment.reconfigure()` so undo history, focus, and
 scroll position survive schema swaps.
 See: [SQL editor primitives](./guides/sql-editor-primitives.md) · [API reference](./api-reference.md#sql-editor-primitives) · Source: `src/sql-editor/extensions.ts`, `src/sql-editor/duckdbFunctionDetails.ts`, `src/sql-editor/theme.ts`

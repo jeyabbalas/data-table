@@ -18,6 +18,7 @@
  * dialog.open();
  */
 
+import { setButtonInUse } from '../core/buttonInUse';
 import { DataTableError, ExportError } from '../core/errors';
 import { nextInstanceId } from '../core/instanceId';
 import { ModalHost } from '../core/ModalHost';
@@ -957,7 +958,7 @@ export class ExportDialog {
       ? this.messages.export.cancelButton
       : this.messages.export.downloadButton;
     this.exportBtn.classList.toggle(`${this.prefix}-export-btn--loading`, exporting);
-    this.copyBtn.disabled = exporting;
+    setButtonInUse(this.copyBtn, !exporting);
   }
 
   private resetExportState(): void {
@@ -965,7 +966,7 @@ export class ExportDialog {
     this.lastClickAt = -Infinity;
     this.exportBtn.textContent = this.messages.export.downloadButton;
     this.exportBtn.classList.remove(`${this.prefix}-export-btn--loading`);
-    this.copyBtn.disabled = false;
+    setButtonInUse(this.copyBtn, true);
   }
 
   private showError(message: string): void {

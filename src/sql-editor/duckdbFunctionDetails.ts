@@ -20,7 +20,11 @@
  *   2. Adding new functions in the appropriate category section below; the
  *      `DUCKDB_FUNCTIONS` `Set` in `duckdbFunctions.ts` rebuilds automatically
  *      since it derives from this array.
- *   3. Re-running `npm run docs:api` so the autocomplete reference doc reflects
+ *   3. Giving each new function an example, with its value, in
+ *      `tests/sql-editor/duckdbFunctionDetails.duckdb.test.ts`, which runs
+ *      every function of this list in DuckDB. Write the example that shows
+ *      what the description says.
+ *   4. Re-running `npm run docs:api` so the autocomplete reference doc reflects
  *      the additions.
  * Tracked as a recurring task on the data-table roadmap.
  */
@@ -74,12 +78,12 @@ export const DUCKDB_FUNCTION_DETAILS: readonly DuckDBFunctionInfo[] = Object.fre
   Object.freeze({
     name: 'first',
     category: 'aggregate',
-    description: 'First non-null value encountered in the group.',
+    description: 'First value of the group, which may be NULL.',
   }),
   Object.freeze({
     name: 'last',
     category: 'aggregate',
-    description: 'Last non-null value encountered in the group.',
+    description: 'Last value of the group, which may be NULL.',
   }),
   Object.freeze({
     name: 'max',
@@ -100,11 +104,6 @@ export const DUCKDB_FUNCTION_DETAILS: readonly DuckDBFunctionInfo[] = Object.fre
     name: 'string_agg',
     category: 'aggregate',
     description: 'Concatenate string values with an optional separator.',
-  }),
-  Object.freeze({
-    name: 'list_agg',
-    category: 'aggregate',
-    description: 'Aggregate values into a list (alias for list()).',
   }),
   Object.freeze({
     name: 'group_concat',
@@ -319,7 +318,7 @@ export const DUCKDB_FUNCTION_DETAILS: readonly DuckDBFunctionInfo[] = Object.fre
   Object.freeze({
     name: 'even',
     category: 'numeric',
-    description: 'TRUE when the integer is even.',
+    description: 'Round away from zero to the next even number.',
   }),
   Object.freeze({ name: 'isnan', category: 'numeric', description: 'TRUE when the value is NaN.' }),
   Object.freeze({
@@ -423,7 +422,7 @@ export const DUCKDB_FUNCTION_DETAILS: readonly DuckDBFunctionInfo[] = Object.fre
   Object.freeze({
     name: 'regexp_replace',
     category: 'string',
-    description: 'Replace regex matches with a replacement string.',
+    description: 'Replace the first regex match, or all with the option g.',
   }),
   Object.freeze({ name: 'repeat', category: 'string', description: 'Repeat the string N times.' }),
   Object.freeze({
@@ -474,7 +473,7 @@ export const DUCKDB_FUNCTION_DETAILS: readonly DuckDBFunctionInfo[] = Object.fre
   Object.freeze({
     name: 'strlen',
     category: 'string',
-    description: 'Number of bytes in the string (alias).',
+    description: 'Number of bytes in the string, as UTF-8.',
   }),
   Object.freeze({
     name: 'substr',
@@ -554,7 +553,7 @@ export const DUCKDB_FUNCTION_DETAILS: readonly DuckDBFunctionInfo[] = Object.fre
   Object.freeze({
     name: 'date_sub',
     category: 'date/time',
-    description: 'Subtract an interval from a date/timestamp.',
+    description: 'Number of whole parts between two dates.',
   }),
   Object.freeze({
     name: 'date_trunc',
@@ -702,7 +701,7 @@ export const DUCKDB_FUNCTION_DETAILS: readonly DuckDBFunctionInfo[] = Object.fre
   Object.freeze({
     name: 'weekday',
     category: 'date/time',
-    description: 'ISO weekday (1=Monday … 7=Sunday).',
+    description: 'Day of week (0=Sunday … 6=Saturday).',
   }),
   Object.freeze({
     name: 'weekofyear',
@@ -712,7 +711,7 @@ export const DUCKDB_FUNCTION_DETAILS: readonly DuckDBFunctionInfo[] = Object.fre
   Object.freeze({
     name: 'yearweek',
     category: 'date/time',
-    description: 'Year and ISO week packed as YYYYWW.',
+    description: 'ISO year and ISO week packed as YYYYWW.',
   }),
 
   // ---- Casting / Type ----
@@ -779,7 +778,7 @@ export const DUCKDB_FUNCTION_DETAILS: readonly DuckDBFunctionInfo[] = Object.fre
   Object.freeze({
     name: 'list_distinct',
     category: 'list',
-    description: 'Remove duplicates from a list.',
+    description: 'Remove duplicates and NULLs from a list.',
   }),
   Object.freeze({
     name: 'list_filter',
@@ -789,7 +788,7 @@ export const DUCKDB_FUNCTION_DETAILS: readonly DuckDBFunctionInfo[] = Object.fre
   Object.freeze({
     name: 'list_position',
     category: 'list',
-    description: '1-based position of the value in the list (0 if absent).',
+    description: '1-based position of the value in the list (NULL if absent).',
   }),
   Object.freeze({
     name: 'list_reduce',
@@ -819,7 +818,7 @@ export const DUCKDB_FUNCTION_DETAILS: readonly DuckDBFunctionInfo[] = Object.fre
   Object.freeze({
     name: 'list_unique',
     category: 'list',
-    description: 'Number of distinct elements in the list.',
+    description: 'Number of distinct non-null elements in the list.',
   }),
   Object.freeze({
     name: 'flatten',
@@ -849,7 +848,7 @@ export const DUCKDB_FUNCTION_DETAILS: readonly DuckDBFunctionInfo[] = Object.fre
   Object.freeze({
     name: 'len',
     category: 'list',
-    description: 'Length of a list, string, or blob.',
+    description: 'Length of a list or string.',
   }),
 
   // ---- Struct / Map ----
@@ -886,7 +885,7 @@ export const DUCKDB_FUNCTION_DETAILS: readonly DuckDBFunctionInfo[] = Object.fre
   Object.freeze({
     name: 'map_extract',
     category: 'struct',
-    description: 'Look up a value in a MAP by key.',
+    description: 'List with the value of a key in a MAP; empty if the key is absent.',
   }),
   Object.freeze({ name: 'map_keys', category: 'struct', description: 'List of keys in a MAP.' }),
   Object.freeze({
@@ -897,12 +896,12 @@ export const DUCKDB_FUNCTION_DETAILS: readonly DuckDBFunctionInfo[] = Object.fre
   Object.freeze({
     name: 'element_at',
     category: 'struct',
-    description: 'MAP/list lookup by key or index.',
+    description: 'List with the value of a key in a MAP; empty if the key is absent.',
   }),
   Object.freeze({
     name: 'cardinality',
     category: 'struct',
-    description: 'Number of entries in a list, MAP, or array.',
+    description: 'Number of entries in a MAP.',
   }),
 
   // ---- Window ----

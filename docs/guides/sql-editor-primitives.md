@@ -79,7 +79,7 @@ const view = new EditorView({
 That's the full surface for the literal-schema path. Press Ctrl+Space (the
 Control key on a Mac too, where Option+I also works; Cmd+Space is not bound)
 and the dropdown lists the three columns (with their DuckDB types as
-`detail`) and 176 DuckDB functions (each with a category chip and a
+`detail`) and 205 DuckDB functions (each with a category chip and a
 one-line description in the side panel).
 
 ## Two paths at a glance
@@ -234,12 +234,33 @@ const extensions = createSqlExtensions({
 });
 ```
 
+## What an entry writes
+
+The list shows each column by its plain name and writes it as DuckDB reads
+it:
+
+| Typed        | Picked        | Written                                                              |
+| ------------ | ------------- | -------------------------------------------------------------------- |
+| `pri`        | `price`       | `price`                                                              |
+| `Ord`        | `Order Total` | `"Order Total"`, as any name that is not letters, digits and `_`     |
+| `ord`        | `order`       | `"order"`, as any word DuckDB keeps for itself (`order`, `left`, …)  |
+| `"Order T`   | `Order Total` | `"Order Total"`; after an opening quote, only columns are offered    |
+| `"20`        | `2024`        | `"2024"`; a name that starts with a digit is offered after the quote |
+| `price > 64` | nothing       | The list stays closed after a number, so `Enter` starts a new line   |
+
+Letters of any script count: `grö` offers `größe`, which needs no quotes.
+Inside a string or a comment, a name is written as it is. Functions and
+keywords are written as shown.
+
+An option of a column that needs quotes carries them in its `apply`; its
+`label` stays the plain name, as in `CompletionContext.columns`.
+
 ## Customizing the function list
 
 By default `createSqlExtensions` populates function autocomplete from the
-176-entry `DUCKDB_FUNCTION_DETAILS` array. The `options.functions` field
+205-entry `DUCKDB_FUNCTION_DETAILS` array. The `options.functions` field
 overrides that list with three distinct behaviors, in this precedence
-order ([`src/sql-editor/extensions.ts:140-142`](../../src/sql-editor/extensions.ts)):
+order ([`src/sql-editor/extensions.ts:152-154`](../../src/sql-editor/extensions.ts)):
 
 | `options.functions`    | Effect                                                                                                                                                           |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -441,7 +462,7 @@ createSqlExtensions(ctx, { upperCaseKeywords: false });
   function autocomplete entirely — only `undefined` falls through to
   `context.functions` and then to `DUCKDB_FUNCTION_DETAILS`. The helper
   uses `??`, which only treats `null` / `undefined` as missing
-  ([`src/sql-editor/extensions.ts:140-142`](../../src/sql-editor/extensions.ts)).
+  ([`src/sql-editor/extensions.ts:152-154`](../../src/sql-editor/extensions.ts)).
 
 - **System columns are not filtered.** `__rowid__` is among the columns of
   `actions.getCompletionContext()`, and `buildCompletionContext` keeps
@@ -476,7 +497,7 @@ createSqlExtensions(ctx, { upperCaseKeywords: false });
 - **Mixed `DuckDBFunctionInfo[]` and `string[]` arrays are not
   supported.** The helper detects the shape from the first element and
   applies it to the whole array
-  ([`src/sql-editor/extensions.ts:185-198`](../../src/sql-editor/extensions.ts)).
+  ([`src/sql-editor/extensions.ts:273-288`](../../src/sql-editor/extensions.ts)).
   Pass either rich objects or plain names, not both.
 
 ## Related

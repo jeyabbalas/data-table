@@ -22,16 +22,16 @@
  * Current baseline (brotli, re-measured on 2027-01-01, under Vite 8.3.8,
  * whose rolldown, like rolldown 1.0.1 before it, inlines the shared
  * ModalHost code into each modal consumer):
- *   root entry · ESM               12.18 kB   →  12.8 kB cap (5.1 %)
- *   advanced entry · ESM            2.10 kB   →   2.25 kB cap (7.1 %)
- *   stylesheet                      9.22 kB   →   9.45 kB cap (2.5 %)
+ *   root entry · ESM               12.19 kB   →  12.8 kB cap (5.0 %)
+ *   advanced entry · ESM            2.08 kB   →   2.25 kB cap (8.2 %)
+ *   stylesheet                      9.26 kB   →   9.45 kB cap (2.1 %)
  *   worker script                  55.64 kB   →  58 kB   cap (4.2 %)
- *   shared chunk                  130.38 kB   → 135 kB   cap (3.5 %)
- *   lazy SQLFilterModal chunk       2.55 kB   →   2.6 kB cap (2.0 %)
- *   lazy DerivedColumnModal         3.84 kB   →   3.95 kB cap (2.9 %)
- *   lazy DerivedColumnEditPanel     3.19 kB   →   3.3 kB cap (3.4 %)
+ *   shared chunk                  132.40 kB   → 135 kB   cap (2.0 %)
+ *   lazy SQLFilterModal chunk       2.36 kB   →   2.5 kB cap (5.9 %)
+ *   lazy DerivedColumnModal         3.71 kB   →   3.9 kB cap (5.1 %)
+ *   lazy DerivedColumnEditPanel     3.08 kB   →   3.25 kB cap (5.5 %)
  *   lazy FilterPresetPanel          2.97 kB   →   3.1 kB cap (4.4 %)
- *   lazy CodeMirror editor          5.26 kB   →   5.5 kB cap (4.6 %)
+ *   lazy CodeMirror editor          6.67 kB   →   7.0 kB cap (4.9 %)
  *   lazy extractExpression chunk    2.79 kB   →   2.95 kB cap (5.7 %)
  *   lazy ValueInspector chunk       8.42 kB   →   8.9 kB cap (5.7 %)
  *   lazy ExtractColumnPanel chunk   4.97 kB   →   5.3 kB cap (6.6 %)
@@ -43,7 +43,17 @@
  * showed the errors the stylesheet had hidden, with the name and values
  * fields labelled and described by them: DerivedColumnModal went from
  * 3.63 to 3.77 kB and DerivedColumnEditPanel from 3.04 to 3.15 kB, and
- * their caps from 3.8 and 3.1 kB.
+ * their caps from 3.8 and 3.1 kB. Since the three dialogs with a SQL editor
+ * share what Validate does (`ExpressionCheck`), which is in the CodeMirror
+ * chunk, they measure 3.71 and 3.08 kB, and SQLFilterModal 2.36 kB, from
+ * 2.55: their caps moved down from 3.95, 3.3 and 2.6 kB.
+ *
+ * CodeMirror editor chunk history. It measured 5.26 kB, with a cap of
+ * 5.5 kB, until what Validate does moved here from the three dialogs, at
+ * 5.85 kB. Completion that writes a column's name as DuckDB reads it (the
+ * words DuckDB keeps for itself, a name after an opening quote, nothing
+ * after a number) took it to 6.67 kB, and the cap to 7.0 kB. It loads with
+ * the first SQL editor; `vite.config.ts` gives it its name.
  *
  * Root entry history. It measured 7.68 kB until the column charts became
  * lazy; `LazyVizController` took it to 8.80 kB. The controller is only
@@ -280,17 +290,17 @@ module.exports = [
   {
     name: 'lazy SQLFilterModal chunk · ESM',
     path: 'dist/SQLFilterModal-*.js',
-    limit: '2.6 kB',
+    limit: '2.5 kB',
   },
   {
     name: 'lazy DerivedColumnModal chunk · ESM',
     path: 'dist/DerivedColumnModal-*.js',
-    limit: '3.95 kB',
+    limit: '3.9 kB',
   },
   {
     name: 'lazy DerivedColumnEditPanel chunk · ESM',
     path: 'dist/DerivedColumnEditPanel-*.js',
-    limit: '3.3 kB',
+    limit: '3.25 kB',
   },
   {
     name: 'lazy FilterPresetPanel chunk · ESM',
@@ -300,7 +310,7 @@ module.exports = [
   {
     name: 'lazy CodeMirror editor chunk · ESM',
     path: 'dist/CodeMirrorExpressionEditor-*.js',
-    limit: '5.5 kB',
+    limit: '7 kB',
   },
   {
     name: 'lazy extractExpression chunk · ESM',

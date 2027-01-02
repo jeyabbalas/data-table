@@ -1565,9 +1565,16 @@ extensions the host wants (`keymap`, `placeholder`, sizing, gutters).
 ships the autocomplete source (the language-data facet); the autocomplete
 UI is the host's responsibility. Without `autocompletion()` from
 `@codemirror/autocomplete` in your extension array, no dropdown ever
-appears (`src/sql-editor/extensions.ts:156-158`). The bundled
+appears (`src/sql-editor/extensions.ts:162-164`). The bundled
 `CodeMirrorExpressionEditor` adds it explicitly
 (`src/sql-editor/CodeMirrorExpressionEditor.ts:71-73`).
+
+The list shows a column by its plain name and writes it as DuckDB reads it:
+in double quotes when it is not letters, digits and `_`, or is a word DuckDB
+keeps for itself (`Order Total` → `"Order Total"`, `order` → `"order"`).
+After an opening `"` it offers the columns alone and writes the closing quote
+too. After a number it offers nothing. See
+[What an entry writes](./guides/sql-editor-primitives.md#what-an-entry-writes).
 
 Wrap the result in a `Compartment` to enable schema swaps via
 `Compartment.reconfigure()` without rebuilding the editor — preserves undo
@@ -1621,7 +1628,7 @@ interface SqlExtensionOptions {
 
 ### Function-list precedence
 
-Resolution order (`src/sql-editor/extensions.ts:140-142`):
+Resolution order (`src/sql-editor/extensions.ts:152-154`):
 
 1. `options.functions` (if not `undefined`)
 2. `context.functions` (if not `undefined`)
@@ -1632,7 +1639,7 @@ it disables function autocomplete entirely. The helper uses `??`, which
 only treats `null` / `undefined` as missing.
 
 Shape detection runs once on the resolved list, looking at the first
-element (`src/sql-editor/extensions.ts:185-198`):
+element (`src/sql-editor/extensions.ts:273-288`):
 
 | Shape                  | Completion fields produced                                                                       |
 | ---------------------- | ------------------------------------------------------------------------------------------------ |
@@ -1665,7 +1672,7 @@ type DuckDBFunctionCategory =
   | 'window'
   | 'utility';
 
-const DUCKDB_FUNCTION_DETAILS: readonly DuckDBFunctionInfo[]; // 176 entries
+const DUCKDB_FUNCTION_DETAILS: readonly DuckDBFunctionInfo[]; // 205 entries
 const DUCKDB_FUNCTIONS: readonly string[]; // names-only, derived
 ```
 

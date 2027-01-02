@@ -7,6 +7,7 @@
  */
 
 import type { StateActions } from '../core/Actions';
+import { isButtonInUse, setButtonInUse } from '../core/buttonInUse';
 import { ModalHost } from '../core/ModalHost';
 import type { TableState } from '../core/State';
 import { type Strings, defaultStrings } from '../core/Strings';
@@ -19,6 +20,7 @@ import {
   CodeMirrorExpressionEditor,
   completionListIsOpen,
 } from '../sql-editor/CodeMirrorExpressionEditor';
+import { ExpressionCheck } from '../sql-editor/ExpressionCheck';
 import { wireLiveCompletionContext } from '../sql-editor/wireLiveCompletionContext';
 import type { RawSQLFilter } from './FilterTypes';
 
@@ -69,17 +71,15 @@ export class SQLFilterModal {
   private editorFactory?: ExpressionEditorFactory | undefined;
   private colorSchemeSource?: HTMLElement | undefined;
   private currentEditor: ExpressionEditor | null = null;
-  private editorInputHandler: (() => void) | null = null;
   // Unsub for the live-completion-context wiring set up in `ensureEditor`
   // and torn down in `destroyEditor`. Null while the editor is unmounted.
   private unsubLiveCompletion: (() => void) | null = null;
   private isOpen = false;
   private destroyed = false;
-  private validated = false;
   private applying = false;
-  private validationVersion = 0;
   private modalHost = new ModalHost();
-  private validationAbortController: AbortController | null = null;
+  /** What Validate does, and what it found. */
+  private check!: ExpressionCheck<Awaited<ReturnType<StateActions['validateSQLFilter']>>>;
 
   /** null = create mode, string = edit mode (the filter id) */
   private currentFilterId: string | null = null;
@@ -197,10 +197,21 @@ export class SQLFilterModal {
     this.validateBtn.className = `${p}-sql-filter-modal-validate`;
     this.validateBtn.type = 'button';
     this.validateBtn.textContent = this.messages.common.validate;
-    this.validateBtn.addEventListener('click', () => void this.handleValidate());
 
     this.previewEl = document.createElement('span');
     this.previewEl.className = `${p}-sql-filter-modal-preview`;
+
+    this.check = new ExpressionCheck({
+      button: this.validateBtn,
+      output: this.previewEl,
+      labels: this.messages.common,
+      validColor: 'var(--dt-success)',
+      failedMessage: this.messages.derived.validationFailed,
+      check: (sql, signal) => this.actions.validateSQLFilter(sql, signal),
+      describe: ({ matchCount }) =>
+        this.messages.filters.sqlFilter.validationResult(matchCount ?? 0),
+      onChange: () => this.updateApplyButtonState(),
+    });
 
     actionsRow.appendChild(this.validateBtn);
     actionsRow.appendChild(this.previewEl);
@@ -324,33 +335,11 @@ export class SQLFilterModal {
       this.actions,
     );
 
-    // Listen for input changes to reset validation
-    this.removeEditorInputListener();
-    this.editorInputHandler = () => {
-      this.validationVersion++;
-      this.validated = false;
-      this.previewEl.textContent = '';
-      this.previewEl.style.color = '';
-      this.currentEditor?.setError(null);
-      // Abort any in-flight validation — the SQL has changed so the result is stale
-      this.validationAbortController?.abort();
-      this.validationAbortController = null;
-      this.validateBtn.disabled = false;
-      this.validateBtn.textContent = this.messages.common.validate;
-      this.updateApplyButtonState();
-    };
-    this.currentEditor.element.addEventListener('input', this.editorInputHandler);
-  }
-
-  private removeEditorInputListener(): void {
-    if (this.editorInputHandler && this.currentEditor) {
-      this.currentEditor.element.removeEventListener('input', this.editorInputHandler);
-      this.editorInputHandler = null;
-    }
+    this.check.attach(this.currentEditor);
   }
 
   private destroyEditor(): void {
-    this.removeEditorInputListener();
+    this.check.detach();
     if (this.unsubLiveCompletion) {
       this.unsubLiveCompletion();
       this.unsubLiveCompletion = null;
@@ -363,70 +352,14 @@ export class SQLFilterModal {
   }
 
   // =========================================
-  // Validation
-  // =========================================
-
-  private async handleValidate(): Promise<void> {
-    if (!this.currentEditor) return;
-
-    const sql = this.currentEditor.getValue().trim();
-    if (!sql) return;
-
-    // Abort any in-flight validation query to free the DuckDB worker
-    this.validationAbortController?.abort();
-    this.validationAbortController = new AbortController();
-
-    // Capture version so we can detect stale results if the editor is
-    // modified while the async validation is in-flight.
-    const versionAtStart = ++this.validationVersion;
-
-    this.validateBtn.disabled = true;
-    this.validateBtn.textContent = this.messages.common.validating;
-    this.currentEditor.setError(null);
-
-    try {
-      const result = await this.actions.validateSQLFilter(
-        sql,
-        this.validationAbortController.signal,
-      );
-      if (this.validationVersion !== versionAtStart) return; // stale
-      if (result.valid) {
-        this.previewEl.textContent = this.messages.filters.sqlFilter.validationResult(
-          result.matchCount!,
-        );
-        this.previewEl.style.color = 'var(--dt-success)';
-        this.validated = true;
-      } else {
-        this.previewEl.textContent = result.error!;
-        this.previewEl.style.color = 'var(--dt-error)';
-        this.currentEditor.setError(result.error!);
-        this.validated = false;
-      }
-    } catch (err) {
-      if (this.validationVersion !== versionAtStart) return; // stale
-      const msg = err instanceof Error ? err.message : String(err);
-      this.previewEl.textContent = msg;
-      this.previewEl.style.color = 'var(--dt-error)';
-      this.currentEditor.setError(msg);
-      this.validated = false;
-    } finally {
-      if (this.validationVersion === versionAtStart) {
-        this.validateBtn.disabled = false;
-        this.validateBtn.textContent = this.messages.common.validate;
-        this.updateApplyButtonState();
-      }
-    }
-  }
-
-  // =========================================
   // Apply / Update / Remove
   // =========================================
 
   private async handleApply(): Promise<void> {
-    if (!this.currentEditor || this.applying) return;
+    if (!this.currentEditor || this.applying || !isButtonInUse(this.applyBtn)) return;
 
     const sql = this.currentEditor.getValue().trim();
-    if (!sql || !this.validated) return;
+    if (!sql || !this.check.valid) return;
 
     const label = this.labelInput.value.trim() || undefined;
 
@@ -456,7 +389,7 @@ export class SQLFilterModal {
 
   private updateApplyButtonState(): void {
     const hasSQL = this.currentEditor ? this.currentEditor.getValue().trim() !== '' : false;
-    this.applyBtn.disabled = !hasSQL || !this.validated || this.applying;
+    setButtonInUse(this.applyBtn, hasSQL && this.check.valid && !this.applying);
   }
 
   // =========================================
@@ -560,11 +493,7 @@ export class SQLFilterModal {
     this.isOpen = false;
     this.element.classList.remove(`${this.prefix}-sql-filter-modal-backdrop--open`);
 
-    // Abort any in-flight validation query
-    this.validationAbortController?.abort();
-    this.validationAbortController = null;
-
-    // Destroy editor to free resources
+    // Destroy editor to free resources, and drop a check of its text
     this.destroyEditor();
 
     this.currentFilterId = null;
@@ -572,13 +501,10 @@ export class SQLFilterModal {
 
   private resetForm(): void {
     this.labelInput.value = '';
-    this.validated = false;
     this.applying = false;
-    this.previewEl.textContent = '';
-    this.previewEl.style.color = '';
-    this.applyBtn.disabled = true;
 
-    // Destroy and recreate editor for clean state
+    // Destroy and recreate editor for clean state, which also clears what
+    // Validate found and takes Apply out of use
     this.destroyEditor();
   }
 

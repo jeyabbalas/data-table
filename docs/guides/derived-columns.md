@@ -562,7 +562,9 @@ snapshot shape.
 ## Expression editor (raw-SQL + derived-column modal)
 
 The default CodeMirror-based expression editor provides column-name and
-function autocompletion via the `CompletionContext` type. If you disable
+function autocompletion via the `CompletionContext` type. It puts a name in
+double quotes where DuckDB needs them ([what an entry
+writes](./sql-editor-primitives.md#what-an-entry-writes)). If you disable
 CodeMirror (or replace it), supply a custom editor factory:
 
 ```ts

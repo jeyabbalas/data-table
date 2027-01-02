@@ -7,6 +7,7 @@
  */
 
 import type { StateActions } from '../core/Actions';
+import { isButtonInUse, setButtonInUse } from '../core/buttonInUse';
 import { takenColumnName } from '../core/columnNames';
 import { nextInstanceId } from '../core/instanceId';
 import { ModalHost } from '../core/ModalHost';
@@ -17,6 +18,7 @@ import {
   CodeMirrorExpressionEditor,
   completionListIsOpen,
 } from '../sql-editor/CodeMirrorExpressionEditor';
+import { ExpressionCheck } from '../sql-editor/ExpressionCheck';
 import { wireLiveCompletionContext } from '../sql-editor/wireLiveCompletionContext';
 import type {
   ExpressionEditor,
@@ -82,14 +84,13 @@ export class DerivedColumnModal {
   private onCreated?: (() => void) | undefined;
   private colorSchemeSource?: HTMLElement | undefined;
   private currentEditor: ExpressionEditor | null = null;
-  private editorInputHandler: (() => void) | null = null;
   // Unsub for the live-completion-context wiring set up in `ensureEditor`
   // and torn down in `destroyEditor`. Null while the editor is unmounted.
   private unsubLiveCompletion: (() => void) | null = null;
   private isOpen = false;
   private destroyed = false;
-  private expressionValidated = false;
-  private validationVersion = 0;
+  /** What Validate does, and what it found. */
+  private check!: ExpressionCheck<Awaited<ReturnType<StateActions['validateExpression']>>>;
   private creating = false;
   private modalHost = new ModalHost();
 
@@ -291,12 +292,23 @@ export class DerivedColumnModal {
     this.validateBtn.className = `${p}-derived-modal-validate`;
     this.validateBtn.type = 'button';
     this.validateBtn.textContent = this.messages.common.validate;
-    this.validateBtn.addEventListener('click', () => void this.handleValidateExpression());
     actionsRow.appendChild(this.validateBtn);
 
     this.typePreview = document.createElement('span');
     this.typePreview.className = `${p}-derived-modal-type-preview`;
     actionsRow.appendChild(this.typePreview);
+
+    this.check = new ExpressionCheck({
+      button: this.validateBtn,
+      output: this.typePreview,
+      labels: this.messages.common,
+      emptyMessage: this.messages.derived.expressionRequired,
+      validColor: 'var(--dt-success)',
+      failedMessage: this.messages.derived.validationFailed,
+      check: (sql) => this.actions.validateExpression(sql),
+      describe: ({ type, originalType }) => this.messages.derived.typePreview(type!, originalType!),
+      onChange: () => this.updateCreateButtonState(),
+    });
 
     section.appendChild(actionsRow);
     return section;
@@ -414,14 +426,10 @@ export class DerivedColumnModal {
       this.updateVectorInfo();
     }
 
-    // Reset validation
-    this.expressionValidated = false;
-    this.typePreview.textContent = '';
-    this.typePreview.style.color = '';
+    // Reset validation, and with it Create
     this.setVectorError(null);
     this.errorEl.style.display = 'none';
-
-    this.updateCreateButtonState();
+    this.check.reset();
   }
 
   private getCurrentMode(): 'expression' | 'vector' {
@@ -544,67 +552,9 @@ export class DerivedColumnModal {
     const nameValid = this.isNameValid();
 
     if (this.getCurrentMode() === 'expression') {
-      this.createBtn.disabled = !nameValid || !this.expressionValidated || this.creating;
+      setButtonInUse(this.createBtn, nameValid && this.check.valid && !this.creating);
     } else {
-      this.createBtn.disabled = !nameValid || !this.isVectorValid() || this.creating;
-    }
-  }
-
-  // =========================================
-  // Expression Validation
-  // =========================================
-
-  private async handleValidateExpression(): Promise<void> {
-    if (!this.currentEditor) return;
-
-    const expression = this.currentEditor.getValue().trim();
-    if (!expression) {
-      // Said in the type preview, where Validate reports everything else.
-      // The editor's own message line stays hidden by the stylesheet, as it
-      // would repeat the preview.
-      this.typePreview.textContent = this.messages.derived.expressionRequired;
-      this.typePreview.style.color = 'var(--dt-error)';
-      this.currentEditor.setError(this.messages.derived.expressionRequired);
-      return;
-    }
-
-    // Capture version so we can detect stale results if the editor is
-    // modified while the async validation is in-flight.
-    const versionAtStart = ++this.validationVersion;
-
-    this.validateBtn.disabled = true;
-    this.validateBtn.textContent = this.messages.common.validating;
-
-    try {
-      const result = await this.actions.validateExpression(expression);
-      if (this.validationVersion !== versionAtStart) return; // stale
-      if (result.valid) {
-        this.typePreview.textContent = this.messages.derived.typePreview(
-          result.type!,
-          result.originalType!,
-        );
-        this.typePreview.style.color = 'var(--dt-success)';
-        this.expressionValidated = true;
-        this.currentEditor.setError(null);
-      } else {
-        this.typePreview.textContent = result.error ?? this.messages.derived.validationFailed;
-        this.typePreview.style.color = 'var(--dt-error)';
-        this.expressionValidated = false;
-        this.currentEditor.setError(result.error ?? this.messages.derived.validationFailed);
-      }
-    } catch (err) {
-      if (this.validationVersion !== versionAtStart) return; // stale
-      const msg = err instanceof Error ? err.message : String(err);
-      this.typePreview.textContent = msg;
-      this.typePreview.style.color = 'var(--dt-error)';
-      this.expressionValidated = false;
-      this.currentEditor.setError(msg);
-    } finally {
-      if (this.validationVersion === versionAtStart) {
-        this.validateBtn.disabled = false;
-        this.validateBtn.textContent = this.messages.common.validate;
-        this.updateCreateButtonState();
-      }
+      setButtonInUse(this.createBtn, nameValid && this.isVectorValid() && !this.creating);
     }
   }
 
@@ -613,7 +563,7 @@ export class DerivedColumnModal {
   // =========================================
 
   private async handleCreate(): Promise<void> {
-    if (this.creating) return;
+    if (this.creating || !isButtonInUse(this.createBtn)) return;
 
     const name = this.nameInput.value.trim();
     if (!name) return;
@@ -636,7 +586,7 @@ export class DerivedColumnModal {
     }
 
     this.creating = true;
-    this.createBtn.disabled = true;
+    setButtonInUse(this.createBtn, false);
     this.createBtn.textContent = this.messages.common.creating;
     this.errorEl.style.display = 'none';
 
@@ -815,27 +765,11 @@ export class DerivedColumnModal {
       this.actions,
     );
 
-    // Listen for input changes to reset validation
-    this.removeEditorInputListener();
-    this.editorInputHandler = () => {
-      this.validationVersion++;
-      this.expressionValidated = false;
-      this.typePreview.textContent = '';
-      this.typePreview.style.color = '';
-      this.updateCreateButtonState();
-    };
-    this.currentEditor.element.addEventListener('input', this.editorInputHandler);
-  }
-
-  private removeEditorInputListener(): void {
-    if (this.editorInputHandler && this.currentEditor) {
-      this.currentEditor.element.removeEventListener('input', this.editorInputHandler);
-      this.editorInputHandler = null;
-    }
+    this.check.attach(this.currentEditor);
   }
 
   private destroyEditor(): void {
-    this.removeEditorInputListener();
+    this.check.detach();
     if (this.unsubLiveCompletion) {
       this.unsubLiveCompletion();
       this.unsubLiveCompletion = null;
@@ -883,7 +817,7 @@ export class DerivedColumnModal {
     this.isOpen = false;
     this.element.classList.remove(`${this.prefix}-derived-modal-backdrop--open`);
 
-    // Destroy editor to free resources
+    // Destroy editor to free resources, and drop a check of its text
     this.destroyEditor();
   }
 
@@ -898,11 +832,8 @@ export class DerivedColumnModal {
     this.expressionSection.style.display = '';
     this.vectorSection.style.display = 'none';
 
-    // Expression
+    // Expression, with what Validate found
     this.destroyEditor();
-    this.expressionValidated = false;
-    this.typePreview.textContent = '';
-    this.typePreview.style.color = '';
 
     // Vector
     this.vectorTypeSelect.value = 'integer';
@@ -915,7 +846,7 @@ export class DerivedColumnModal {
     this.errorEl.style.display = 'none';
     this.creating = false;
     this.createBtn.textContent = this.messages.derived.createButton;
-    this.createBtn.disabled = true;
+    setButtonInUse(this.createBtn, false);
   }
 
   // =========================================

@@ -3,7 +3,8 @@
  *
  * `PanelManager.followRow`: an in-place refresh of the annotated rows moves
  * the row the cursor is on, and what was asked for on its cell goes with it.
- * The other rules are tested where they show, through the table:
+ * And `holdWhileOpen`: whose close it was. The other rules are tested where
+ * they show, through the table:
  * `TableContainer.panels`, `.lazyPanels`, `.inspectorOpen`, `.valueInspector`
  * and `.extractColumn`.
  */
@@ -16,12 +17,17 @@ import type { ValueInspector } from '@/table/ValueInspector';
 const CELL = { row: 3, column: 'tags' };
 
 let panels: PanelManager;
+let held: string[];
 
 beforeEach(() => {
+  held = [];
   panels = new PanelManager({
     state: createTableState(),
     rootElement: document.createElement('div'),
-    holdColumn: () => () => undefined,
+    holdColumn: (column) => {
+      held.push(column);
+      return () => held.splice(held.indexOf(column), 1);
+    },
     isFollowingRow: () => true,
     onLoadFailed: () => undefined,
   });
@@ -85,5 +91,48 @@ describe('an opening asked for on a cell whose row an in-place refresh moved', (
 
     panels.followRow(CELL, 7);
     expect(moveTo).toHaveBeenCalledExactlyOnceWith(7);
+  });
+});
+
+describe('the column a panel is open for', () => {
+  /** An inspector that is open on `tags`, and tells of its close as the real one does. */
+  function openInspector(onUserClose: () => void): ValueInspector {
+    const onOpenChange = panels.holdWhileOpen(onUserClose);
+    const inspector = {
+      getElement: () => document.createElement('div'),
+      close: () => onOpenChange(null),
+      destroy: () => onOpenChange(null),
+    } as unknown as ValueInspector;
+    panels.add('valueInspector', inspector);
+    onOpenChange('tags');
+    return inspector;
+  }
+
+  it('is held while the panel is open, and goes as it opens for another', () => {
+    const onOpenChange = panels.holdWhileOpen();
+    onOpenChange('tags');
+    expect(held).toEqual(['tags']);
+    onOpenChange('name');
+    expect(held).toEqual(['name']);
+    onOpenChange(null);
+    expect(held).toEqual([]);
+  });
+
+  it('tells of a close by the user, and not of one by the table', () => {
+    const onUserClose = vi.fn();
+    openInspector(onUserClose).close();
+    expect(onUserClose).toHaveBeenCalledOnce();
+
+    openInspector(onUserClose);
+    panels.makeWayFor('filterPanel'); // The user opens another panel
+    expect(onUserClose).toHaveBeenCalledTimes(2);
+
+    openInspector(onUserClose);
+    panels.destroyInTable();
+    expect(onUserClose).toHaveBeenCalledTimes(2);
+    expect(held).toEqual([]);
+
+    openInspector(onUserClose).close();
+    expect(onUserClose).toHaveBeenCalledTimes(3);
   });
 });

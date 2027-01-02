@@ -47,6 +47,17 @@ import type { RestoreIssue } from '../persistence/serialization';
 import { sessionDataOf } from '../persistence/sessionData';
 import { deserializeFilter, type SessionStore } from '../persistence/SessionStore';
 import type { SessionSnapshot } from '../persistence/types';
+import {
+  placeAfterSource,
+  withHidden,
+  withOrder,
+  withoutColumns,
+  withoutNeighbors,
+  withPinToggled,
+  withRenamed,
+  withShown,
+  type ColumnArrangement,
+} from './columnArrangement';
 import { normalizeColumnHeaderTooltip, tooltipContentEquals } from './columnHeaderTooltip';
 import { collidingColumnName, columnNameKey } from './columnNames';
 import { readCellValue, readColumnValues } from './columnValues';
@@ -63,14 +74,12 @@ import {
 } from './errors';
 import { randomId } from './randomId';
 import { batch } from './Signal';
-import type { TableState, HiddenColumnInfo } from './State';
+import type { TableState } from './State';
 import {
   captureTableState,
   effectiveRowCount,
   resetTableState,
   initializeColumnsFromSchema,
-  mergeMissingColumns,
-  pinnedColumnsFirst,
 } from './State';
 import { sameTableName } from './tableNames';
 import type {
@@ -2312,6 +2321,18 @@ export class StateActions {
   // Column Visibility Actions
   // =========================================
 
+  /** What the state keeps of each column now: see `columnArrangement`. */
+  private arrangement(): ColumnArrangement {
+    return {
+      visible: this.state.visibleColumns.get(),
+      order: this.state.columnOrder.get(),
+      pinned: this.state.pinnedColumns.get(),
+      hidden: this.state.hiddenColumnInfo.get(),
+      widths: this.state.columnWidths.get(),
+      tooltips: this.state.columnHeaderTooltips.get(),
+    };
+  }
+
   /**
    * Hide a column, recording its neighbors for intelligent restore
    */
@@ -2340,27 +2361,12 @@ export class StateActions {
   }
 
   private hideAll(columns: readonly string[]): void {
-    const visible = [...this.state.visibleColumns.get()];
-    const hidden = new Map(this.state.hiddenColumnInfo.get());
-    const shown = new Set(visible);
-    for (const column of columns) {
-      // Don't allow hiding the last visible column
-      if (visible.length <= 1) break;
-      if (!shown.delete(column)) continue;
-      const at = visible.indexOf(column);
-      // Record neighbor info before hiding
-      hidden.set(column, {
-        column,
-        leftNeighbor: visible[at - 1] ?? null,
-        rightNeighbor: visible[at + 1] ?? null,
-      });
-      visible.splice(at, 1);
-    }
-    if (visible.length === this.state.visibleColumns.get().length) return;
+    const next = withHidden(this.arrangement(), columns);
+    if (!next) return;
 
     this.captureForUndo();
-    this.state.hiddenColumnInfo.set(hidden);
-    this.state.visibleColumns.set(visible);
+    this.state.hiddenColumnInfo.set(next.hidden);
+    this.state.visibleColumns.set(next.visible);
   }
 
   /**
@@ -2382,63 +2388,15 @@ export class StateActions {
   }
 
   private showAll(columns: readonly string[]): void {
-    let visible = this.state.visibleColumns.get();
-    let order = this.state.columnOrder.get();
-    const hidden = new Map(this.state.hiddenColumnInfo.get());
-    const pinned = this.state.pinnedColumns.get();
-
-    const asked = new Set(columns);
-    for (const column of visible) asked.delete(column);
-    const known = new Set(order);
-    // The last hidden first: its neighbors are those it was hidden between.
-    const places = new Map([...hidden.keys()].map((column, i) => [column, i]));
-    const toShow = [...asked]
-      .filter((column) => known.has(column))
-      .sort((a, b) => (places.get(b) ?? -1) - (places.get(a) ?? -1));
-    if (toShow.length === 0) return;
+    const next = withShown(this.arrangement(), columns);
+    if (!next) return;
 
     this.captureForUndo();
-
-    for (const column of toShow) {
-      const at = this.restoreIndex(visible, order, column, hidden.get(column), pinned);
-      visible = [...visible.slice(0, at), column, ...visible.slice(at)];
-      order = alignOrderWithVisible(order, visible, column, pinned);
-      hidden.delete(column);
-    }
-
     batch(() => {
-      this.state.visibleColumns.set(visible);
-      this.state.columnOrder.set(order);
-      if (hidden.size !== this.state.hiddenColumnInfo.get().size) {
-        this.state.hiddenColumnInfo.set(hidden);
-      }
+      this.state.visibleColumns.set(next.visible);
+      this.state.columnOrder.set(next.order);
+      this.state.hiddenColumnInfo.set(next.hidden);
     });
-  }
-
-  /** Where in `visible` to put the hidden `column`, `info` being what was recorded as it was hidden. */
-  private restoreIndex(
-    visible: string[],
-    order: string[],
-    column: string,
-    info: HiddenColumnInfo | undefined,
-    pinned: readonly string[],
-  ): number {
-    // Pinned columns lead the row, in pin order, and their sticky offsets are
-    // summed on that assumption. The neighbours recorded at hide time know
-    // nothing of a pin made since, so an unpinned column is kept after the
-    // pinned block, and a pinned column goes back to its place in pin order
-    // within it, whatever its neighbours were.
-    const pinnedLead = leadingPinnedCount(visible, pinned);
-    const rank = pinned.indexOf(column);
-    if (rank >= 0) {
-      let index = 0;
-      while (index < pinnedLead && pinned.indexOf(visible[index]!) < rank) index++;
-      return index;
-    }
-    const index = info
-      ? this.computeRestoreIndex(visible, order, info)
-      : this.computeOrderBasedIndex(visible, order, column);
-    return Math.max(index, pinnedLead);
   }
 
   /**
@@ -2450,83 +2408,6 @@ export class StateActions {
     const order = this.state.columnOrder.get();
     this.state.visibleColumns.set([...order]);
     this.state.hiddenColumnInfo.set(new Map());
-  }
-
-  /**
-   * Compute restore index using columnOrder-based positioning (fallback)
-   */
-  private computeOrderBasedIndex(visible: string[], order: string[], column: string): number {
-    const orderIndex = order.indexOf(column);
-    let insertIndex = 0;
-    for (let i = 0; i < orderIndex; i++) {
-      // i < orderIndex < order.length, so order[i] is defined.
-      if (visible.includes(order[i]!)) {
-        insertIndex++;
-      }
-    }
-    return insertIndex;
-  }
-
-  /**
-   * Compute restore index using neighbor-aware logic
-   */
-  private computeRestoreIndex(visible: string[], order: string[], info: HiddenColumnInfo): number {
-    const { leftNeighbor, rightNeighbor } = info;
-    const leftIdx = leftNeighbor !== null ? visible.indexOf(leftNeighbor) : -1;
-    const rightIdx = rightNeighbor !== null ? visible.indexOf(rightNeighbor) : -1;
-    const leftVisible = leftIdx !== -1;
-    const rightVisible = rightIdx !== -1;
-
-    if (leftVisible && rightVisible) {
-      // Both neighbors visible
-      if (rightIdx === leftIdx + 1) {
-        // Still adjacent — insert between them
-        return rightIdx;
-      }
-      // Not adjacent — pick neighbor closest in columnOrder
-      const colOrderIdx = order.indexOf(info.column);
-      const leftOrderIdx = order.indexOf(leftNeighbor!);
-      const rightOrderIdx = order.indexOf(rightNeighbor!);
-      const leftDist = Math.abs(colOrderIdx - leftOrderIdx);
-      const rightDist = Math.abs(colOrderIdx - rightOrderIdx);
-      if (leftDist <= rightDist) {
-        return leftIdx + 1; // Insert after left neighbor
-      } else {
-        return rightIdx; // Insert before right neighbor
-      }
-    }
-
-    if (leftVisible) {
-      return leftIdx + 1; // Insert after left neighbor
-    }
-
-    if (rightVisible) {
-      return rightIdx; // Insert before right neighbor
-    }
-
-    // Both neighbors hidden — walk outward from columnOrder position
-    const colOrderIdx = order.indexOf(info.column);
-    for (let dist = 1; dist < order.length; dist++) {
-      // Check right
-      if (colOrderIdx + dist < order.length) {
-        const candidate = order[colOrderIdx + dist]!;
-        const candidateIdx = visible.indexOf(candidate);
-        if (candidateIdx !== -1) {
-          return candidateIdx; // Insert before this visible column
-        }
-      }
-      // Check left
-      if (colOrderIdx - dist >= 0) {
-        const candidate = order[colOrderIdx - dist]!;
-        const candidateIdx = visible.indexOf(candidate);
-        if (candidateIdx !== -1) {
-          return candidateIdx + 1; // Insert after this visible column
-        }
-      }
-    }
-
-    // Ultimate fallback: append at end
-    return visible.length;
   }
 
   /**
@@ -2545,29 +2426,18 @@ export class StateActions {
   setColumnOrder(columns: string[]): void {
     this.throwIfDestroyed('setColumnOrder');
     this.captureForUndo();
-    const pinned = this.state.pinnedColumns.get();
-    const order = this.state.columnOrder.get();
-    // The header row leaves out a name the table does not have, and the rows
-    // do not: once shown, it would move the cells after it off their headers.
-    const known = new Set(order);
-    const given = [...new Set(columns)].filter((c) => known.has(c));
-    // Hidden columns go back at their relative positions.
-    const newOrder = pinnedColumnsFirst(mergeMissingColumns(given, order), pinned);
-    const pinnedSet = new Set(pinned);
-    const newPinned = [
-      ...newOrder.filter((c) => pinnedSet.has(c)),
-      ...pinned.filter((c) => !newOrder.includes(c)),
-    ];
+    const next = withOrder(this.arrangement(), columns);
+    batch(() => this.setOrder(next));
+  }
 
-    // Reorder visible columns to match
-    const visible = new Set(this.state.visibleColumns.get());
-    batch(() => {
-      // Pinned first, as toggleColumnPin does: its subscribers read the
-      // header positions before the new order re-renders them.
-      if (newPinned.some((c, i) => c !== pinned[i])) this.state.pinnedColumns.set(newPinned);
-      this.state.columnOrder.set(newOrder);
-      this.state.visibleColumns.set(newOrder.filter((c) => visible.has(c)));
-    });
+  /**
+   * Write a new order, in a batch. Pinned first: its subscribers read the
+   * header positions before the new order re-renders them.
+   */
+  private setOrder(next: Pick<ColumnArrangement, 'visible' | 'order' | 'pinned'>): void {
+    this.state.pinnedColumns.set(next.pinned);
+    this.state.columnOrder.set(next.order);
+    this.state.visibleColumns.set(next.visible);
   }
 
   /**
@@ -2580,15 +2450,13 @@ export class StateActions {
   toggleColumnPin(column: string): void {
     this.throwIfDestroyed('toggleColumnPin');
     const pinned = this.state.pinnedColumns.get();
-    const order = this.state.columnOrder.get();
-    const isPinned = pinned.includes(column);
 
     // A name the table does not have would otherwise be pinned and spliced
     // into `columnOrder` as a phantom column, shifting the `aria-colindex` of
     // every column after it. One that is pinned all the same (a stale entry)
     // is only unpinned.
-    if (!order.includes(column)) {
-      if (!isPinned) return;
+    if (!this.state.columnOrder.get().includes(column)) {
+      if (!pinned.includes(column)) return;
       this.captureForUndo();
       this.state.pinnedColumns.set(pinned.filter((c) => c !== column));
       return;
@@ -2596,36 +2464,13 @@ export class StateActions {
 
     this.captureForUndo();
 
-    // Suppress undo capture for the internal setColumnOrder call. Batched so
-    // subscribers see the pinned set and the order that goes with it
-    // together: notified one write at a time, the `pinnedColumns`
+    // Batched so subscribers see the pinned set and the order that goes with
+    // it together: notified one write at a time, the `pinnedColumns`
     // subscribers ran while the newly pinned column still sat outside the
-    // pinned block.
-    this.withoutUndoCapture(() =>
-      batch(() => {
-        if (isPinned) {
-          // Unpinning: remove from pinned, move to first unpinned position
-          const newPinned = pinned.filter((c) => c !== column);
-          this.state.pinnedColumns.set(newPinned);
-
-          // Reorder: place column immediately after the remaining pinned columns
-          const newOrder = order.filter((c) => c !== column);
-          const insertIndex = newPinned.length; // right after the last pinned column
-          newOrder.splice(insertIndex, 0, column);
-          this.setColumnOrder(newOrder);
-        } else {
-          // Pinning: add to pinned, move to end of pinned group
-          const newPinned = [...pinned, column];
-          this.state.pinnedColumns.set(newPinned);
-
-          // Reorder: place column after the previously-pinned columns (at end of pinned group)
-          const newOrder = order.filter((c) => c !== column);
-          const insertIndex = pinned.length; // after existing pinned columns
-          newOrder.splice(insertIndex, 0, column);
-          this.setColumnOrder(newOrder);
-        }
-      }),
-    );
+    // pinned block. What they change in reaction is part of the pin, with no
+    // undo entry of its own.
+    const next = withPinToggled(this.arrangement(), column);
+    this.withoutUndoCapture(() => batch(() => this.setOrder(next)));
   }
 
   /**
@@ -2733,31 +2578,13 @@ export class StateActions {
     batch(() => {
       this.state.filters.set(this.state.filters.get().filter((f) => !names.has(f.column)));
       this.state.sortColumns.set(this.state.sortColumns.get().filter((s) => !names.has(s.column)));
-      this.state.visibleColumns.set(this.state.visibleColumns.get().filter((c) => !names.has(c)));
-      this.state.columnOrder.set(this.state.columnOrder.get().filter((c) => !names.has(c)));
-      this.state.pinnedColumns.set(this.state.pinnedColumns.get().filter((c) => !names.has(c)));
-      const widths = new Map(this.state.columnWidths.get());
-      const hidden = new Map(this.state.hiddenColumnInfo.get());
-      for (const name of names) {
-        widths.delete(name);
-        hidden.delete(name);
-      }
-      // Nullify neighbor refs pointing to removed columns
-      for (const [key, info] of hidden) {
-        if (names.has(info.leftNeighbor ?? '') || names.has(info.rightNeighbor ?? '')) {
-          hidden.set(key, {
-            ...info,
-            leftNeighbor: names.has(info.leftNeighbor ?? '') ? null : info.leftNeighbor,
-            rightNeighbor: names.has(info.rightNeighbor ?? '') ? null : info.rightNeighbor,
-          });
-        }
-      }
-      this.state.columnWidths.set(widths);
-      this.state.hiddenColumnInfo.set(hidden);
-      const tooltips = new Map(this.state.columnHeaderTooltips.get());
-      let tooltipRemoved = false;
-      for (const name of names) tooltipRemoved = tooltips.delete(name) || tooltipRemoved;
-      if (tooltipRemoved) this.state.columnHeaderTooltips.set(tooltips);
+      const next = withoutColumns(this.arrangement(), names);
+      this.state.visibleColumns.set(next.visible);
+      this.state.columnOrder.set(next.order);
+      this.state.pinnedColumns.set(next.pinned);
+      this.state.columnWidths.set(next.widths);
+      this.state.hiddenColumnInfo.set(withoutNeighbors(next.hidden, names));
+      this.state.columnHeaderTooltips.set(next.tooltips);
     });
   }
 
@@ -3310,51 +3137,13 @@ export class StateActions {
 
         if (isRename) {
           // Update all state references
-          this.state.visibleColumns.set(
-            this.state.visibleColumns.get().map((c) => (c === oldName ? def.name : c)),
-          );
-          this.state.columnOrder.set(
-            this.state.columnOrder.get().map((c) => (c === oldName ? def.name : c)),
-          );
-
-          // columnWidths
-          const widths = new Map(this.state.columnWidths.get());
-          if (widths.has(oldName)) {
-            widths.set(def.name, widths.get(oldName)!);
-            widths.delete(oldName);
-          }
-          this.state.columnWidths.set(widths);
-
-          // columnHeaderTooltips
-          const tooltips = new Map(this.state.columnHeaderTooltips.get());
-          if (tooltips.has(oldName)) {
-            tooltips.set(def.name, tooltips.get(oldName)!);
-            tooltips.delete(oldName);
-            this.state.columnHeaderTooltips.set(tooltips);
-          }
-
-          // pinnedColumns
-          this.state.pinnedColumns.set(
-            this.state.pinnedColumns.get().map((c) => (c === oldName ? def.name : c)),
-          );
-
-          // hiddenColumnInfo — update entry and neighbor references
-          const hiddenInfo = new Map(this.state.hiddenColumnInfo.get());
-          if (hiddenInfo.has(oldName)) {
-            const hInfo = hiddenInfo.get(oldName)!;
-            hiddenInfo.delete(oldName);
-            hiddenInfo.set(def.name, { ...hInfo, column: def.name });
-          }
-          for (const [key, hInfo] of hiddenInfo) {
-            if (hInfo.leftNeighbor === oldName || hInfo.rightNeighbor === oldName) {
-              hiddenInfo.set(key, {
-                ...hInfo,
-                leftNeighbor: hInfo.leftNeighbor === oldName ? def.name : hInfo.leftNeighbor,
-                rightNeighbor: hInfo.rightNeighbor === oldName ? def.name : hInfo.rightNeighbor,
-              });
-            }
-          }
-          this.state.hiddenColumnInfo.set(hiddenInfo);
+          const next = withRenamed(this.arrangement(), oldName, def.name);
+          this.state.visibleColumns.set(next.visible);
+          this.state.columnOrder.set(next.order);
+          this.state.columnWidths.set(next.widths);
+          this.state.columnHeaderTooltips.set(next.tooltips);
+          this.state.pinnedColumns.set(next.pinned);
+          this.state.hiddenColumnInfo.set(next.hidden);
 
           // sortColumns
           this.state.sortColumns.set(
@@ -3620,30 +3409,14 @@ export class StateActions {
       // Remove from schema
       this.state.schema.set(currentSchema.filter((c) => c.name !== name));
 
-      // Remove from visibleColumns
-      this.state.visibleColumns.set(this.state.visibleColumns.get().filter((c) => c !== name));
-
-      // Remove from columnOrder
-      this.state.columnOrder.set(this.state.columnOrder.get().filter((c) => c !== name));
-
-      // Remove from columnWidths
-      const widths = new Map(this.state.columnWidths.get());
-      widths.delete(name);
-      this.state.columnWidths.set(widths);
-
-      // Remove from columnHeaderTooltips
-      const tooltips = new Map(this.state.columnHeaderTooltips.get());
-      if (tooltips.delete(name)) {
-        this.state.columnHeaderTooltips.set(tooltips);
-      }
-
-      // Remove from pinnedColumns
-      this.state.pinnedColumns.set(this.state.pinnedColumns.get().filter((c) => c !== name));
-
-      // Remove from hiddenColumnInfo
-      const hiddenInfo = new Map(this.state.hiddenColumnInfo.get());
-      hiddenInfo.delete(name);
-      this.state.hiddenColumnInfo.set(hiddenInfo);
+      // Remove from the columns' order, pins, widths, tooltips and hidden columns
+      const next = withoutColumns(this.arrangement(), new Set([name]));
+      this.state.visibleColumns.set(next.visible);
+      this.state.columnOrder.set(next.order);
+      this.state.columnWidths.set(next.widths);
+      this.state.columnHeaderTooltips.set(next.tooltips);
+      this.state.pinnedColumns.set(next.pinned);
+      this.state.hiddenColumnInfo.set(next.hidden);
 
       // Remove filters for this column
       const filters = this.state.filters.get();
@@ -4178,60 +3951,6 @@ export class StateActions {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Column-order helpers (supporting showColumn and addNestedFieldColumn).
-// ---------------------------------------------------------------------------
-
-/** How many of `visible`'s leading columns are pinned. */
-function leadingPinnedCount(visible: readonly string[], pinned: readonly string[]): number {
-  const pinnedSet = new Set(pinned);
-  let count = 0;
-  while (count < visible.length && pinnedSet.has(visible[count]!)) count++;
-  return count;
-}
-
-/**
- * `order` (`columnOrder`) and `visible` (`visibleColumns`) with a new column
- * `name` placed after the column `source`: right after it, past the run of
- * columns right after it that `readsSource` (the derived columns that read
- * it), so that extracts of a column stay in the order they were made,
- * `point, point_x, point_y`. The run is taken in `order`, hidden columns
- * included; any other column, hidden or not, ends it.
- *
- * A pinned source's column goes after the pinned block instead, and past
- * the run there: `columnOrder` keeps every pinned column first, and the new
- * column is not pinned. So does an unpinned source found inside the block,
- * which only an out-of-step state has.
- *
- * In `visible`, the column goes right after the last column before it in the
- * new order that is shown (first when none is), which keeps `visible` in
- * `order`'s order and a hidden source's column where the source would show.
- * A source missing from `order` puts the column last in both, as
- * `addDerivedColumn` does.
- */
-function placeAfterSource(
-  name: string,
-  source: string,
-  order: readonly string[],
-  visible: readonly string[],
-  pinned: readonly string[],
-  readsSource: (column: string) => boolean,
-): { columnOrder: string[]; visibleColumns: string[] } {
-  const at = order.indexOf(source);
-  if (at < 0) return { columnOrder: [...order, name], visibleColumns: [...visible, name] };
-  let insertAt = Math.max(at + 1, leadingPinnedCount(order, pinned));
-  while (insertAt < order.length && readsSource(order[insertAt]!)) insertAt++;
-
-  const shown = new Set(visible);
-  let before = insertAt - 1;
-  while (before >= 0 && !shown.has(order[before]!)) before--;
-  const visibleAt = before < 0 ? 0 : visible.indexOf(order[before]!) + 1;
-  return {
-    columnOrder: [...order.slice(0, insertAt), name, ...order.slice(insertAt)],
-    visibleColumns: [...visible.slice(0, visibleAt), name, ...visible.slice(visibleAt)],
-  };
-}
-
 /**
  * The quoted name an expression opens with, past the function calls and
  * parentheses before it (`len(`, `TRY_CAST(json_extract_string(`, `(`), in
@@ -4256,52 +3975,6 @@ const LEADING_QUOTED_NAME = /^(?:\s*(?:[A-Za-z_][\w$]*\s*)?\()*\s*"((?:[^"]|"")*
 function leadingColumnKey(expression: string): string | null {
   const match = LEADING_QUOTED_NAME.exec(expression);
   return match ? columnNameKey(match[1]!.replace(/""/g, '"')) : null;
-}
-
-/**
- * `order` with `column` moved, only if it has to be, so that `visible` stays
- * a subsequence of it.
- *
- * `aria-colindex` numbers columns by their place in `columnOrder` and has to
- * ascend along a row, so a column shown between two neighbours must sit
- * between them in `columnOrder` too. The restore position `showColumn` picks
- * is where the column was when it was hidden, which a later reorder or pin
- * may have moved in `columnOrder`. Returns `order` itself when nothing moves.
- *
- * A moved column goes straight before its new right neighbour. Only a column
- * shown last goes after its left neighbour, and then past any pinned columns
- * that follow it: `columnOrder` keeps every pinned column, hidden ones too,
- * ahead of the rest, which `toggleColumnPin` and `showAllColumns` rely on.
- */
-function alignOrderWithVisible(
-  order: string[],
-  visible: readonly string[],
-  column: string,
-  pinned: readonly string[],
-): string[] {
-  const at = visible.indexOf(column);
-  const prev = at > 0 ? visible[at - 1] : undefined;
-  const next = at >= 0 && at < visible.length - 1 ? visible[at + 1] : undefined;
-  const position = order.indexOf(column);
-  const prevPosition = prev === undefined ? -1 : order.indexOf(prev);
-  const nextPosition = next === undefined ? order.length : order.indexOf(next);
-  // A neighbour missing from `order` means the state was already out of
-  // step; moving `column` would not repair it.
-  if (position < 0 || (prev !== undefined && prevPosition < 0) || nextPosition < 0) return order;
-  if (prevPosition < position && position < nextPosition) return order;
-
-  const moved = order.filter((c) => c !== column);
-  let insertAt: number;
-  if (next !== undefined) {
-    insertAt = moved.indexOf(next);
-  } else {
-    insertAt = moved.indexOf(prev!) + 1;
-    if (!pinned.includes(column)) {
-      while (insertAt < moved.length && pinned.includes(moved[insertAt]!)) insertAt++;
-    }
-  }
-  moved.splice(insertAt, 0, column);
-  return moved;
 }
 
 /**

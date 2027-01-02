@@ -18,7 +18,7 @@
  * The fix appends `"__rowid__" ASC` as the final tiebreaker (and emits
  * `ORDER BY "__rowid__" ASC` even when the user has no sort) so every
  * paginated SELECT is fully deterministic. Mirrors the idiom used in
- * `Actions.getColumnValues` (Actions.ts:1769) and the loader's
+ * `Actions.getColumnValues` (core/columnValues.ts) and the loader's
  * table-recreation paths (worker/loaders/common.ts).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';

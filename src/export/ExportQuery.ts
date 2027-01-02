@@ -401,8 +401,8 @@ function orderByList(
  * by the value as the grid does.
  * The table's name works for a derived-column VIEW as for a table.
  *
- * Mirrors the idiom used in `Actions.getColumnValues` (Actions.ts:1769) and
- * the loader's table-recreation paths (worker/loaders/common.ts).
+ * Mirrors the idiom used in `Actions.getColumnValues` (core/columnValues.ts)
+ * and the loader's table-recreation paths (worker/loaders/common.ts).
  */
 export function buildOrderByClause(sortColumns: SortColumn[], tableName: string): string {
   return ` ORDER BY ${orderByList(sortColumns, tableName)}`;
